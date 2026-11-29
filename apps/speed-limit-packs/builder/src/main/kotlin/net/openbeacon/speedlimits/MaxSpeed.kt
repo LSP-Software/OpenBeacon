@@ -15,7 +15,7 @@ private const val KMH_PER_KNOT = 1.852
 private const val HIGHEST_PLAUSIBLE_KMH = 300.0
 
 private val speedPattern = Regex("""^(\d{1,3}(?:\.\d+)?)\s*(km/h|kmh|kph|mph|knots)?$""")
-private val implicitPattern = Regex("""^[A-Z]{2}(?:-[A-Z0-9]{1,3})?:[a-z_]+$""")
+private val implicitPattern = Regex("""^[A-Z]{2}(?:-[A-Z0-9]{1,3})?:[a-z0-9_]+$""")
 
 fun parseMaxSpeed(raw: String): MaxSpeed {
   val value = raw.trim()

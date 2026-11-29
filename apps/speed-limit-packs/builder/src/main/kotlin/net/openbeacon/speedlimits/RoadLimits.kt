@@ -51,6 +51,7 @@ private val unknownLimit = Limit(LimitSource.Unknown, 0)
 private val roadClassesByHighway = RoadClass.entries.associateBy { it.highway }
 private val excludedServices = setOf("parking_aisle", "driveway", "drive-through")
 private val impliedOnewayClasses = setOf(RoadClass.Motorway, RoadClass.MotorwayLink)
+private val zonePattern = Regex("""^[A-Z]{2}(?:-[A-Z0-9]{1,3})?:zone(\d{1,3})$""")
 
 class DefaultSpeeds(
   private val legalDefaultSpeeds: LegalDefaultSpeeds,
@@ -76,6 +77,14 @@ class DefaultSpeeds(
       MaxSpeed.NoLimit -> Limit(LimitSource.RoadType, NO_LIMIT)
       else -> unknownLimit
     }
+  }
+
+  fun zoneLimit(countryCode: String, value: String): Limit? {
+    val number = zonePattern.matchEntire(value)?.groupValues?.get(1) ?: return null
+    val speeds = roadTypesFor(countryCode).mapNotNull { it.tags["maxspeed"] }.ifEmpty { return null }
+    val unit = if (speeds.any { it.endsWith("mph") }) " mph" else ""
+    val speed = parseMaxSpeed(number + unit) as? MaxSpeed.Speed ?: return null
+    return Limit(LimitSource.Posted, speed.tenthsKmh)
   }
 
   private fun roadTypesFor(countryCode: String) =
@@ -144,10 +153,11 @@ fun resolveRoad(tags: Map<String, String>, countryCode: String, defaults: Defaul
         is MaxSpeed.Speed -> Limit(LimitSource.Posted, parsed.tenthsKmh)
         MaxSpeed.NoLimit -> Limit(LimitSource.Posted, NO_LIMIT)
         is MaxSpeed.Implicit ->
-          defaults.limitFor(
-            countryCode,
-            tags + ("maxspeed" to parsed.value) + ("maxspeed:type" to (implicitType ?: parsed.value)),
-          )
+          defaults.zoneLimit(countryCode, parsed.value)
+            ?: defaults.limitFor(
+              countryCode,
+              tags + ("maxspeed" to parsed.value) + ("maxspeed:type" to (implicitType ?: parsed.value)),
+            )
         MaxSpeed.Invalid -> unknownLimit
       }
     }

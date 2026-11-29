@@ -118,4 +118,36 @@ class RoadLimitsTest {
     assertNull(resolve("GB", "highway" to "residential", "area" to "yes"))
     assertNull(resolve("GB", "building" to "yes"))
   }
+
+  @Test
+  fun aZoneCodeIsAPostedLimitInTheCountrysUnits() {
+    assertEquals(
+      both(Limit(LimitSource.Posted, 300)),
+      limits(resolve("DE", "highway" to "residential", "maxspeed" to "DE:zone30")),
+    )
+    assertEquals(
+      both(Limit(LimitSource.Posted, 300)),
+      limits(resolve("DE", "highway" to "residential", "maxspeed:type" to "DE:zone30")),
+    )
+    assertEquals(
+      both(Limit(LimitSource.Posted, 322)),
+      limits(resolve("GB", "highway" to "residential", "maxspeed" to "GB:zone20")),
+    )
+    assertEquals(
+      both(Limit(LimitSource.Unknown, 0)),
+      limits(resolve("US", "highway" to "residential", "maxspeed" to "US:zone25")),
+    )
+  }
+
+  @Test
+  fun jerseyCanShareGuernseysCodeOnlyWhileTheIslandFallbacksAreUnknown() {
+    listOf("GG", "JE").forEach { code ->
+      assertEquals(both(Limit(LimitSource.Unknown, 0)), limits(resolve(code, "highway" to "primary")), code)
+      assertEquals(
+        both(Limit(LimitSource.Posted, 322)),
+        limits(resolve(code, "highway" to "residential", "maxspeed" to "$code:zone20")),
+        code,
+      )
+    }
+  }
 }
