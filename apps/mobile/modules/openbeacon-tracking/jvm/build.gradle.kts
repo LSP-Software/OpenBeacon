@@ -36,6 +36,7 @@ sourceSets {
       exclude("**/Notices.kt")
       exclude("**/DriveRecordedNotice.kt")
       exclude("**/PlaceSearch.kt")
+      exclude("**/AppUpdate.kt")
       exclude("**/SecureEpochKeyStore.kt")
       exclude("**/SecureTimedEpochKeyStore.kt")
       exclude("**/Base64Codec.kt")

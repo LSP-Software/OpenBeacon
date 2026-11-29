@@ -17,10 +17,12 @@ export const DirectionsButton = ({
   destination,
   name,
   outOfDateAge,
+  size,
 }: {
   destination: { latitude: number; longitude: number };
   name: string;
   outOfDateAge: string | null;
+  size?: "tile";
 }) => {
   const open = async (app: DirectionsApp) => {
     if (await openDirections(app, destination)) return;
@@ -53,14 +55,16 @@ export const DirectionsButton = ({
       "Get directions with",
       "OpenBeacon will remember this. You can change it in Account under Directions.",
       [
-        ...installed.map((option) => ({
-          text: option.name,
-          onPress: () => {
-            storage.set(directionsAppKey, option.app);
-            void open(option.app);
-          },
-        })),
         { text: "Cancel", style: "cancel" as const },
+        ...installed
+          .map((option) => ({
+            text: option.name,
+            onPress: () => {
+              storage.set(directionsAppKey, option.app);
+              void open(option.app);
+            },
+          }))
+          .reverse(),
       ],
     );
   };
@@ -68,7 +72,8 @@ export const DirectionsButton = ({
   return (
     <Button
       variant="secondary"
-      className="mt-4"
+      size={size}
+      className={size === "tile" ? "" : "mt-4"}
       accessibilityLabel={`Directions to ${name}`}
       accessibilityHint="Opens your maps app"
       onPress={() => {
@@ -80,14 +85,14 @@ export const DirectionsButton = ({
           `${name}’s location is out of date`,
           `Directions will go to where ${name} was ${outOfDateAge}.`,
           [
-            { text: "Get directions", onPress: () => void chooseAndOpen() },
             { text: "Cancel", style: "cancel" },
+            { text: "Get directions", onPress: () => void chooseAndOpen() },
           ],
         );
       }}
     >
       <Icon as={NavigationIcon} size={18} className="text-foreground" />
-      <Text>Directions</Text>
+      <Text maxFontSizeMultiplier={size === "tile" ? 1.3 : undefined}>Directions</Text>
     </Button>
   );
 };
