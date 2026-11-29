@@ -184,20 +184,88 @@ describe("what the report counts", () => {
     expect(report.days[0]?.score).toBe(98);
   });
 
-  test("currently weights by full distance even when speed limits covered only part of it, or none", () => {
+  test("weights the weekly score by checked distance only", () => {
     const report = weeklyDrivingReport({
       drives: [
-        drive({ at: MONDAY_23_NOV + 9 * HOUR, checkedKm: 0, events: [phoneUse(60)], km: 20 }),
-        drive({ at: MONDAY_23_NOV + 18 * HOUR, checkedKm: 5, km: 20 }),
+        drive({ at: MONDAY_23_NOV + 9 * HOUR, checkedKm: 10, events: [phoneUse(60)], km: 10 }),
+        drive({ at: MONDAY_23_NOV + 18 * HOUR, checkedKm: 0, km: 100 }),
+        drive({ at: MONDAY_23_NOV + DAY, checkedKm: 10, km: 40 }),
       ],
       monday: mondayOf(MONDAY_23_NOV),
       now: MONDAY_23_NOV + 2 * DAY,
       offsetMinutes: 0,
       visibleFrom: null,
     });
-    expect(report.driving.score).toBe(96);
-    expect(report.driving.distance).toBe(40_000);
-    expect(report.driving.checkedDistance).toBe(5_000);
+    expect(report.driving).toMatchObject({
+      checkedDistance: 20_000,
+      distance: 150_000,
+      drives: 3,
+      score: 96,
+      unchecked: 1,
+    });
+    expect(report.days.map((day) => day.score)).toEqual([91, 100, null, null, null, null, null]);
+  });
+
+  test("a drive with nothing checked doesn't lift the weekly score", () => {
+    const scored = drive({ at: MONDAY_23_NOV + 9 * HOUR, events: [phoneUse(60)], km: 10 });
+    const week = (drives: ReturnType<typeof drive>[]) =>
+      weeklyDrivingReport({
+        drives,
+        monday: mondayOf(MONDAY_23_NOV),
+        now: MONDAY_23_NOV + 2 * DAY,
+        offsetMinutes: 0,
+        visibleFrom: null,
+      }).driving;
+    const batterySaver = drive({ at: MONDAY_23_NOV + 18 * HOUR, checkedKm: 0, km: 100 });
+    expect(week([scored]).score).toBe(91);
+    expect(week([scored, batterySaver]).score).toBe(91);
+    expect(week([scored, batterySaver]).costs[0]).toEqual({
+      type: "PHONE_USE",
+      count: 1,
+      points: 9,
+    });
+  });
+
+  test("leaves events on unchecked drives out of the weekly breakdown", () => {
+    const report = weeklyDrivingReport({
+      drives: [
+        drive({ at: MONDAY_23_NOV + 9 * HOUR, km: 10 }),
+        drive({ at: MONDAY_23_NOV + 18 * HOUR, checkedKm: 0, events: [phoneUse(60)], km: 20 }),
+      ],
+      monday: mondayOf(MONDAY_23_NOV),
+      now: MONDAY_23_NOV + 2 * DAY,
+      offsetMinutes: 0,
+      visibleFrom: null,
+    });
+    expect(report.driving.score).toBe(100);
+    expect(report.driving.costs.every((cost) => cost.count === 0 && cost.points === 0)).toBe(true);
+  });
+
+  test("has no score, but still counts the driving, when nothing was checked all week", () => {
+    const report = weeklyDrivingReport({
+      drives: [
+        drive({ at: MONDAY_23_NOV + 9 * HOUR, checkedKm: 0, km: 30, topSpeed: 25 }),
+        drive({ at: MONDAY_23_NOV + DAY, checkedKm: 0, km: 20, minutes: 20 }),
+        drive({ at: MONDAY_23_NOV + DAY + HOUR, km: 5, passenger: true }),
+      ],
+      monday: mondayOf(MONDAY_23_NOV),
+      now: MONDAY_23_NOV + 2 * DAY,
+      offsetMinutes: 0,
+      visibleFrom: null,
+    });
+    expect(report.driving).toMatchObject({
+      checkedDistance: 0,
+      distance: 50_000,
+      drives: 2,
+      duration: 3_000,
+      score: null,
+      speedingChecked: { checked: 0, of: 0 },
+      topSpeed: 30,
+      unchecked: 2,
+    });
+    expect(report.driving.costs.reduce((sum, cost) => sum + cost.points, 0)).toBe(0);
+    expect(report.days.map((day) => day.drives)).toEqual([1, 1, 0, 0, 0, 0, 0]);
+    expect(report.days.map((day) => day.score)).toEqual([null, null, null, null, null, null, null]);
   });
 
   test("breaks the weekly score down by event type so the lines add up to it", () => {

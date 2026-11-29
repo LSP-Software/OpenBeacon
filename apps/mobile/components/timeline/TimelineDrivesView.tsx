@@ -39,6 +39,7 @@ export const TimelineDrivesView = ({
   query: ReturnType<typeof useGroupDrives>["query"];
   rowOf: (drive: { record: DriveRecord }) => {
     figures: string;
+    note: string | null;
     score: number | null;
     title: string;
   };

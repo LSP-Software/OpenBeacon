@@ -27,9 +27,8 @@ const weekDriving = (drives: ReadonlyArray<{ record: DriveRecord }>) => {
     const score = drivingScore(record);
     return score ? [{ record, score }] : [];
   });
-  const totalWeight = scored.reduce((sum, { record }) => sum + record.distance, 0);
-  const weightOf = (record: DriveRecord) =>
-    totalWeight > 0 ? record.distance / totalWeight : 1 / scored.length;
+  const totalWeight = scored.reduce((sum, { record }) => sum + record.checkedDistance, 0);
+  const weightOf = (record: DriveRecord) => record.checkedDistance / totalWeight;
   const exactScore = scored.reduce(
     (sum, { record, score }) => sum + score.score * weightOf(record),
     0,
@@ -70,17 +69,18 @@ const weekDriving = (drives: ReadonlyArray<{ record: DriveRecord }>) => {
     }))
     .sort((first, second) => second.points - first.points);
   return {
-    checkedDistance: scored.reduce((sum, { record }) => sum + record.checkedDistance, 0),
+    checkedDistance: totalWeight,
     costs,
-    distance: scored.reduce((sum, { record }) => sum + record.distance, 0),
-    drives: scored.length,
-    duration: scored.reduce((sum, { record }) => sum + record.duration, 0),
+    distance: drives.reduce((sum, { record }) => sum + record.distance, 0),
+    drives: drives.length,
+    duration: drives.reduce((sum, { record }) => sum + record.duration, 0),
     score,
     speedingChecked: {
       checked: scored.filter(({ record }) => record.speedLimitsChecked).length,
       of: scored.length,
     },
-    topSpeed: Math.max(0, ...scored.map(({ record }) => record.topSpeed)),
+    topSpeed: Math.max(0, ...drives.map(({ record }) => record.topSpeed)),
+    unchecked: drives.length - scored.length,
   };
 };
 

@@ -6,12 +6,14 @@ import { DriveScoreBadge } from "./DriveBadges.tsx";
 
 export const TimelineDriveRow = ({
   detail,
+  note,
   onPress,
   passenger,
   score,
   title,
 }: {
   detail: string;
+  note: string | null;
   onPress: () => void;
   passenger: boolean;
   score: number | null;
@@ -19,7 +21,7 @@ export const TimelineDriveRow = ({
 }) => (
   <Pressable
     accessibilityRole="button"
-    accessibilityLabel={`${passenger ? "Passenger drive" : "Drive"}, ${title}, ${detail}${score === null ? "" : `, Driving score ${score}`}. Opens the drive.`}
+    accessibilityLabel={`${passenger ? "Passenger drive" : "Drive"}, ${title}, ${detail}${score === null ? "" : `, Driving score ${score}`}${note ? `, ${note}` : ""}. Opens the drive.`}
     onPress={onPress}
     className="flex-row items-center gap-3 rounded-2xl bg-primary-soft px-3 py-2.5"
   >
@@ -31,6 +33,7 @@ export const TimelineDriveRow = ({
       <Text className="text-sm text-secondary" numberOfLines={2}>
         {detail}
       </Text>
+      {note ? <Text className="text-sm text-secondary">{note}</Text> : null}
     </View>
     <DriveScoreBadge score={score} />
     <Icon as={ChevronRightIcon} size={20} className="text-foreground" />
