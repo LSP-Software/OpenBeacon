@@ -17,6 +17,7 @@ import {
 } from "./historyShare.ts";
 import { readAlertCatchUp } from "./alertCatchUp.ts";
 
+export const CRASH_ALERTS_PER_DEVICE_GROUP_HOUR = 6;
 const HOUR_MS = 3_600_000;
 
 const crashAlertSelect = {
@@ -119,11 +120,13 @@ export const deleteCrashAlertsOutsideShare = async ({
 };
 
 export const sendCrashAlerts = async ({
+  allowedGroupIds,
   copies,
   db,
   deviceId,
   userId,
 }: {
+  allowedGroupIds: ReadonlySet<string>;
   copies: z.infer<typeof crashAlertCopySchema>[];
   db: PrismaClient;
   deviceId: string;
@@ -187,6 +190,9 @@ export const sendCrashAlerts = async ({
         epoch.epochNumber < member.joinedEpochNumber
       ) {
         result.expired.push(id);
+      } else if (!allowedGroupIds.has(copy.groupId)) {
+        result.discarded.push(id);
+        console.warn("[rate-limit] crash alert allowance reached", { userId, deviceId });
       } else {
         toInsert.push({
           ...id,

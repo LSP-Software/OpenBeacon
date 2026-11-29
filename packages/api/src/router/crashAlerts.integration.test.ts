@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { FcmSendResult, WakeKind } from "@openbeacon/auth/fcm.ts";
 import { createPushSender } from "@openbeacon/auth/push.ts";
 import { createIntegrationTestCache } from "@openbeacon/cache/integration";
@@ -125,6 +125,13 @@ const copy = (
   };
 };
 
+const allowance = (groupId: string, deviceId: string) => ({
+  namespace: "crashAlerts.allowance",
+  identifier: { type: "deviceGroup" as const, deviceId, groupId },
+  limit: 6,
+  windowMs: 3_600_000,
+});
+
 const send = (copies: ReturnType<typeof copy>[], device = devices.driverPhone) =>
   caller(device).crashAlerts.send({ copies });
 
@@ -219,6 +226,11 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
         data: { historyShare: null },
       });
       await prisma.user.updateMany({ where: { id: driverId }, data: { sharingPaused: false } });
+      for (const groupId of groupIds) {
+        for (const { id } of Object.values(devices)) {
+          await cache.rateLimits.reset(allowance(groupId, id));
+        }
+      }
       await runTimers();
       woken.splice(0);
     });
@@ -267,6 +279,48 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
       await expect(
         caller(devices.outsiderPhone).crashAlerts.group({ groupId: familyId }),
       ).rejects.toThrow();
+    });
+
+    test("each device stores about 6 Crash alerts an hour in each Group, and retries don't count", async () => {
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      const first = crashMessage();
+      expect((await send([copy(first)])).accepted).toHaveLength(1);
+      for (const _ of [1, 2, 3]) {
+        expect((await send([copy(first)])).duplicates).toEqual([
+          { groupId: familyId, messageId: first.messageId },
+        ]);
+      }
+      for (const _ of [1, 2, 3, 4, 5]) {
+        expect((await send([copy(crashMessage())])).accepted).toHaveLength(1);
+      }
+
+      const over = crashMessage();
+      expect(await send([copy(over), copy(over, { groupId: workId })])).toMatchObject({
+        accepted: [{ groupId: workId, messageId: over.messageId }],
+        discarded: [{ groupId: familyId, messageId: over.messageId }],
+        duplicates: [],
+        expired: [],
+      });
+      expect(await send([copy(first)])).toMatchObject({
+        accepted: [],
+        discarded: [],
+        duplicates: [{ groupId: familyId, messageId: first.messageId }],
+      });
+      const tablet = crashMessage();
+      expect(
+        (
+          await send(
+            [copy(tablet, { senderDeviceId: devices.driverTablet.id })],
+            devices.driverTablet,
+          )
+        ).accepted,
+      ).toEqual([{ groupId: familyId, messageId: tablet.messageId }]);
+
+      const family = await prisma.crashAlert.findMany({ where: { groupId: familyId } });
+      expect(family).toHaveLength(7);
+      expect(family.map(({ messageId }) => messageId)).not.toContain(over.messageId);
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
     });
 
     test("a paused phone, a group it isn't in, and an Epoch from before it joined send nothing", async () => {
