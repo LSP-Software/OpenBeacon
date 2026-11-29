@@ -15,7 +15,7 @@ import {
 import { mirrorSpeedLimitPacks } from "./speedLimits.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const manifestUrl = "https://cdn.example.org/file/ob-speed-limits/manifest.json";
+const manifestUrl = "https://speed-limits.example.org/manifest.json";
 
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
@@ -114,7 +114,7 @@ const createCdn = (build: string, files: Record<string, string>) => {
     if (url === manifestUrl) {
       return Response.json(manifest);
     }
-    const path = url.replace("https://cdn.example.org/file/ob-speed-limits/", "");
+    const path = url.replace("https://speed-limits.example.org/", "");
     const body = files[path];
     return body === undefined ? new Response("missing", { status: 404 }) : new Response(body);
   };
