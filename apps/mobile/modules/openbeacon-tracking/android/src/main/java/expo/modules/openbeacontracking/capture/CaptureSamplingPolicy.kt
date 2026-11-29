@@ -40,7 +40,7 @@ object CaptureSamplingPolicy {
     if (crashSharing) {
       return CaptureSamplingDecision(
         shouldQueue = true,
-        intervalMs = MOVING_INTERVAL_MS,
+        intervalMs = if (fastDriveFixes) DRIVE_INTERVAL_MS else MOVING_INTERVAL_MS,
         forceUpload = forcedRefresh,
         uploadIntervalMs = FASTEST_UPLOAD_INTERVAL_MS - NEAREST_FIX_SLACK_MS,
       )

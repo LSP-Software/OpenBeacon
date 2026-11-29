@@ -38,6 +38,9 @@ for vector in vectors["encode"] as! [[String: Any]] {
   check(CrashAlertCodec.encode(message(vector["message"] as! [String: Any])).map(hex) == vector["hex"] as? String, "\(name): encodes to the shared bytes")
   check(CrashAlertCodec.decode(bytes(vector["hex"] as! String)) == message(vector["decoded"] as! [String: Any]), "\(name): decodes the shared bytes")
 }
+var tooFast = message((vectors["encode"] as! [[String: Any]])[0]["message"] as! [String: Any])
+tooFast.speedBefore = 1e300
+check(CrashAlertCodec.encode(tooFast) == nil, "a speed past every integer is refused instead of crashing")
 for vector in vectors["encodeReject"] as! [[String: Any]] {
   check(CrashAlertCodec.encode(message(vector["message"] as! [String: Any])) == nil, "\(vector["name"] as! String): refused when encoding")
 }

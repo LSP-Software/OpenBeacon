@@ -81,6 +81,7 @@ final class CapturePipeline {
     guard let planned, !planned.rows.isEmpty else { return (0, false) }
 
     var currentFixEncoded = false
+    let drivesOn = TrackingRuntime.isDriveDetectionOn()
     let rows: [CiphertextQueueRow] = try planned.rows.compactMap { key, record, role in
       let point = record.fix
       guard
@@ -92,7 +93,9 @@ final class CapturePipeline {
           accuracyMeters: point.accuracyMeters,
           speedMetersPerSecond: point.speedMetersPerSecond,
           batteryLevel: point.batteryLevel,
-          batteryCharging: point.batteryCharging
+          batteryCharging: point.batteryCharging,
+          driveDetectionOff: !drivesOn,
+          crashAlertsOff: !(drivesOn && TrackingRuntime.isCrashAlertsOn())
         )
       else { return nil }
       if role == CiphertextQueueRow.roleLive || (role == CiphertextQueueRow.rolePoint && point == fix) { currentFixEncoded = true }

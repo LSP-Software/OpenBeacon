@@ -3,7 +3,9 @@ package expo.modules.openbeacontracking.drives
 import expo.modules.openbeacontracking.capture.CaptureHistoryShare
 import expo.modules.openbeacontracking.crypto.DriveRecord
 import expo.modules.openbeacontracking.crypto.DriveRecordCodec
+import expo.modules.openbeacontracking.crypto.DrivingEvent
 import expo.modules.openbeacontracking.crypto.DrivingEventType
+import expo.modules.openbeacontracking.crypto.SpeedLimit
 import expo.modules.openbeacontracking.crypto.SpeedLimitSource
 import expo.modules.openbeacontracking.crypto.SealedDriveRecord
 import expo.modules.openbeacontracking.keys.EpochKeyHistory
@@ -179,6 +181,71 @@ class DriveRecorderTest {
     val record = recorder.onFixes("owner", fixes(0.0, 300)).single()
 
     assertTrue(!record.speedLimitsChecked && record.events.isEmpty())
+  }
+
+  @Test
+  fun aSpeedLimitPackThatFailsToReadStillRecordsTheDriveUnchecked() {
+    val recorder =
+      DriveRecorder(
+        log = log,
+        records = records,
+        queue = queue,
+        epochKeys = { keys },
+        epochKeysAt = { keyStore.keysAt(it) },
+        historyShare = { share },
+        utcOffsetMinutes = { 60 },
+        findSpeeding = { throw IllegalStateException("Corrupt pack") },
+      )
+    recorder.onFixes("owner", fixes(30.0, 150))
+    val record = recorder.onFixes("owner", fixes(0.0, 300)).single()
+
+    assertTrue(!record.speedLimitsChecked)
+    assertEquals(0, record.counts[DrivingEventType.SPEEDING])
+    assertEquals(listOf(record), records.list("owner"))
+    assertEquals(2, queue.list("owner", 10).size)
+    assertNull(log.read())
+  }
+
+  @Test
+  fun speedsBeyondWhatADriveRecordHoldsAreCappedInsteadOfLosingTheDrive() {
+    val recorder =
+      DriveRecorder(
+        log = log,
+        records = records,
+        queue = queue,
+        epochKeys = { keys },
+        epochKeysAt = { keyStore.keysAt(it) },
+        historyShare = { share },
+        utcOffsetMinutes = { 60 },
+        findSpeeding = { fixes ->
+          val spike = fixes[fixes.size / 2]
+          SpeedingResult(
+            checked = true,
+            events =
+              listOf(
+                DrivingEvent(
+                  type = DrivingEventType.SPEEDING,
+                  timeOffsetSeconds = 30.0,
+                  durationSeconds = 100_000.0,
+                  latitude = spike.latitude,
+                  longitude = spike.longitude,
+                  peak = 900.0,
+                  limit = SpeedLimit(700.0, SpeedLimitSource.POSTED),
+                ),
+              ),
+          )
+        },
+      )
+    val drive = fixes(30.0, 150)
+    recorder.onFixes("owner", drive.mapIndexed { index, fix -> if (index == 75) fix.copy(speed = 900.0) else fix })
+    val record = recorder.onFixes("owner", fixes(0.0, 300)).single()
+
+    assertEquals(DriveRecordCodec.MAX_SPEED, record.topSpeed)
+    val speeding = record.events.single()
+    assertEquals(DriveRecordCodec.MAX_SPEED, speeding.peak)
+    assertEquals(DriveRecordCodec.MAX_SPEED, speeding.limit?.speed)
+    assertEquals(DriveRecordCodec.MAX_EVENT_DURATION_SECONDS, speeding.durationSeconds)
+    assertEquals(listOf(record), records.list("owner"))
   }
 
   @Test

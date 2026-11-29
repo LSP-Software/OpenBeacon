@@ -296,7 +296,7 @@ class TrackingCaptureService : Service() {
         val locations = result.locations
         captureScope.launch {
           recordDrive(locations, generation)
-          updateDriveSensors()
+          updateDriveSensors(generation)
           enqueueEncryptedFix(location, generation)
           if (isOnline()) requestUploadIfDue(generation)
         }
@@ -400,21 +400,21 @@ class TrackingCaptureService : Service() {
   }
 
   private fun stopCapture() {
+    synchronized(captureStateLock) {
+      TrackingRuntime.isCaptureRunning = false
+      locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
+      locationCallback = null
+      lastQueued = null
+      refreshState.clear()
+      locateCancellation?.cancel()
+      locateCancellation = null
+    }
     interruptDrive()
     driveSensors.update(false)
     networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
     networkCallback = null
     sharingHandler.removeCallbacks(resumeSharing)
     getSystemService(AlarmManager::class.java)?.cancel(resumeSharingIntent)
-    locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
-    locationCallback = null
-    synchronized(captureStateLock) {
-      TrackingRuntime.isCaptureRunning = false
-      lastQueued = null
-      refreshState.clear()
-      locateCancellation?.cancel()
-      locateCancellation = null
-    }
     stopForeground(STOP_FOREGROUND_REMOVE)
   }
 
@@ -429,12 +429,12 @@ class TrackingCaptureService : Service() {
       return
     }
     if (sharing.isPaused(System.currentTimeMillis())) {
-      interruptDrive()
-      driveSensors.update(false)
       synchronized(captureStateLock) {
         locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
         locationCallback = null
       }
+      interruptDrive()
+      driveSensors.update(false)
       val nextCheck = minOf(sharing.pausedUntil ?: Long.MAX_VALUE, System.currentTimeMillis() + 300_000L)
       getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextCheck, resumeSharingIntent)
       sharing.pausedUntil?.let {
@@ -630,13 +630,15 @@ class TrackingCaptureService : Service() {
         recorder.interrupt(owner)
       } else {
         val batterySaver = CaptureSamplingPolicy.isBatterySaver(BatteryReader.read(this))
+        val nowMillis = System.currentTimeMillis()
+        val nowElapsedNanos = SystemClock.elapsedRealtimeNanos()
         val fixes =
           locations
             .filter { it.elapsedRealtimeNanos > minimumFixElapsedRealtimeNanos }
-            .sortedBy { it.time }
+            .sortedBy { it.elapsedRealtimeNanos }
             .map { location ->
               DriveFix(
-                timeMillis = location.time,
+                timeMillis = nowMillis - (nowElapsedNanos - location.elapsedRealtimeNanos) / 1_000_000L,
                 latitude = location.latitude,
                 longitude = location.longitude,
                 speed = location.speed.toDouble().takeIf { location.hasSpeed() },
@@ -645,7 +647,7 @@ class TrackingCaptureService : Service() {
               )
             }
         recorder.onFixes(owner, fixes)
-        watchForCrash(fixes, wasRecording || recorder.recording, recorder.recording)
+        watchForCrash(fixes, wasRecording || recorder.recording, recorder.recording, generation)
       }
     } catch (error: Exception) {
       Log.e(TAG, "Failed to record a drive.", error)
@@ -653,19 +655,21 @@ class TrackingCaptureService : Service() {
     if (recorder.recording != wasRecording) showNotice()
   }
 
-  private fun updateDriveSensors() {
+  private fun updateDriveSensors(generation: Long) {
     val watching =
-      TrackingRuntime.isCaptureRunning &&
-        TrackingRuntime.isDriveDetectionOn(this) &&
+      TrackingRuntime.isDriveDetectionOn(this) &&
         !TrackingRuntime.sharingState(this).isPaused(System.currentTimeMillis()) &&
         TrackingRuntime.driveRecorder(this).wantsSensors
-    driveSensors.update(watching)
+    synchronized(captureStateLock) {
+      driveSensors.update(watching && isCapturing(generation))
+    }
   }
 
   private fun watchForCrash(
     fixes: List<DriveFix>,
     inDrive: Boolean,
     recording: Boolean,
+    generation: Long,
   ) {
     if (!TrackingRuntime.areCrashAlertsActive(this)) {
       CrashSensor.stop(this)
@@ -674,8 +678,13 @@ class TrackingCaptureService : Service() {
     fixes.forEach { fix ->
       TrackingRuntime.crashDetector.onFix(fix, inDrive)?.let { CrashCountdownController.start(this, it, test = false) }
     }
-    CrashSensor.watch(this, recording)
+    synchronized(captureStateLock) {
+      if (isCapturing(generation)) CrashSensor.watch(this, recording)
+    }
   }
+
+  private fun isCapturing(generation: Long): Boolean =
+    TrackingRuntime.isCaptureRunning && TrackingRuntime.captureCommands.isCurrent(generation) && locationCallback != null
 
   private fun endDriveAtPlace() {
     if (!TrackingRuntime.isDriveDetectionOn(this)) return

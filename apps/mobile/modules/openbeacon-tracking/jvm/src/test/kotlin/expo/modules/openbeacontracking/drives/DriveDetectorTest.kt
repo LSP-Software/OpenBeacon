@@ -48,7 +48,7 @@ class DriveDetectorTest {
                 latitude = latitude,
                 longitude = longitude,
                 speed = if (move.optBoolean("reportSpeed", true)) speed else null,
-                accuracy = 5.0,
+                accuracy = move.optDouble("accuracy", 5.0),
                 batterySaver = move.optBoolean("batterySaver", false),
               )
             detector.onFix(fix).finished?.let { drives += it }

@@ -47,7 +47,7 @@ enum TrackingPointCodec {
 
   private static func encodeUInt16(_ value: Double?, scale: Double) -> UInt16 {
     guard let value, value.isFinite, value >= 0 else { return unknownUInt16 }
-    return UInt16(min(javaRound(value * scale), Int64(unknownUInt16) - 1))
+    return UInt16(javaRound(min(value * scale, Double(unknownUInt16) - 1)))
   }
 
   private static func javaRound(_ value: Double) -> Int64 {

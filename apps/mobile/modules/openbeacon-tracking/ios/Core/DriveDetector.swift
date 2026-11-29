@@ -71,11 +71,12 @@ final class DriveDetector {
   }
 
   func onFix(_ fix: DriveFix) -> DriveStep {
+    let finished = recording && fix.timeMillis - lastDrivingMillis >= Self.endAfterMillis ? finish() : nil
     guard let accuracy = fix.accuracy, accuracy <= Self.maxAccuracyMeters, fix.latitude.isFinite, fix.longitude.isFinite else {
-      return DriveStep(started: false, finished: nil)
+      return DriveStep(started: false, finished: finished)
     }
     let last = previous
-    if let last, fix.timeMillis <= last.timeMillis { return DriveStep(started: false, finished: nil) }
+    if let last, fix.timeMillis <= last.timeMillis { return DriveStep(started: false, finished: finished) }
     let reported = fix.speed.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
     let speed = reported ?? last.flatMap { last -> Double? in
       let seconds = Double(fix.timeMillis - last.timeMillis) / 1_000
@@ -85,7 +86,6 @@ final class DriveDetector {
     resolved.speed = speed
     previous = resolved
 
-    let finished = recording && fix.timeMillis - lastDrivingMillis >= Self.endAfterMillis ? finish() : nil
     if !recording, let last, fix.timeMillis - last.timeMillis >= Self.endAfterMillis { reset() }
     guard let speed else { return DriveStep(started: false, finished: finished) }
 

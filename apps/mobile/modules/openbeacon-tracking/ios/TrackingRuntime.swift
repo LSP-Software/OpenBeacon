@@ -128,7 +128,7 @@ enum TrackingRuntime {
   }
 
   static func isDriveDetectionOn() -> Bool {
-    defaults.object(forKey: "openbeacon_tracking_drive_detection") as? Bool ?? true
+    false
   }
 
   static func setDriveDetection(_ on: Bool) {
@@ -136,7 +136,7 @@ enum TrackingRuntime {
   }
 
   static func isCrashAlertsOn() -> Bool {
-    defaults.object(forKey: "openbeacon_tracking_crash_alerts") as? Bool ?? true
+    false
   }
 
   static func setCrashAlerts(_ on: Bool) {

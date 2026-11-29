@@ -11,19 +11,38 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class SecureDriveRecordStore(
-  context: Context,
+  private val file: File,
+  private val sealer: KeystoreSealer = KeystoreSealer(KEY_ALIAS),
   private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) : DriveRecordStore {
-  private val file = File(context.applicationContext.noBackupFilesDir, FILE_NAME)
-  private val sealer = KeystoreSealer(KEY_ALIAS)
+  constructor(context: Context) : this(File(context.applicationContext.noBackupFilesDir, FILE_NAME))
+
+  private val setAside = File(file.parentFile, "${file.name}.unreadable")
+  private var recoveredSetAside = false
+
+  class UnreadableDriveRecords(cause: Exception) : Exception("Recorded drives can't be read.", cause)
 
   @Synchronized
   override fun save(owner: String, record: DriveRecord) {
-    write(read() + (owner to record))
+    val records =
+      try {
+        read()
+      } catch (error: UnreadableDriveRecords) {
+        Log.e(TAG, "Setting unreadable recorded drives aside before saving a new one.", error)
+        check(file.renameTo(setAside))
+        emptyList()
+      }
+    write(records + (owner to record))
   }
 
   @Synchronized
-  override fun list(owner: String): List<DriveRecord> = read().filter { it.first == owner }.map { it.second }
+  override fun list(owner: String): List<DriveRecord> =
+    try {
+      read().filter { it.first == owner }.map { it.second }
+    } catch (error: UnreadableDriveRecords) {
+      Log.e(TAG, "Failed to read recorded drives.", error)
+      emptyList()
+    }
 
   @Synchronized
   override fun delete(owner: String, driveIds: Set<String>) {
@@ -32,20 +51,38 @@ class SecureDriveRecordStore(
 
   @Synchronized
   override fun clear(owner: String?) {
-    write(read().filterNot { owner == null || it.first == owner })
+    if (owner == null) {
+      file.delete()
+      setAside.delete()
+      return
+    }
+    write(read().filterNot { it.first == owner })
   }
 
   private fun read(): List<Pair<String, DriveRecord>> {
-    if (!file.exists()) return emptyList()
+    val current = open(file)
+    recoveredSetAside = false
+    if (!setAside.exists()) return current
+    val recovered =
+      try {
+        open(setAside)
+      } catch (_: UnreadableDriveRecords) {
+        return current
+      }
+    recoveredSetAside = true
+    return recovered + current
+  }
+
+  private fun open(source: File): List<Pair<String, DriveRecord>> {
+    if (!source.exists()) return emptyList()
     return try {
-      val array = JSONObject(sealer.open(file.readText())).getJSONArray("records")
+      val array = JSONObject(sealer.open(source.readText())).getJSONArray("records")
       (0 until array.length()).mapNotNull { index ->
         val item = array.getJSONObject(index)
         DriveRecordCodec.decode(GroupPayloadEncrypt.decodeBase64(item.getString("record")))?.let { item.getString("owner") to it }
       }
     } catch (error: Exception) {
-      Log.e(TAG, "Failed to read recorded drives.", error)
-      emptyList()
+      throw UnreadableDriveRecords(error)
     }
   }
 
@@ -53,16 +90,18 @@ class SecureDriveRecordStore(
     val kept = records.filter { nowMillis() - it.second.end.timeMillis < DriveRecordLimits.KEEP_MILLIS }.takeLast(DriveRecordLimits.MAX_RECORDS)
     if (kept.isEmpty()) {
       if (file.exists()) file.delete()
-      return
+    } else {
+      val array = JSONArray()
+      kept.forEach { (owner, record) ->
+        val encoded = DriveRecordCodec.encode(record) ?: return@forEach
+        array.put(JSONObject().put("owner", owner).put("record", GroupPayloadEncrypt.encodeBase64(encoded)))
+      }
+      val temporary = File(file.parentFile, "${file.name}.tmp")
+      temporary.writeText(sealer.seal(JSONObject().put("records", array).toString()))
+      check(temporary.renameTo(file))
     }
-    val array = JSONArray()
-    kept.forEach { (owner, record) ->
-      val encoded = DriveRecordCodec.encode(record) ?: return@forEach
-      array.put(JSONObject().put("owner", owner).put("record", GroupPayloadEncrypt.encodeBase64(encoded)))
-    }
-    val temporary = File(file.parentFile, "$FILE_NAME.tmp")
-    temporary.writeText(sealer.seal(JSONObject().put("records", array).toString()))
-    check(temporary.renameTo(file))
+    if (recoveredSetAside) setAside.delete()
+    recoveredSetAside = false
   }
 
   companion object {

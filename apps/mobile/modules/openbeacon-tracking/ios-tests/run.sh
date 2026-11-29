@@ -21,6 +21,8 @@ swiftc "$dir/../ios/Core/DriveRecordCodec.swift" "$dir/../ios/Core/DriveDetector
 "$out/crash-tests" "$dir/../test-cases/crash-detection-v1.json"
 swiftc "$dir/../ios/Core/CrashAlertCodec.swift" "$dir/crashalert/main.swift" -o "$out/crash-alert-tests"
 "$out/crash-alert-tests" "$dir/../../../../../packages/encryption/src/testVectors/crash-alert-v1.json"
+swiftc "$dir/../ios/Core/TrackingPointCodec.swift" "$dir/../ios/Core/DriveRecordCodec.swift" "$dir/DriveRecordChecks.swift" "$dir/codecs/main.swift" -o "$out/codec-tests"
+"$out/codec-tests" "$dir/../../../../../packages/encryption/src/testVectors/tracking-point-v2.json" "$dir/../../../../../packages/encryption/src/testVectors/drive-record-v1.json"
 
 if [ "$(uname)" != "Darwin" ]; then
   echo "Skipping the CryptoKit checks: they need macOS."
