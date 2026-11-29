@@ -4,9 +4,7 @@ import expo.modules.openbeacontracking.capture.CaptureHistoryShare
 import expo.modules.openbeacontracking.crypto.DriveRecord
 import expo.modules.openbeacontracking.crypto.DriveRecordCodec
 import expo.modules.openbeacontracking.crypto.DrivingEventType
-import expo.modules.openbeacontracking.keys.EpochKeyHistory
 import expo.modules.openbeacontracking.keys.ProvisionedEpochKey
-import kotlin.math.max
 
 class DriveRecorder(
   private val log: DriveLog,
@@ -118,12 +116,7 @@ class DriveRecorder(
       return
     }
     entry.fixes.forEach { detector.onFix(it) }
-    val atStart = entry.fixes.firstOrNull()?.let { epochKeysAt(it.timeMillis) } ?: return
-    val current = epochKeys()
-    startKeys =
-      entry.startEpochs.mapNotNull { (groupId, epochId) ->
-        atStart.find { it.groupId == groupId && it.epochId == epochId } ?: current.find { it.groupId == groupId }
-      }
+    startKeys = entry.fixes.firstOrNull()?.let { start -> epochKeysAt(start.timeMillis).filter { entry.startEpochs[it.groupId] == it.epochId } } ?: emptyList()
   }
 
   private fun persist(owner: String) {
@@ -135,12 +128,7 @@ class DriveRecorder(
   }
 
   private fun finish(owner: String, drive: DetectedDrive): DriveRecord? {
-    val stillCurrent = epochKeysAt(max(drive.start.timeMillis, drive.end.timeMillis - EpochKeyHistory.KEEP_MILLIS))
-    val current = epochKeys()
-    val keys =
-      startKeys.mapNotNull { start ->
-        start.takeIf { stillCurrent.any { it.groupId == start.groupId && it.epochId == start.epochId } } ?: current.find { it.groupId == start.groupId }
-      }
+    val keys = startKeys
     startKeys = emptyList()
     val speeding = runCatching { findSpeeding(drive.fixes) }.getOrElse { SpeedingResult(checked = false, events = emptyList()) }
     val found = events.find(drive.fixes)
@@ -174,7 +162,7 @@ class DriveRecorder(
         owner = owner,
         record = record,
         startKeys = keys,
-        currentGroupIds = current.map { it.groupId }.toSet(),
+        currentGroupIds = epochKeys().map { it.groupId }.toSet(),
         historyShare = historyShare(),
         queue = queue,
         tellGroup = tellGroup,
