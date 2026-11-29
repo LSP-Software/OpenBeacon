@@ -17,8 +17,7 @@ class SecureDriveRecordStore(
 ) : DriveRecordStore {
   constructor(context: Context) : this(File(context.applicationContext.noBackupFilesDir, FILE_NAME))
 
-  private val setAside = File(file.parentFile, "${file.name}.unreadable")
-  private var recoveredSetAside = false
+  private var recovered = emptyList<File>()
 
   class UnreadableDriveRecords(cause: Exception) : Exception("Recorded drives can't be read.", cause)
 
@@ -29,8 +28,9 @@ class SecureDriveRecordStore(
         read()
       } catch (error: UnreadableDriveRecords) {
         Log.e(TAG, "Setting unreadable recorded drives aside before saving a new one.", error)
+        val setAside = generateSequence(1) { it + 1 }.map { File(file.parentFile, "${file.name}$SET_ASIDE$it") }.first { !it.exists() }
         check(file.renameTo(setAside))
-        emptyList()
+        read()
       }
     write(records + (owner to record))
   }
@@ -53,7 +53,7 @@ class SecureDriveRecordStore(
   override fun clear(owner: String?) {
     if (owner == null) {
       file.delete()
-      setAside.delete()
+      setAsideFiles().forEach { it.delete() }
       return
     }
     write(read().filterNot { it.first == owner })
@@ -61,17 +61,27 @@ class SecureDriveRecordStore(
 
   private fun read(): List<Pair<String, DriveRecord>> {
     val current = open(file)
-    recoveredSetAside = false
-    if (!setAside.exists()) return current
-    val recovered =
-      try {
-        open(setAside)
-      } catch (_: UnreadableDriveRecords) {
-        return current
+    val opened =
+      setAsideFiles().mapNotNull { source ->
+        if (nowMillis() - source.lastModified() >= DriveRecordLimits.KEEP_MILLIS) {
+          source.delete()
+          return@mapNotNull null
+        }
+        try {
+          source to open(source)
+        } catch (_: UnreadableDriveRecords) {
+          null
+        }
       }
-    recoveredSetAside = true
-    return recovered + current
+    recovered = opened.map { it.first }
+    return opened.flatMap { it.second } + current
   }
+
+  private fun setAsideFiles(): List<File> =
+    file.parentFile
+      ?.listFiles { candidate -> candidate.name.startsWith("${file.name}$SET_ASIDE") }
+      .orEmpty()
+      .sortedWith(compareBy({ it.lastModified() }, { it.name.removePrefix("${file.name}$SET_ASIDE").toIntOrNull() ?: 0 }))
 
   private fun open(source: File): List<Pair<String, DriveRecord>> {
     if (!source.exists()) return emptyList()
@@ -100,12 +110,13 @@ class SecureDriveRecordStore(
       temporary.writeText(sealer.seal(JSONObject().put("records", array).toString()))
       check(temporary.renameTo(file))
     }
-    if (recoveredSetAside) setAside.delete()
-    recoveredSetAside = false
+    recovered.forEach { it.delete() }
+    recovered = emptyList()
   }
 
   companion object {
     private const val TAG = "SecureDriveRecordStore"
+    private const val SET_ASIDE = ".unreadable."
     private const val KEY_ALIAS = "openbeacon_tracking_drive_records_v1"
     private const val FILE_NAME = "openbeacon_drive_records_v1"
   }

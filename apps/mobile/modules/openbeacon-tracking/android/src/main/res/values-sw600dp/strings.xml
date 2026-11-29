@@ -14,4 +14,6 @@
   <string name="openbeacon_crash_test_finished_body">In a real crash, %1$s would have got a Crash alert now, and this tablet would share its location every 10 seconds for 15 minutes. Nobody was alerted.</string>
   <string name="openbeacon_crash_dropped_body">This tablet had no signal for 2 hours after a possible crash at %1$s, so the alert was dropped. Nobody was told.</string>
   <string name="openbeacon_crash_dropped_body_no_time">This tablet had no signal for 2 hours after a possible crash, so the alert was dropped. Nobody was told.</string>
+  <string name="openbeacon_crash_unreadable_body">OpenBeacon couldn\'t reopen the crash countdown on this tablet after it closed, so no alert was sent. Nobody was told.</string>
+  <string name="openbeacon_crash_unreadable_sent_body">OpenBeacon couldn\'t reopen the Crash alert on this tablet after it closed, so you can\'t tell your groups you\'re OK from here. Message them yourself.</string>
 </resources>
