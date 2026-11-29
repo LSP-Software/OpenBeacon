@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { CarIcon, LockIcon, ShieldCheckIcon } from "lucide-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { BeaconIcon } from "../../components/BeaconIcon.tsx";
 import { LoadingIndicator } from "../../components/LoadingIndicator.tsx";
 import {
@@ -11,6 +11,7 @@ import {
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Text } from "../../components/ui/Text.tsx";
 import { authClient } from "../../lib/auth-client.ts";
+import { cn } from "../../lib/cn.ts";
 import { readThisDeviceState } from "../../lib/deviceActivation.ts";
 import {
   advanceOnboarding,
@@ -99,7 +100,13 @@ const WelcomeScreen = () => {
       <View className="rounded-3xl bg-card px-4">
         {[`Name this ${noun}`, "Allow location and notifications", "Create recovery phrase"].map(
           (item, index) => (
-            <View key={item} className="flex-row items-center gap-4 border-b border-border/50 py-3">
+            <View
+              key={item}
+              className={cn(
+                "flex-row items-center gap-4 py-3",
+                (index < 2 || Platform.OS === "android") && "border-b border-border/50",
+              )}
+            >
               <View className="size-8 items-center justify-center rounded-full bg-primary-soft">
                 <Text className="text-primary-text text-sm font-bold">{index + 1}</Text>
               </View>
@@ -107,14 +114,16 @@ const WelcomeScreen = () => {
             </View>
           ),
         )}
-        <View className="flex-row items-center gap-4 py-3">
-          <View className="size-8 items-center justify-center rounded-full bg-primary-soft">
-            <Icon as={CarIcon} className="text-primary-text size-4" />
+        {Platform.OS === "android" ? (
+          <View className="flex-row items-center gap-4 py-3">
+            <View className="size-8 items-center justify-center rounded-full bg-primary-soft">
+              <Icon as={CarIcon} className="text-primary-text size-4" />
+            </View>
+            <Text className="text-foreground flex-1 text-base">
+              Your drives are recorded and shared with your groups.
+            </Text>
           </View>
-          <Text className="text-foreground flex-1 text-base">
-            Your drives are recorded and shared with your groups.
-          </Text>
-        </View>
+        ) : null}
       </View>
       <View className="flex-row items-center justify-center gap-2">
         <Icon as={LockIcon} className="text-tertiary size-4" />

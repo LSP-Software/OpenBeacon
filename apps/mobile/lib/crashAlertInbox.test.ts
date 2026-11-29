@@ -50,10 +50,32 @@ const received = (
 ) => ({ deviceName, groupId, message, receivedAt, userId });
 
 describe("receiving Crash alerts", () => {
+  test("a crash older than the sender's give-up window raises nothing, whatever the server says it received", () => {
+    const old = crash({ at: crashAt - 3 * 60 * minute });
+    const { inbox, notices } = receiveCrashAlerts(
+      emptyCrashInbox,
+      [
+        received(old, crashAt),
+        received({ ...ok(old.alertId, crashAt - minute), crash: old.crash }, crashAt),
+      ],
+      crashAt,
+    );
+    expect(notices).toEqual([]);
+    expect(activeCrashFor(inbox, "sam", crashAt)).toBeNull();
+  });
+
+  test("a crash just inside the sender's give-up window still raises an alarm", () => {
+    const late = crash({ at: crashAt - 2 * 60 * minute - 10 * minute });
+    const { notices } = receiveCrashAlerts(emptyCrashInbox, [received(late, crashAt)], crashAt);
+    expect(notices.map(({ kind }) => kind)).toEqual(["crash"]);
+  });
+
   test("a new alert raises one alarm notification with the time, place and speed", () => {
-    const { inbox, notices } = receiveCrashAlerts(emptyCrashInbox, [
-      received(crash(), crashAt + minute),
-    ]);
+    const { inbox, notices } = receiveCrashAlerts(
+      emptyCrashInbox,
+      [received(crash(), crashAt + minute)],
+      crashAt + 40 * minute,
+    );
     expect(notices).toHaveLength(1);
     const [notice] = notices;
     if (!notice) throw new Error("No notice.");
@@ -66,20 +88,32 @@ describe("receiving Crash alerts", () => {
   });
 
   test("the same alert arriving through a second Group isn't shown twice", () => {
-    const first = receiveCrashAlerts(emptyCrashInbox, [received(crash(), crashAt + minute)]);
-    const second = receiveCrashAlerts(first.inbox, [
-      received(crash(), crashAt + minute, { groupId: "work" }),
-    ]);
+    const first = receiveCrashAlerts(
+      emptyCrashInbox,
+      [received(crash(), crashAt + minute)],
+      crashAt + 40 * minute,
+    );
+    const second = receiveCrashAlerts(
+      first.inbox,
+      [received(crash(), crashAt + minute, { groupId: "work" })],
+      crashAt + 40 * minute,
+    );
     expect(second.notices).toEqual([]);
     expect(second.inbox.incidents).toHaveLength(1);
   });
 
   test("alerts from the same person within 5 minutes merge into one notification naming both devices", () => {
-    const first = receiveCrashAlerts(emptyCrashInbox, [received(crash(), crashAt + minute)]);
+    const first = receiveCrashAlerts(
+      emptyCrashInbox,
+      [received(crash(), crashAt + minute)],
+      crashAt + 40 * minute,
+    );
     const tablet = crash({ alertId: "b".repeat(32), at: crashAt + 4 * minute });
-    const merged = receiveCrashAlerts(first.inbox, [
-      received(tablet, crashAt + 5 * minute, { deviceName: "Sam's Tablet" }),
-    ]);
+    const merged = receiveCrashAlerts(
+      first.inbox,
+      [received(tablet, crashAt + 5 * minute, { deviceName: "Sam's Tablet" })],
+      crashAt + 40 * minute,
+    );
     expect(merged.inbox.incidents).toHaveLength(1);
     const [notice] = merged.notices;
     if (!notice) throw new Error("No notice.");
@@ -89,18 +123,26 @@ describe("receiving Crash alerts", () => {
     );
 
     const later = crash({ alertId: "c".repeat(32), at: crashAt + 6 * minute });
-    const separate = receiveCrashAlerts(merged.inbox, [received(later, crashAt + 7 * minute)]);
+    const separate = receiveCrashAlerts(
+      merged.inbox,
+      [received(later, crashAt + 7 * minute)],
+      crashAt + 40 * minute,
+    );
     expect(separate.inbox.incidents).toHaveLength(2);
-    const otherPerson = receiveCrashAlerts(merged.inbox, [
-      received(crash({ alertId: "d".repeat(32) }), crashAt + minute, { userId: "jo" }),
-    ]);
+    const otherPerson = receiveCrashAlerts(
+      merged.inbox,
+      [received(crash({ alertId: "d".repeat(32) }), crashAt + minute, { userId: "jo" })],
+      crashAt + 40 * minute,
+    );
     expect(otherPerson.inbox.incidents).toHaveLength(2);
   });
 
   test("a late alert leads with the crash time and says when it was sent", () => {
-    const { notices } = receiveCrashAlerts(emptyCrashInbox, [
-      received(crash({ at: crashAt + 2 * minute }), crashAt + 27 * minute),
-    ]);
+    const { notices } = receiveCrashAlerts(
+      emptyCrashInbox,
+      [received(crash({ at: crashAt + 2 * minute }), crashAt + 27 * minute)],
+      crashAt + 40 * minute,
+    );
     const [notice] = notices;
     if (!notice) throw new Error("No notice.");
     expect(describeCrashNotice(notice.incident, words)).toEqual({
@@ -110,10 +152,16 @@ describe("receiving Crash alerts", () => {
   });
 
   test("an OK after a late alert turns the alert green and gets its own notice", () => {
-    const late = receiveCrashAlerts(emptyCrashInbox, [received(crash(), crashAt + 30 * minute)]);
-    const { inbox, notices } = receiveCrashAlerts(late.inbox, [
-      received(ok("a".repeat(32), crashAt + 31 * minute), crashAt + 32 * minute),
-    ]);
+    const late = receiveCrashAlerts(
+      emptyCrashInbox,
+      [received(crash(), crashAt + 30 * minute)],
+      crashAt + 40 * minute,
+    );
+    const { inbox, notices } = receiveCrashAlerts(
+      late.inbox,
+      [received(ok("a".repeat(32), crashAt + 31 * minute), crashAt + 32 * minute)],
+      crashAt + 40 * minute,
+    );
     expect(notices.map(({ kind }) => kind)).toEqual(["ok"]);
     const [notice] = notices;
     if (!notice) throw new Error("No notice.");
@@ -127,17 +175,27 @@ describe("receiving Crash alerts", () => {
   });
 
   test("an OK that arrives before its alert still shows, with the crash it follows", () => {
-    const { inbox, notices } = receiveCrashAlerts(emptyCrashInbox, [
-      received(ok("a".repeat(32), crashAt + 3 * minute), crashAt + 4 * minute),
-    ]);
+    const { inbox, notices } = receiveCrashAlerts(
+      emptyCrashInbox,
+      [received(ok("a".repeat(32), crashAt + 3 * minute), crashAt + 4 * minute)],
+      crashAt + 40 * minute,
+    );
     expect(notices.map(({ kind }) => kind)).toEqual(["ok"]);
-    const after = receiveCrashAlerts(inbox, [received(crash(), crashAt + 5 * minute)]);
+    const after = receiveCrashAlerts(
+      inbox,
+      [received(crash(), crashAt + 5 * minute)],
+      crashAt + 40 * minute,
+    );
     expect(after.notices).toEqual([]);
     expect(after.inbox.incidents).toHaveLength(1);
   });
 
   test("the person card shows a crash for two hours after the last news", () => {
-    const { inbox } = receiveCrashAlerts(emptyCrashInbox, [received(crash(), crashAt + minute)]);
+    const { inbox } = receiveCrashAlerts(
+      emptyCrashInbox,
+      [received(crash(), crashAt + minute)],
+      crashAt + 40 * minute,
+    );
     expect(activeCrashFor(inbox, "sam", crashAt + 2 * 60 * minute)).not.toBeNull();
     expect(activeCrashFor(inbox, "sam", crashAt + 2 * 60 * minute + minute + 1)).toBeNull();
     expect(activeCrashFor(inbox, "jo", crashAt + minute)).toBeNull();
@@ -174,8 +232,11 @@ describe("receiving Crash alerts", () => {
 });
 
 describe("crashFocusSpot", () => {
-  const incident = receiveCrashAlerts(emptyCrashInbox, [received(crash(), crashAt + minute)]).inbox
-    .incidents[0];
+  const incident = receiveCrashAlerts(
+    emptyCrashInbox,
+    [received(crash(), crashAt + minute)],
+    crashAt + 40 * minute,
+  ).inbox.incidents[0];
   if (!incident) throw new Error("no incident");
 
   test("a person last seen before the crash is shown at the crash spot", () => {

@@ -198,6 +198,7 @@ const { ensureDeviceKeyRegistration } = await import("./deviceKeys.ts");
 const { handleDeviceRemoved, wipeAfterRemovingThisPhone } = await import("./deviceRemoved.ts");
 const { endSession, readLostSessions, settleLostSessions } = await import("./endSession.ts");
 const { storeHistoryKey } = await import("./historyKeys.ts");
+const { driveCacheFor } = await import("./driveLoad.ts");
 const { finishHistoryExport, startHistoryExport } = await import("./historyExportFile.ts");
 const baseUrl = (await import("./currentServer.ts")).getBaseUrl();
 const pendingSharingKey = `locationSharing.pending.${JSON.stringify([baseUrl, "user-a", "device"])}`;
@@ -818,6 +819,15 @@ describe("ending a session", () => {
     await endSession({ reason: "signedOut" });
 
     expect(imageKeyCheckResets).toBe(before + 1);
+  });
+
+  test("a plain sign-out forgets the decrypted drives", async () => {
+    await seedSignedInPhone();
+    const cached = driveCacheFor("user-a");
+
+    await endSession({ reason: "signedOut" });
+
+    expect(driveCacheFor("user-a")).not.toBe(cached);
   });
 
   test("deletes decrypted pictures before contacting the server", async () => {

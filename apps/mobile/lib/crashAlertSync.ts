@@ -1,6 +1,7 @@
 import { type CrashAlertMessage, openCrashAlert } from "@openbeacon/encryption";
 import { tryCatch } from "@openbeacon/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getCalendars } from "expo-localization";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import z from "zod";
 import type { QueuedCrashAlert } from "../modules/openbeacon-tracking/index.ts";
@@ -9,19 +10,20 @@ import { type RouterOutputs, trpcClient } from "./api.ts";
 import {
   type CrashInbox,
   activeCrashFor,
+  CRASH_ALERT_FRESH_MS,
   describeCrashNotice,
   emptyCrashInbox,
   forgetOldCrashAlerts,
-  formatClock,
   receiveCrashAlerts,
 } from "./crashAlertInbox.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { parseJson } from "./parseJson.ts";
 import { storage } from "./storage.ts";
-import { alertStorageKey, readAlertsCursor } from "./alertStorage.ts";
+import { alertStorageKey, alertsCursorToSave, readAlertsCursor } from "./alertStorage.ts";
 import { loadTrackingModule } from "./trackingModule.ts";
 import { storedUnits } from "./storedUnits.ts";
+import { formatTimelineClock, localeUses24HourClock } from "./timelineClock.ts";
 import { formatSpeed } from "./units.ts";
 
 type ReceivedCrashAlerts = NonNullable<
@@ -64,7 +66,8 @@ export const getCrashAlertsCursor = (userId: string) => readAlertsCursor("crashA
 export const crashWords = (name: (userId: string) => string) => ({
   name,
   speed: (metersPerSecond: number) => formatSpeed(metersPerSecond, storedUnits().speed),
-  time: formatClock,
+  time: (ms: number) =>
+    formatTimelineClock(ms, getCalendars()[0]?.uses24hourClock ?? localeUses24HourClock()),
 });
 
 export const openCrashAlerts = async (alerts: readonly ReceivedCrashAlerts["alerts"][number][]) => {
@@ -76,13 +79,17 @@ export const openCrashAlerts = async (alerts: readonly ReceivedCrashAlerts["aler
     receivedAt: number;
     userId: string;
   }[] = [];
+  const keyMissedAt: number[] = [];
   for (const alert of alerts) {
     const cacheKey = `${alert.groupId}|${alert.epochId}`;
     const pending =
       keys.get(cacheKey) ?? resolveEpochKey({ epochId: alert.epochId, groupId: alert.groupId });
     keys.set(cacheKey, pending);
     const epochKey = await tryCatch(pending);
-    if (!epochKey.data) continue;
+    if (!epochKey.data) {
+      keyMissedAt.push(new Date(alert.receivedAt).getTime());
+      continue;
+    }
     const key = epochKey.data;
     const message = await tryCatch(
       Promise.resolve().then(() =>
@@ -104,7 +111,7 @@ export const openCrashAlerts = async (alerts: readonly ReceivedCrashAlerts["aler
       userId: alert.senderUserId,
     });
   }
-  return opened;
+  return { keyMissedAt, opened };
 };
 
 export const applyCrashAlerts = async ({
@@ -117,14 +124,24 @@ export const applyCrashAlerts = async ({
   round: AccountRound;
 }) => {
   const { userId } = round;
-  const opened = await openCrashAlerts(crashAlerts.alerts);
+  const { keyMissedAt, opened } = await openCrashAlerts(crashAlerts.alerts);
   if (!isRoundCurrent(round)) return;
+  const now = Date.now();
   const { inbox, notices } = receiveCrashAlerts(
-    forgetOldCrashAlerts(readInbox(userId), Date.now()),
+    forgetOldCrashAlerts(readInbox(userId), now),
     opened,
+    now,
   );
   storage.set(storageKey(userId, "inbox"), JSON.stringify(inbox));
-  storage.set(storageKey(userId, "cursor"), crashAlerts.cursor);
+  storage.set(
+    storageKey(userId, "cursor"),
+    alertsCursorToSave({
+      cursor: crashAlerts.cursor,
+      keyMissedAt,
+      now,
+      retryMs: CRASH_ALERT_FRESH_MS,
+    }),
+  );
   for (const listener of listeners) listener();
   if (!crashAlerts.notify || notices.length === 0) return;
   const groupList = (await tryCatch(groups())).data ?? [];
@@ -247,7 +264,8 @@ export const useGroupCrashAlerts = ({
     useQuery({
       queryKey: ["groupCrashAlerts", groupId, userId],
       queryFn: async () =>
-        openCrashAlerts((await trpcClient.crashAlerts.group.query({ groupId })).alerts),
+        (await openCrashAlerts((await trpcClient.crashAlerts.group.query({ groupId })).alerts))
+          .opened,
       enabled: enabled && userId !== undefined,
     }).data ?? []
   );

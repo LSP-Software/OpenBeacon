@@ -147,6 +147,19 @@ describe("drivingScore", () => {
     expect(drivingScore(drive({ km: 30 }))?.uncheckedDistance).toBe(0);
   });
 
+  test("currently scales events by checked distance, floored at 10 km, and counts 0 checked km as 10 km", () => {
+    const events = [phoneUse(60)];
+    expect(drivingScore(drive({ checkedKm: 20, events, km: 20 }))?.score).toBe(95);
+    expect(drivingScore(drive({ checkedKm: 5, events, km: 20 }))).toMatchObject({
+      score: 91,
+      uncheckedDistance: 15_000,
+    });
+    expect(drivingScore(drive({ checkedKm: 0, events, km: 20 }))).toMatchObject({
+      score: 91,
+      uncheckedDistance: 20_000,
+    });
+  });
+
   test("Passenger drives have no score", () => {
     expect(drivingScore(drive({ km: 20, passenger: true }))).toBeNull();
   });

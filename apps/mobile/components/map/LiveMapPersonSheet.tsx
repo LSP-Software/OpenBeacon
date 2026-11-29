@@ -10,7 +10,9 @@ import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useLiveSpeedLabel } from "../../hooks/useLiveSpeedLabel.ts";
 import { useUnits } from "../../hooks/useUnits.ts";
-import { type CrashIncident, formatClock } from "../../lib/crashAlertInbox.ts";
+import type { CrashIncident } from "../../lib/crashAlertInbox.ts";
+import { formatTimelineClock } from "../../lib/timelineClock.ts";
+import { useUses24HourClock } from "../../hooks/useUses24HourClock.ts";
 import { localEmergencyNumber } from "../../lib/crashAlerts.ts";
 import { formatSpeed } from "../../lib/units.ts";
 import { useTimeSince } from "../../hooks/useTimeSince.ts";
@@ -268,6 +270,8 @@ export const LiveMapPersonSheet = ({
 
 const CrashAlertBlock = ({ crash, name }: { crash: CrashIncident; name: string }) => {
   const { speed } = useUnits();
+  const uses24HourClock = useUses24HourClock();
+  const formatClock = (ms: number) => formatTimelineClock(ms, uses24HourClock);
   const crashAt = formatClock(crash.crash.time);
   if (crash.ok) {
     return (

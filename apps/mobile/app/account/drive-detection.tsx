@@ -8,6 +8,7 @@ import {
   SirenIcon,
   UsersIcon,
 } from "lucide-react-native";
+import { Redirect } from "expo-router";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { ScreenHeader } from "../../components/headers/ScreenHeader.tsx";
 import { Button } from "../../components/ui/Button.tsx";
@@ -79,7 +80,7 @@ const DriveDetectionScreen = () => {
         showsVerticalScrollIndicator={false}
       >
         <Text className="text-secondary px-4 text-[15px] leading-5">
-          {`When this ${noun} is in a moving vehicle, OpenBeacon records the drive: when and where it started and ended, how far it went and how fast. Your drives are end-to-end encrypted and shared with your groups, like your location history.`}
+          {`When this ${noun} is in a moving vehicle, OpenBeacon records the drive: when and where it started and ended, how far it went and how fast. It also records possible hard braking, rapid acceleration, phone use and speeding, and where each happened. Your groups see your drives, these Driving events and a Driving score for each drive. Drives are end-to-end encrypted, like your location history.`}
         </Text>
         <ListSection
           footer={`While a drive is being recorded, the sharing notice says “Recording a drive”. Bus, train and taxi rides can be recorded too. When this is off, this ${noun} records no drives and your groups see that Drive detection is off.`}
@@ -201,4 +202,11 @@ const DriveDetectionScreen = () => {
   );
 };
 
-export default DriveDetectionScreen;
+const DriveDetectionRoute = () =>
+  Platform.OS === "android" ? (
+    <DriveDetectionScreen />
+  ) : (
+    <Redirect href="/(tabs)/account/overview" />
+  );
+
+export default DriveDetectionRoute;

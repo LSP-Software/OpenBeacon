@@ -14,3 +14,18 @@ export const readAlertsCursor = (kind: "crashAlerts" | "driveAlerts", userId: st
   );
   return parsed.success ? parsed.data : null;
 };
+
+export const alertsCursorToSave = ({
+  cursor,
+  keyMissedAt,
+  now,
+  retryMs,
+}: {
+  cursor: string;
+  keyMissedAt: readonly number[];
+  now: number;
+  retryMs: number;
+}) => {
+  const retrying = keyMissedAt.filter((receivedAt) => now - receivedAt < retryMs);
+  return retrying.length === 0 ? cursor : `${new Date(Math.min(...retrying)).toISOString()}|`;
+};

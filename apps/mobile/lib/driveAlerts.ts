@@ -2,7 +2,7 @@ import type { DriveRecord } from "@openbeacon/encryption";
 import { formatDriveDuration } from "./driveFormat.ts";
 import { type DistanceUnit, formatDistance, formatSpeed, type SpeedUnit } from "./units.ts";
 
-const FRESH_MS = 30 * 60_000;
+export const DRIVE_ALERT_FRESH_MS = 30 * 60_000;
 
 export const driveAlertsToShow = ({
   copies,
@@ -33,7 +33,7 @@ export const driveAlertsToShow = ({
     const { record } = copy;
     if (
       !record.tellGroup ||
-      now - record.end.time > FRESH_MS ||
+      now - record.end.time > DRIVE_ALERT_FRESH_MS ||
       shown.has(copy.driveId) ||
       alerts.some((alert) => alert.driveId === copy.driveId)
     ) {

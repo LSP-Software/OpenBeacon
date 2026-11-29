@@ -3,13 +3,13 @@ import { tryCatch } from "@openbeacon/shared";
 import z from "zod";
 import { type AccountRound, isRoundCurrent } from "./accountSession.ts";
 import type { RouterOutputs } from "./api.ts";
-import { driveAlertsToShow } from "./driveAlerts.ts";
+import { DRIVE_ALERT_FRESH_MS, driveAlertsToShow } from "./driveAlerts.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { showEventNotice } from "./notifications.ts";
 import { parseJson } from "./parseJson.ts";
 import { storage } from "./storage.ts";
-import { alertStorageKey, readAlertsCursor } from "./alertStorage.ts";
+import { alertStorageKey, alertsCursorToSave, readAlertsCursor } from "./alertStorage.ts";
 import { storedUnits } from "./storedUnits.ts";
 
 const SHOWN_KEPT_MS = 2 * 3_600_000;
@@ -47,11 +47,15 @@ export const applyDriveAlerts = async ({
 }) => {
   const { userId } = round;
   const copies = [];
+  const keyMissedAt: number[] = [];
   for (const alert of driveAlerts.alerts) {
     const epochKey = await tryCatch(
       resolveEpochKey({ epochId: alert.epochId, groupId: alert.groupId }),
     );
-    if (!epochKey.data) continue;
+    if (!epochKey.data) {
+      keyMissedAt.push(new Date(alert.receivedAt).getTime());
+      continue;
+    }
     const key = epochKey.data;
     const record = await tryCatch(
       Promise.resolve().then(() =>
@@ -95,7 +99,15 @@ export const applyDriveAlerts = async ({
   for (const alert of alerts) shown[alert.driveId] = now;
   if (!isRoundCurrent(round)) return;
   storage.set(storageKey(userId, "shown"), JSON.stringify(shown));
-  storage.set(storageKey(userId, "cursor"), driveAlerts.cursor);
+  storage.set(
+    storageKey(userId, "cursor"),
+    alertsCursorToSave({
+      cursor: driveAlerts.cursor,
+      keyMissedAt,
+      now,
+      retryMs: DRIVE_ALERT_FRESH_MS,
+    }),
+  );
   for (const alert of alerts) {
     await showEventNotice({
       body: alert.body,

@@ -62,6 +62,11 @@ describe("crash alert messages", () => {
     expect(decoded.placeLabel).toBe("é".repeat(32));
   });
 
+  test("a place label that starts with a byte order mark keeps it", () => {
+    const labelled = { ...crash, placeLabel: "\uFEFFBarnet Lane" };
+    expect(decodeCrashAlert(encodeCrashAlert(labelled))).toEqual(labelled);
+  });
+
   test("members open the alert with the Epoch key and the same metadata", () => {
     const sealed = sealCrashAlert({ ...metadata, epochKey: epochKey(), message: crash });
     expect(openCrashAlert({ ...metadata, epochKey: epochKey(), sealed })).toEqual(crash);

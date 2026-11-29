@@ -118,7 +118,7 @@ export const decodeCrashAlert = (bytes: Uint8Array): CrashAlertMessage => {
   }
   let placeLabel: string;
   try {
-    placeLabel = new TextDecoder("utf-8", { fatal: true }).decode(
+    placeLabel = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
       bytes.subarray(LABEL_OFFSET, LABEL_OFFSET + labelLength),
     );
   } catch {

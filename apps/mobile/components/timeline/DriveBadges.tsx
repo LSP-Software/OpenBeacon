@@ -2,6 +2,8 @@ import type { DrivingEventType } from "@openbeacon/encryption";
 import { ChevronsDownIcon, ChevronsUpIcon, GaugeIcon, SmartphoneIcon } from "lucide-react-native";
 import { View } from "react-native";
 import { cn } from "../../lib/cn.ts";
+import type { Palette } from "../../lib/palette.ts";
+import { useColors } from "../../lib/theme.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
 
@@ -45,8 +47,12 @@ export const DrivingEventIcon = ({
   );
 };
 
-export const scoreColor = (score: number) =>
-  score >= 85 ? "#1E6B3A" : score >= 70 ? "#B26A00" : "#C2410C";
+export const scoreColor = (score: number, palette: Palette) =>
+  score >= 85
+    ? palette.success
+    : score >= 70
+      ? palette["warning-text"]
+      : palette["destructive-text"];
 
 export const DriveScoreBadge = ({
   large = false,
@@ -55,6 +61,7 @@ export const DriveScoreBadge = ({
   large?: boolean;
   score: number | null;
 }) => {
+  const { palette } = useColors();
   const size = large ? 88 : 48;
   if (score === null) {
     return (
@@ -74,7 +81,7 @@ export const DriveScoreBadge = ({
       accessibilityLabel={`Driving score ${score}`}
       className="items-center justify-center rounded-full bg-card"
       style={{
-        borderColor: scoreColor(score),
+        borderColor: scoreColor(score, palette),
         borderWidth: large ? 5 : 3,
         height: size,
         width: size,
@@ -82,7 +89,7 @@ export const DriveScoreBadge = ({
     >
       <Text
         className={cn("font-bold", large ? "text-3xl" : "text-lg")}
-        style={{ color: scoreColor(score) }}
+        style={{ color: scoreColor(score, palette) }}
       >
         {score}
       </Text>

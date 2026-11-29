@@ -27,9 +27,7 @@ const MERGE_MS = 5 * 60_000;
 const LATE_MS = 5 * 60_000;
 const SHOWN_MS = 2 * 3_600_000;
 const KEPT_MS = 24 * 3_600_000;
-
-export const formatClock = (ms: number) =>
-  new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+export const CRASH_ALERT_FRESH_MS = 2 * 3_600_000 + 15 * 60_000;
 
 export const emptyCrashInbox: CrashInbox = { incidents: [] };
 
@@ -42,10 +40,12 @@ export const receiveCrashAlerts = (
     receivedAt: number;
     userId: string;
   }[],
+  now: number,
 ) => {
   let incidents = inbox.incidents;
   const changed = new Map<string, "crash" | "ok">();
   for (const { deviceName, groupId, message, receivedAt, userId } of alerts) {
+    if (now - message.crash.time > CRASH_ALERT_FRESH_MS) continue;
     const known = incidents.find((incident) => incident.messageIds.includes(message.messageId));
     if (known) {
       incidents = incidents.map((incident) =>

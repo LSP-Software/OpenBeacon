@@ -56,6 +56,32 @@ describe("drive wording", () => {
     expect(drivingScoreReason(record([], true), "km")).toBeNull();
   });
 
+  test("counts Driving events that cost no points on a long drive", () => {
+    const long = (events: DrivingEvent[]) => ({
+      ...record(events),
+      distance: 100_000,
+      checkedDistance: 100_000,
+    });
+    expect(drivingScoreReason(long([event("RAPID_ACCELERATION", 3, 2)]), "km")).toBe(
+      "1 possible Driving event in 100 km.",
+    );
+    expect(
+      drivingScoreReason(
+        long([event("RAPID_ACCELERATION", 3, 2), event("PHONE_USE", 12, 60)]),
+        "km",
+      ),
+    ).toBe("2 possible Driving events in 100 km. Phone use counted most.");
+    expect(
+      drivingScoreReason(
+        {
+          ...long([]),
+          counts: { HARD_BRAKING: 0, RAPID_ACCELERATION: 2, SPEEDING: 0, PHONE_USE: 0 },
+        },
+        "km",
+      ),
+    ).toBe("2 possible Driving events in 100 km.");
+  });
+
   test("speeding says the speed, how long and where the limit came from", () => {
     expect(drivingEventLines(event("SPEEDING", 18.3, 22), "mph")).toEqual({
       title: "Speeding · 41 mph for 22 s",

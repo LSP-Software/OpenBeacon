@@ -141,7 +141,17 @@ const TimelineScreen = () => {
     router.replace("/(tabs)/map");
   }, [router]);
   const switchGroup = useCallback(
-    (id: string) => router.setParams({ groupId: id, userId: undefined }),
+    (id: string) =>
+      router.setParams({
+        driveId: undefined,
+        groupId: id,
+        passenger: undefined,
+        userId: undefined,
+      }),
+    [router],
+  );
+  const forgetLink = useCallback(
+    () => router.setParams({ driveId: undefined, passenger: undefined }),
     [router],
   );
 
@@ -186,6 +196,7 @@ const TimelineScreen = () => {
       initialPersonId={userId ?? null}
       link={{ driveId: linkDriveId ?? null, passenger: linkPassenger === "1" }}
       onClose={close}
+      onLinkHandled={forgetLink}
       onSwitchGroup={switchGroup}
       selfUserId={selfUserId}
     />
@@ -197,6 +208,7 @@ const TimelineView = ({
   initialPersonId,
   link,
   onClose,
+  onLinkHandled,
   onSwitchGroup,
   selfUserId,
 }: {
@@ -213,6 +225,7 @@ const TimelineView = ({
   initialPersonId: string | null;
   link: { driveId: string | null; passenger: boolean };
   onClose: () => void;
+  onLinkHandled: () => void;
   onSwitchGroup: (groupId: string) => void;
   selfUserId: string;
 }) => {
@@ -237,6 +250,7 @@ const TimelineView = ({
   const [chosenPeople, setChosenPeople] = useState<string[] | null>(null);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [view, setView] = useState<"day" | "drives" | "week">("day");
+  const [driveOpenedFrom, setDriveOpenedFrom] = useState<"day" | "drives" | "week">("day");
   const [weekStep, setWeekStep] = useState(0);
   const [weekPersonId, setWeekPersonId] = useState(initialPersonId);
   if (weekPersonId !== personId) {
@@ -465,12 +479,16 @@ const TimelineView = ({
   useEffect(() => {
     if (!openRecord && view === "day") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (openRecord) setOpenDriveId(null);
-      else setView("day");
+      if (openRecord) {
+        setOpenDriveId(null);
+        setView(driveOpenedFrom);
+      } else {
+        setView("day");
+      }
       return true;
     });
     return () => subscription.remove();
-  }, [openRecord, view]);
+  }, [driveOpenedFrom, openRecord, view]);
 
   useEffect(() => {
     if (!groupMenuOpen) return;
@@ -569,8 +587,12 @@ const TimelineView = ({
     placeName(drivePlaceId(places.data ?? [], position));
   const driveLabel = (record: DriveRecord) =>
     driveTitle(drivePlaceName(record.start), drivePlaceName(record.end));
-  const driveUnder =
-    selectedPerson && !openRecord ? driveAt(drives, selectedPerson.device.deviceId, time) : null;
+  const driveUnderDeviceId =
+    selectedPerson && !openRecord && view === "day" ? selectedPerson.device.deviceId : null;
+  const driveUnder = useMemo(
+    () => (driveUnderDeviceId ? driveAt(drives, driveUnderDeviceId, time) : null),
+    [driveUnderDeviceId, drives, time],
+  );
   const deviceName = (deviceId: string) =>
     memberDevices.data?.find((device) => device.deviceId === deviceId)?.name ?? "Another device";
   const latestPoint = dayQuery.data?.devices
@@ -658,6 +680,7 @@ const TimelineView = ({
 
   const openDriveFrom = (drive: LoadedDrive & { record: DriveRecord }) => {
     clock.setPlaying(false);
+    setDriveOpenedFrom(view);
     setView("day");
     setPickedDayKey(localDayOf(drive.record.start.time).key);
     setPersonId(drive.senderUserId);
@@ -672,17 +695,22 @@ const TimelineView = ({
   const closeDrive = () => {
     setOpenDriveId(null);
     setSheetHeight(0);
+    setView(driveOpenedFrom);
   };
 
   const askPassengerFor = useDriveLink({
     drives,
     isFetching: groupDrives.query.isFetching,
     link,
+    onHandled: onLinkHandled,
     open: openDriveFrom,
     refetch: groupDrives.query.refetch,
   });
 
-  const personGroupDrives = drives.filter((drive) => drive.senderUserId === personId);
+  const personGroupDrives = useMemo(
+    () => drives.filter((drive) => drive.senderUserId === personId),
+    [drives, personId],
+  );
   const allPersonDrives = [...personGroupDrives, ...(personDrives.data?.drives ?? [])];
   const listDeviceIds = [
     ...new Set([
@@ -695,14 +723,17 @@ const TimelineView = ({
     selectedPerson?.device.deviceId ??
     allPersonDrives.find((drive) => drive.record)?.senderDeviceId ??
     null;
-  const drivesListDays =
-    personId && listDeviceId
-      ? driveListDays({
-          deviceId: listDeviceId,
-          drives: personGroupDrives,
-          places: places.data ?? [],
-        })
-      : [];
+  const drivesListDays = useMemo(
+    () =>
+      view === "drives" && personId && listDeviceId
+        ? driveListDays({
+            deviceId: listDeviceId,
+            drives: personGroupDrives,
+            places: places.data ?? [],
+          })
+        : [],
+    [listDeviceId, personGroupDrives, personId, places.data, view],
+  );
 
   const driveRow = (drive: { record: DriveRecord }) => ({
     figures: driveFigures(drive.record, units),
@@ -1484,6 +1515,7 @@ const TimelineView = ({
               {statusBoxes}
             </>
           }
+          historyQuery={daysQuery}
           name={selectedName}
           onOpen={openDriveFrom}
           onSwitchDevice={(deviceId) => {

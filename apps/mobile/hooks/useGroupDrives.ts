@@ -1,17 +1,17 @@
 import { decodeDriveRecord, markPassengerDrive } from "@openbeacon/encryption";
 import { tryCatch } from "@openbeacon/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFocused } from "@react-navigation/native";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { trpcClient } from "../lib/api.ts";
 import { drivingAgain, rewriteDriveCopies } from "../lib/driveActions.ts";
-import { createDriveCache, type LoadedDrive, loadGroupDrives } from "../lib/driveLoad.ts";
+import { driveCacheFor, type LoadedDrive, loadGroupDrives } from "../lib/driveLoad.ts";
 import { ensureDeviceKeyRegistration } from "../lib/deviceKeys.ts";
 import { resolveEpochKey } from "../lib/epochKeys.ts";
 import { getOwner } from "../lib/tracking.ts";
 import OpenBeaconTracking from "../modules/openbeacon-tracking/index.ts";
 
 const HOUR_MS = 3_600_000;
-const caches = new Map<string, ReturnType<typeof createDriveCache>>();
 
 const epochKeyReader = async () => {
   const device = await ensureDeviceKeyRegistration();
@@ -24,15 +24,17 @@ const epochKeyReader = async () => {
 
 export const useGroupDrives = (groupId: string, windowStart: Date | null) => {
   const queryClient = useQueryClient();
+  const isFocused = useIsFocused();
   const query = useQuery({
     enabled: windowStart !== null,
     queryKey: ["groupDrives", groupId, windowStart?.getTime()],
+    placeholderData: keepPreviousData,
     refetchInterval: 60_000,
+    subscribed: isFocused,
     queryFn: async ({ signal }) => {
       if (!windowStart) throw new Error("The history window isn't known yet.");
       const { device, epochKeyFor } = await epochKeyReader();
-      const cache = caches.get(device.userId) ?? createDriveCache();
-      caches.set(device.userId, cache);
+      const cache = driveCacheFor(device.userId);
       const drives = await loadGroupDrives({
         cache,
         epochKeyFor: (epochId) => epochKeyFor(groupId, epochId),
@@ -101,8 +103,7 @@ export const usePersonDrives = (userId: string | null, enabled: boolean) =>
     queryFn: async ({ signal }) => {
       if (!userId) throw new Error("No person is chosen.");
       const { device, epochKeyFor } = await epochKeyReader();
-      const cache = caches.get(device.userId) ?? createDriveCache();
-      caches.set(device.userId, cache);
+      const cache = driveCacheFor(device.userId);
       const groups = (await trpcClient.groupMembership.list.query(undefined, { signal })).filter(
         (group) => group.members.some((member) => member.userId === userId),
       );
