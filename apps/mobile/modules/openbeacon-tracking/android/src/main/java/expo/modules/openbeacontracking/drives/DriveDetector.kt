@@ -103,9 +103,8 @@ class DriveDetector {
             lastMovingIndex = stretch.lastIndex
           } else {
             val since = walkingSince ?: fix.timeMillis.also { walkingSince = it }
-            val away = distanceMeters(stoppedAt, fix)
             val walkingMillis = fix.timeMillis - since
-            if (away >= WALK_AWAY_METERS || (walkingMillis >= WALK_AWAY_MILLIS && away >= MOVING_SPEED * walkingMillis / 1_000.0)) {
+            if (walkingMillis >= WALK_AWAY_MILLIS && distanceMeters(stoppedAt, fix) >= MOVING_SPEED * walkingMillis / 1_000.0) {
               return DriveStep(started = false, finished = finished ?: finish())
             }
           }
@@ -215,8 +214,7 @@ class DriveDetector {
     const val CONFIRM_FIXES = 3
     const val MOVING_SPEED = 0.5
     const val WALKING_SPEED = 2.2
-    const val WALK_AWAY_METERS = 25.0
-    const val WALK_AWAY_MILLIS = 20_000L
+    const val WALK_AWAY_MILLIS = 90_000L
     const val END_AFTER_MILLIS = 300_000L
     const val MIN_DISTANCE_METERS = 1_000.0
     const val MIN_DURATION_SECONDS = 120.0

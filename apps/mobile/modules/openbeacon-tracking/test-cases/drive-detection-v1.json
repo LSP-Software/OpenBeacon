@@ -52,6 +52,26 @@
       ]
     },
     {
+      "name": "keeps a crawl at walking pace after a full stop inside one drive",
+      "steps": [
+        { "move": { "speed": 0, "every": 30, "count": 2 } },
+        { "move": { "speed": 15, "every": 1, "count": 200 } },
+        { "move": { "speed": 0, "every": 1, "count": 20 } },
+        { "move": { "speed": 1.5, "every": 1, "count": 40 } },
+        { "move": { "speed": 3, "every": 1, "count": 5 } },
+        { "move": { "speed": 0, "every": 1, "count": 10 } },
+        { "move": { "speed": 1, "every": 1, "count": 60 } },
+        { "move": { "speed": 3, "every": 1, "count": 5 } },
+        { "move": { "speed": 2, "every": 1, "count": 45 } },
+        { "expect": { "fast": true, "recording": true } },
+        { "move": { "speed": 15, "every": 1, "count": 100 } },
+        { "move": { "speed": 0, "every": 1, "count": 300 } }
+      ],
+      "drives": [
+        { "start": 61, "end": 545, "distance": 4725, "checkedDistance": 4725, "topSpeed": 15 }
+      ]
+    },
+    {
       "name": "splits at a stop of 5 minutes",
       "steps": [
         { "move": { "speed": 0, "every": 30, "count": 2 } },
@@ -79,12 +99,14 @@
       ]
     },
     {
-      "name": "ends when the driver walks away",
+      "name": "ends when the driver walks away, back-dated to the stop",
       "steps": [
         { "move": { "speed": 0, "every": 30, "count": 2 } },
         { "move": { "speed": 15, "every": 1, "count": 200 } },
         { "move": { "speed": 0, "every": 1, "count": 20 } },
-        { "move": { "speed": 1.4, "every": 1, "count": 20 } },
+        { "move": { "speed": 1.4, "every": 1, "count": 85 } },
+        { "expect": { "fast": true, "recording": true } },
+        { "move": { "speed": 1.4, "every": 1, "count": 10 } },
         { "expect": { "fast": false, "recording": false } }
       ],
       "drives": [
@@ -97,7 +119,7 @@
         { "move": { "speed": 0, "every": 30, "count": 2 } },
         { "move": { "speed": 15, "every": 1, "count": 200 } },
         { "move": { "speed": 0, "every": 1, "count": 20 } },
-        { "move": { "speed": 0.8, "every": 1, "count": 25 } },
+        { "move": { "speed": 0.8, "every": 1, "count": 95 } },
         { "expect": { "fast": false, "recording": false } }
       ],
       "drives": [

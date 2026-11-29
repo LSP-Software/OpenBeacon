@@ -81,17 +81,11 @@ final class DrivingEventFinder {
     let before = changes.filter { $0.timeMillis < timeMillis }
     if before.isEmpty { return }
     var screen = false
-    var unlocked = false
     var call = false
     for change in before {
       switch change.signal {
-      case .screenOn: screen = true
-      case .screenOff:
-        screen = false
-        unlocked = false
-      case .unlocked:
-        screen = true
-        unlocked = true
+      case .screenOn, .unlocked: screen = true
+      case .screenOff: screen = false
       case .handheldCallStarted: call = true
       case .handheldCallEnded: call = false
       }
@@ -99,7 +93,6 @@ final class DrivingEventFinder {
     changes.removeAll { $0.timeMillis < timeMillis }
     var state: [PhoneUseChange] = []
     if screen { state.append(PhoneUseChange(timeMillis: timeMillis, signal: .screenOn)) }
-    if unlocked { state.append(PhoneUseChange(timeMillis: timeMillis, signal: .unlocked)) }
     if call { state.append(PhoneUseChange(timeMillis: timeMillis, signal: .handheldCallStarted)) }
     changes.insert(contentsOf: state, at: 0)
   }
@@ -234,27 +227,20 @@ final class DrivingEventFinder {
     let end = fixes[fixes.count - 1].timeMillis
     var uses: [(Int64, Int64)] = []
     var screenAt: Int64?
-    var unlockedAt: Int64?
     var callAt: Int64?
     for change in changes {
       switch change.signal {
-      case .screenOn: if screenAt == nil { screenAt = change.timeMillis }
-      case .unlocked:
-        if screenAt == nil { screenAt = change.timeMillis }
-        if unlockedAt == nil { unlockedAt = change.timeMillis }
+      case .screenOn, .unlocked: if screenAt == nil { screenAt = change.timeMillis }
       case .screenOff:
-        if let unlockedAt { uses.append((unlockedAt, change.timeMillis)) }
-        if let screenAt, let use = handheld(screenAt, change.timeMillis) { uses.append(use) }
+        if let screenAt { uses += handheld(screenAt, change.timeMillis) }
         screenAt = nil
-        unlockedAt = nil
       case .handheldCallStarted: if callAt == nil { callAt = change.timeMillis }
       case .handheldCallEnded:
         if let callAt { uses.append((callAt, change.timeMillis)) }
         callAt = nil
       }
     }
-    if let unlockedAt { uses.append((unlockedAt, end)) }
-    if let screenAt, let use = handheld(screenAt, end) { uses.append(use) }
+    if let screenAt { uses += handheld(screenAt, end) }
     if let callAt { uses.append((callAt, end)) }
 
     var fast: [(Int64, Int64)] = []
@@ -291,20 +277,35 @@ final class DrivingEventFinder {
       }
   }
 
-  private func handheld(_ from: Int64, _ to: Int64) -> (Int64, Int64)? {
+  private func handheld(_ from: Int64, _ to: Int64) -> [(Int64, Int64)] {
     let first = Self.floorSecond(from)
-    guard let baseline = average((first - Self.handBaselineSeconds)...(first - 1)) else { return nil }
-    var tiltedSince: Int64?
-    for second in first..<max(first, Self.ceilSecond(to)) {
-      guard let mean = seconds[second]?.mean, Self.angleDegrees(baseline, mean) >= Self.handTiltDegrees else {
-        tiltedSince = nil
+    let last = max(first, Self.ceilSecond(to))
+    guard
+      let baseline = average((first - Self.handBaselineSeconds)...(first - 1))
+        ?? seconds.keys.filter({ $0 >= first && $0 < last }).min().flatMap({ average($0...($0 + Self.handBaselineSeconds - 1)) })
+    else { return [] }
+    var uses: [(Int64, Int64)] = []
+    var heldSince: Int64?
+    var changingSince: Int64?
+    for second in first..<last {
+      let tilted = seconds[second].map { Self.angleDegrees(baseline, $0.mean) >= Self.handTiltDegrees } ?? false
+      if tilted == (heldSince != nil) {
+        changingSince = nil
         continue
       }
-      let since = tiltedSince ?? second
-      tiltedSince = since
-      if second - since + 1 >= Self.handTiltSeconds { return (max(since * 1_000, from), to) }
+      let since = changingSince ?? second
+      changingSince = since
+      if second - since + 1 < Self.handTiltSeconds { continue }
+      changingSince = nil
+      if let held = heldSince {
+        uses.append((held, since * 1_000))
+        heldSince = nil
+      } else {
+        heldSince = max(since * 1_000, from)
+      }
     }
-    return nil
+    if let heldSince { uses.append((heldSince, to)) }
+    return uses
   }
 
   private func gravityBefore(_ second: Int64) -> [Double]? {

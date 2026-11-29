@@ -30,8 +30,7 @@ final class DriveDetector {
   static let confirmFixes = 3
   static let movingSpeed = 0.5
   static let walkingSpeed = 2.2
-  static let walkAwayMeters = 25.0
-  static let walkAwayMillis: Int64 = 20_000
+  static let walkAwayMillis: Int64 = 90_000
   static let endAfterMillis: Int64 = 300_000
   static let minDistanceMeters = 1_000.0
   static let minDurationSeconds = 120.0
@@ -106,9 +105,8 @@ final class DriveDetector {
       } else if let stoppedAt = stop {
         let since = walkingSince ?? fix.timeMillis
         walkingSince = since
-        let away = Self.distanceMeters(stoppedAt, fix)
         let walkingMillis = fix.timeMillis - since
-        if away >= Self.walkAwayMeters || (walkingMillis >= Self.walkAwayMillis && away >= Self.movingSpeed * Double(walkingMillis) / 1_000) {
+        if walkingMillis >= Self.walkAwayMillis && Self.distanceMeters(stoppedAt, fix) >= Self.movingSpeed * Double(walkingMillis) / 1_000 {
           return DriveStep(started: false, finished: finished ?? finish())
         }
       } else {

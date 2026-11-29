@@ -271,6 +271,19 @@ class DriveRecorderTest {
   }
 
   @Test
+  fun aDriveGoingOnLongAfterARotationStaysSealedUnderItsStartEpoch() {
+    val recorder = recorder()
+    recorder.onFixes("owner", fixes(15.0, 100))
+    keys = listOf(key("family", "family-epoch-2"), key("work", "work-epoch-1"))
+    recorder.onFixes("owner", fixes(15.0, 1_801))
+    val record = recorder.onFixes("owner", fixes(0.0, 300)).single()
+
+    val rows = queue.list("owner", 10)
+    assertEquals(setOf("family" to "family-epoch-1", "work" to "work-epoch-1"), rows.map { it.groupId to it.epochId }.toSet())
+    rows.forEach { row -> assertEquals(record, open(row, row.epochId)) }
+  }
+
+  @Test
   fun aRestoredDriveSkipsGroupsWhoseStartEpochIsGone() {
     recorder().onFixes("owner", fixes(15.0, 200))
     keys = listOf(key("family", "family-epoch-2"), key("work", "work-epoch-1"))
@@ -376,8 +389,8 @@ class DriveRecorderTest {
       speeds += List(11) { 16.0 }
       speeds += List(11) { 20.0 }
     }
-    recorder.onPhoneUse(PhoneUseChange(startTime + 100_000, PhoneUseSignal.UNLOCKED))
-    recorder.onPhoneUse(PhoneUseChange(startTime + 110_000, PhoneUseSignal.SCREEN_OFF))
+    recorder.onPhoneUse(PhoneUseChange(startTime + 100_000, PhoneUseSignal.HANDHELD_CALL_STARTED))
+    recorder.onPhoneUse(PhoneUseChange(startTime + 110_000, PhoneUseSignal.HANDHELD_CALL_ENDED))
     val record = (driveWithSensors(recorder, speeds) + driveWithSensors(recorder, List(300) { 0.0 })).single()
 
     assertEquals(
@@ -409,8 +422,8 @@ class DriveRecorderTest {
       speeds += List(11) { 16.0 }
       speeds += List(11) { 20.0 }
     }
-    recorder.onPhoneUse(PhoneUseChange(startTime + 30_000, PhoneUseSignal.UNLOCKED))
-    recorder.onPhoneUse(PhoneUseChange(startTime + 40_000, PhoneUseSignal.SCREEN_OFF))
+    recorder.onPhoneUse(PhoneUseChange(startTime + 30_000, PhoneUseSignal.HANDHELD_CALL_STARTED))
+    recorder.onPhoneUse(PhoneUseChange(startTime + 40_000, PhoneUseSignal.HANDHELD_CALL_ENDED))
     val record = (driveWithSensors(recorder, speeds) + driveWithSensors(recorder, List(300) { 0.0 })).single()
 
     assertEquals(

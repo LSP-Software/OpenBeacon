@@ -64,19 +64,11 @@ class DrivingEventFinder {
     val before = changes.filter { it.timeMillis < timeMillis }
     if (before.isEmpty()) return
     var screen = false
-    var unlocked = false
     var call = false
     for (change in before) {
       when (change.signal) {
-        PhoneUseSignal.SCREEN_ON -> screen = true
-        PhoneUseSignal.SCREEN_OFF -> {
-          screen = false
-          unlocked = false
-        }
-        PhoneUseSignal.UNLOCKED -> {
-          screen = true
-          unlocked = true
-        }
+        PhoneUseSignal.SCREEN_ON, PhoneUseSignal.UNLOCKED -> screen = true
+        PhoneUseSignal.SCREEN_OFF -> screen = false
         PhoneUseSignal.HANDHELD_CALL_STARTED -> call = true
         PhoneUseSignal.HANDHELD_CALL_ENDED -> call = false
       }
@@ -86,7 +78,6 @@ class DrivingEventFinder {
       0,
       listOfNotNull(
         PhoneUseChange(timeMillis, PhoneUseSignal.SCREEN_ON).takeIf { screen },
-        PhoneUseChange(timeMillis, PhoneUseSignal.UNLOCKED).takeIf { unlocked },
         PhoneUseChange(timeMillis, PhoneUseSignal.HANDHELD_CALL_STARTED).takeIf { call },
       ),
     )
@@ -203,20 +194,13 @@ class DrivingEventFinder {
     val end = fixes.last().timeMillis
     val uses = mutableListOf<Pair<Long, Long>>()
     var screenAt: Long? = null
-    var unlockedAt: Long? = null
     var callAt: Long? = null
     for (change in changes) {
       when (change.signal) {
-        PhoneUseSignal.SCREEN_ON -> if (screenAt == null) screenAt = change.timeMillis
-        PhoneUseSignal.UNLOCKED -> {
-          if (screenAt == null) screenAt = change.timeMillis
-          if (unlockedAt == null) unlockedAt = change.timeMillis
-        }
+        PhoneUseSignal.SCREEN_ON, PhoneUseSignal.UNLOCKED -> if (screenAt == null) screenAt = change.timeMillis
         PhoneUseSignal.SCREEN_OFF -> {
-          unlockedAt?.let { uses += it to change.timeMillis }
-          screenAt?.let { handheld(it, change.timeMillis)?.let { use -> uses += use } }
+          screenAt?.let { uses += handheld(it, change.timeMillis) }
           screenAt = null
-          unlockedAt = null
         }
         PhoneUseSignal.HANDHELD_CALL_STARTED -> if (callAt == null) callAt = change.timeMillis
         PhoneUseSignal.HANDHELD_CALL_ENDED -> {
@@ -225,8 +209,7 @@ class DrivingEventFinder {
         }
       }
     }
-    unlockedAt?.let { uses += it to end }
-    screenAt?.let { handheld(it, end)?.let { use -> uses += use } }
+    screenAt?.let { uses += handheld(it, end) }
     callAt?.let { uses += it to end }
 
     val fast = mutableListOf<Pair<Long, Long>>()
@@ -262,20 +245,35 @@ class DrivingEventFinder {
   private fun handheld(
     from: Long,
     to: Long,
-  ): Pair<Long, Long>? {
+  ): List<Pair<Long, Long>> {
     val first = Math.floorDiv(from, 1_000L)
-    val baseline = average((first - HAND_BASELINE_SECONDS) until first) ?: return null
-    var tiltedSince: Long? = null
-    for (second in first until ceilSecond(to)) {
-      val mean = seconds[second]?.mean()
-      if (mean == null || angleDegrees(baseline, mean) < HAND_TILT_DEGREES) {
-        tiltedSince = null
+    val last = ceilSecond(to)
+    val baseline =
+      average((first - HAND_BASELINE_SECONDS) until first)
+        ?: seconds.ceilingKey(first)?.takeIf { it < last }?.let { average(it until it + HAND_BASELINE_SECONDS) }
+        ?: return emptyList()
+    val uses = mutableListOf<Pair<Long, Long>>()
+    var heldSince: Long? = null
+    var changingSince: Long? = null
+    for (second in first until last) {
+      val tilted = seconds[second]?.mean()?.let { angleDegrees(baseline, it) >= HAND_TILT_DEGREES } == true
+      if (tilted == (heldSince != null)) {
+        changingSince = null
         continue
       }
-      val since = tiltedSince ?: second.also { tiltedSince = it }
-      if (second - since + 1 >= HAND_TILT_SECONDS) return max(since * 1_000L, from) to to
+      val since = changingSince ?: second.also { changingSince = it }
+      if (second - since + 1 < HAND_TILT_SECONDS) continue
+      changingSince = null
+      val held = heldSince
+      if (held == null) {
+        heldSince = max(since * 1_000L, from)
+      } else {
+        uses += held to since * 1_000L
+        heldSince = null
+      }
     }
-    return null
+    heldSince?.let { uses += it to to }
+    return uses
   }
 
   private fun gravityBefore(second: Long): DoubleArray? = average((second - BASELINE_SECONDS - 1) until second - 1)
