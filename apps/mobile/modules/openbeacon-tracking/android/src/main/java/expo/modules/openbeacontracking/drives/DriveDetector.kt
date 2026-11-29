@@ -59,12 +59,14 @@ class DriveDetector {
     get() = previous?.takeIf { it != stretch.lastOrNull() }?.let { stretch + it } ?: stretch.toList()
 
   fun onFix(fix: DriveFix): DriveStep {
+    val finished =
+      if (recording && fix.timeMillis - lastDrivingMillis >= END_AFTER_MILLIS) finish() else null
     val accuracy = fix.accuracy
     if (accuracy == null || accuracy > MAX_ACCURACY_METERS || !fix.latitude.isFinite() || !fix.longitude.isFinite()) {
-      return DriveStep(started = false, finished = null)
+      return DriveStep(started = false, finished = finished)
     }
     val last = previous
-    if (last != null && fix.timeMillis <= last.timeMillis) return DriveStep(started = false, finished = null)
+    if (last != null && fix.timeMillis <= last.timeMillis) return DriveStep(started = false, finished = finished)
     val speed =
       fix.speed?.takeIf { it.isFinite() && it >= 0.0 }
         ?: last?.let {
@@ -74,8 +76,6 @@ class DriveDetector {
     val resolved = fix.copy(speed = speed)
     previous = resolved
 
-    val finished =
-      if (recording && fix.timeMillis - lastDrivingMillis >= END_AFTER_MILLIS) finish() else null
     if (!recording && last != null && fix.timeMillis - last.timeMillis >= END_AFTER_MILLIS) reset()
     if (speed == null) return DriveStep(started = false, finished = finished)
 

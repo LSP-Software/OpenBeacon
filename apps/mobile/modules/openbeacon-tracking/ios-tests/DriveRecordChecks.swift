@@ -69,5 +69,8 @@ func runDriveRecordCodecChecks(vectorsPath: String, check: (Bool, String) -> Voi
   }
   let passenger = record(encode.first { $0["name"] as? String == "passenger" }!["record"] as! [String: Any])
   check(DriveRecordCodec.encode(DriveRecordCodec.markPassenger(withEvents)) == DriveRecordCodec.encode(passenger), "drive record: a passenger mark blanks events and counts and keeps the summary")
+  var tooFast = withEvents
+  tooFast.topSpeed = 1e300
+  check(DriveRecordCodec.encode(tooFast) == nil, "drive record: a speed past every integer is refused instead of crashing")
   return vectors
 }

@@ -31,7 +31,7 @@ func runDriveDetectorChecks(casesPath: String, check: (Bool, String) -> Void) th
             latitude: latitude,
             longitude: longitude,
             speed: (move["reportSpeed"] as? Bool ?? true) ? speed : nil,
-            accuracy: 5,
+            accuracy: (move["accuracy"] as? NSNumber)?.doubleValue ?? 5,
             batterySaver: move["batterySaver"] as? Bool ?? false
           )
           if let drive = detector.onFix(fix).finished { drives.append(drive) }

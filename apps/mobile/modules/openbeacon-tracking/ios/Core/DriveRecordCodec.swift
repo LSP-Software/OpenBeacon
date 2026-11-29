@@ -241,15 +241,16 @@ enum DriveRecordCodec {
   }
 
   private static func units(_ value: Double, _ scale: Double, _ max: Int64) -> Int64? {
-    guard value.isFinite else { return nil }
-    let result = javaRound(value * scale)
-    guard result >= 0, result <= max else { return nil }
+    guard let result = javaRound(value * scale), result >= 0, result <= max else { return nil }
     return result
   }
 
   private static func e7(_ latitude: Double, _ longitude: Double) -> (Int32, Int32)? {
-    guard latitude.isFinite, latitude >= -90, latitude <= 90, longitude.isFinite, longitude >= -180, longitude <= 180 else { return nil }
-    return (Int32(javaRound(latitude * 1e7)), Int32(javaRound(longitude * 1e7)))
+    guard
+      latitude >= -90, latitude <= 90, longitude >= -180, longitude <= 180,
+      let latitudeE7 = javaRound(latitude * 1e7), let longitudeE7 = javaRound(longitude * 1e7)
+    else { return nil }
+    return (Int32(latitudeE7), Int32(longitudeE7))
   }
 
   private static func wrapLongitude(_ value: Int64) -> Int64 {
@@ -259,12 +260,12 @@ enum DriveRecordCodec {
   }
 
   private static func delta(_ from: Int32, _ to: Int32) -> Int64? {
-    let result = javaRound(Double(wrapLongitude(Int64(to) - Int64(from))) / 100)
+    guard let result = javaRound(Double(wrapLongitude(Int64(to) - Int64(from))) / 100) else { return nil }
     return abs(result) <= int24Max ? result : nil
   }
 
-  private static func javaRound(_ value: Double) -> Int64 {
-    Int64((value + 0.5).rounded(.down))
+  private static func javaRound(_ value: Double) -> Int64? {
+    Int64(exactly: (value + 0.5).rounded(.down))
   }
 
   private static func appendUInt48(_ data: inout Data, _ value: Int64) {

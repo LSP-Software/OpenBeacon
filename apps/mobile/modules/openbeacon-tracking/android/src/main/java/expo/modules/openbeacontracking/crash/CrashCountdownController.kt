@@ -31,6 +31,7 @@ import expo.modules.openbeacontracking.drives.CrashCountdown
 import expo.modules.openbeacontracking.drives.CrashCountdownPhase
 import expo.modules.openbeacontracking.drives.CrashSuspicion
 import expo.modules.openbeacontracking.drives.EmergencyNumbers
+import expo.modules.openbeacontracking.keys.KeystoreSealer
 import java.util.Locale
 import org.json.JSONObject
 
@@ -43,6 +44,7 @@ object CrashCountdownController {
   private const val PREFS = "openbeacon_crash_alerts"
   private const val COUNTDOWN_KEY = "countdown"
   private const val ALERT_KEY = "alertId"
+  private const val COUNTDOWN_KEY_ALIAS = "openbeacon_tracking_crash_countdown_v1"
   private const val DROPPED_ID = 7272
   private const val SENT_CHECK_MILLIS = 15_000L
   private val MPH_COUNTRIES = setOf("GB", "US", "LR", "MM", "PR", "VI", "GU", "AS", "MP", "BS", "BZ", "KY", "VG", "TC", "AG", "DM", "GD", "KN", "LC", "VC", "MS", "AI", "FK", "SH", "IM", "JE", "GG", "WS")
@@ -52,6 +54,8 @@ object CrashCountdownController {
   private var ringtone: Ringtone? = null
   private var vibrator: Vibrator? = null
   private lateinit var appContext: Context
+  private val sealer by lazy { KeystoreSealer(COUNTDOWN_KEY_ALIAS) }
+  private var savedCountdown: String? = null
 
   @Volatile
   var current: CrashCountdown? = null
@@ -143,7 +147,14 @@ object CrashCountdownController {
   }
 
   private fun restoreSaved() {
-    val saved = prefs().getString(COUNTDOWN_KEY, null)?.let { CrashCountdown.restore(it) } ?: return
+    val sealed = prefs().getString(COUNTDOWN_KEY, null) ?: return
+    val saved =
+      try {
+        CrashCountdown.restore(sealer.open(sealed))
+      } catch (error: Exception) {
+        Log.w(TAG, "Couldn't read the saved crash countdown.", error)
+        null
+      } ?: return
     alertId = prefs().getString(ALERT_KEY, null)
     val restorable =
       !saved.test &&
@@ -208,6 +219,7 @@ object CrashCountdownController {
     handler.removeCallbacks(sentChecker)
     current = null
     alertId = null
+    savedCountdown = null
     prefs().edit().remove(COUNTDOWN_KEY).remove(ALERT_KEY).apply()
     refreshNotice()
     notifyListeners()
@@ -397,8 +409,9 @@ object CrashCountdownController {
     if (previous?.phase == CrashCountdownPhase.SENT && next.phase == CrashCountdownPhase.SAID_OK) onSaidOk(previous)
     if (placeFor != next.suspicion.timeMillis) lookUpPlace(next.suspicion)
     if ((next.phase == CrashCountdownPhase.COUNTING || (next.phase == CrashCountdownPhase.SENT && alertId != null)) && !next.test) {
-      prefs().edit().putString(COUNTDOWN_KEY, next.save()).apply()
+      saveCountdown(next.save())
     } else {
+      savedCountdown = null
       prefs().edit().remove(COUNTDOWN_KEY).apply()
     }
     if (next.phase == CrashCountdownPhase.COUNTING) {
@@ -418,6 +431,17 @@ object CrashCountdownController {
       handler.post(sentChecker)
     }
     notifyListeners()
+  }
+
+  private fun saveCountdown(state: String) {
+    if (state == savedCountdown) return
+    savedCountdown = state
+    try {
+      prefs().edit().putString(COUNTDOWN_KEY, sealer.seal(state)).apply()
+    } catch (error: Exception) {
+      Log.w(TAG, "Couldn't save the crash countdown, so it won't survive the app being closed.", error)
+      prefs().edit().remove(COUNTDOWN_KEY).apply()
+    }
   }
 
   private fun lookUpPlace(suspicion: CrashSuspicion) {

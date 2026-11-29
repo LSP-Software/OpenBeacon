@@ -130,7 +130,7 @@ class DriveRecorder(
   private fun finish(owner: String, drive: DetectedDrive): DriveRecord? {
     val keys = startKeys
     startKeys = emptyList()
-    val speeding = findSpeeding(drive.fixes)
+    val speeding = runCatching { findSpeeding(drive.fixes) }.getOrElse { SpeedingResult(checked = false, events = emptyList()) }
     val found = events.find(drive.fixes)
     val built =
       DriveRecord(
@@ -140,14 +140,21 @@ class DriveRecorder(
         distanceMeters = drive.distanceMeters,
         checkedDistanceMeters = drive.checkedDistanceMeters,
         durationSeconds = drive.durationSeconds,
-        topSpeed = drive.topSpeed,
-        averageSpeed = drive.averageSpeed,
+        topSpeed = drive.topSpeed.coerceAtMost(DriveRecordCodec.MAX_SPEED),
+        averageSpeed = drive.averageSpeed.coerceAtMost(DriveRecordCodec.MAX_SPEED),
         utcOffsetMinutes = utcOffsetMinutes(drive.start.timeMillis),
         counts = found.counts + (DrivingEventType.SPEEDING to speeding.events.size),
         passenger = false,
         speedLimitsChecked = speeding.checked,
         tellGroup = true,
-        events = DrivingEventFinder.mostSevereFirst(found.events + speeding.events),
+        events =
+          DrivingEventFinder.mostSevereFirst(found.events + speeding.events).map { event ->
+            event.copy(
+              durationSeconds = event.durationSeconds.coerceAtMost(DriveRecordCodec.MAX_EVENT_DURATION_SECONDS),
+              peak = event.peak.coerceAtMost(DriveRecordCodec.MAX_SPEED),
+              limit = event.limit?.let { it.copy(speed = it.speed.coerceAtMost(DriveRecordCodec.MAX_SPEED)) },
+            )
+          },
       )
     val record = DriveRecordCodec.encode(built)?.let { DriveRecordCodec.decode(it) } ?: return null
     val groupIds =

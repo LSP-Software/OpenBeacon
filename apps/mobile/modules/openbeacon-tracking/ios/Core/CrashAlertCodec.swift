@@ -45,10 +45,11 @@ enum CrashAlertCodec {
       message.latitude.isFinite, abs(message.latitude) <= 90,
       message.longitude.isFinite, abs(message.longitude) <= 180,
       (0...maxTimeMillis).contains(message.crashTimeMillis),
-      (0...maxTimeMillis).contains(message.sharingUntilMillis)
+      (0...maxTimeMillis).contains(message.sharingUntilMillis),
+      let speed = javaRound(message.speedBefore * 100), speed >= 0, speed <= 0xFFFF,
+      let latitudeE7 = javaRound(message.latitude * 1e7),
+      let longitudeE7 = javaRound(message.longitude * 1e7)
     else { return nil }
-    let speed = javaRound(message.speedBefore * 100)
-    guard speed >= 0, speed <= 0xFFFF else { return nil }
     if let okAt = message.okAtMillis, okAt <= 0 || okAt > maxTimeMillis { return nil }
     let label = labelBytes(message.placeLabel ?? "")
     var data = Data()
@@ -57,8 +58,8 @@ enum CrashAlertCodec {
     data.append(contentsOf: messageId)
     data.append(contentsOf: alertId)
     appendUInt48(&data, message.crashTimeMillis)
-    append(&data, Int32(javaRound(message.latitude * 1e7)))
-    append(&data, Int32(javaRound(message.longitude * 1e7)))
+    append(&data, Int32(latitudeE7))
+    append(&data, Int32(longitudeE7))
     append(&data, UInt16(speed))
     appendUInt48(&data, message.sharingUntilMillis)
     appendUInt48(&data, message.okAtMillis ?? 0)
@@ -129,8 +130,8 @@ enum CrashAlertCodec {
     bytes[offset..<offset + 6].reduce(0) { $0 << 8 | Int64($1) }
   }
 
-  private static func javaRound(_ value: Double) -> Int64 {
-    Int64((value + 0.5).rounded(.down))
+  private static func javaRound(_ value: Double) -> Int64? {
+    Int64(exactly: (value + 0.5).rounded(.down))
   }
 
   private static func appendUInt48(_ data: inout Data, _ value: Int64) {

@@ -61,6 +61,8 @@ object DriveRecordCodec {
   const val LENGTH = 1_008
   const val ENCRYPTED_LENGTH = LENGTH + 16
   const val MAX_EVENTS = 48
+  const val MAX_SPEED = 0xFFFF / 100.0
+  const val MAX_EVENT_DURATION_SECONDS = 65_535.0
   private const val HEADER_LENGTH = 73
   private const val EVENT_LENGTH = 16
   private const val PASSENGER_FLAG = 1
