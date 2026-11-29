@@ -108,9 +108,6 @@ export const decodeTrackingPoint = (bytes: Uint8Array): TrackingPoint => {
     Math.abs(latitude) > 900_000_000 ||
     Math.abs(longitude) > 1_800_000_000 ||
     (level > 100 && level !== UNKNOWN_BATTERY_LEVEL) ||
-    (flags &
-      ~(STAY_FLAG | DRIVE_DETECTION_OFF_FLAG | CRASH_ALERTS_OFF_FLAG | DRIVE_ALERTS_OFF_FLAG)) !==
-      0 ||
     ((flags & STAY_FLAG) === 0 && stayMinutes !== 0)
   ) {
     throw invalid();
