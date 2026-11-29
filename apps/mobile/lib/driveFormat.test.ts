@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { DriveRecord, DrivingEvent } from "@openbeacon/encryption";
-import { driveTitle, drivingEventLines, drivingScoreReason } from "./driveFormat.ts";
+import {
+  driveTitle,
+  drivingEventLines,
+  drivingScoreReason,
+  unscoredDriveNote,
+} from "./driveFormat.ts";
 
 const event = (type: DrivingEvent["type"], peak: number, duration: number): DrivingEvent => ({
   type,
@@ -35,6 +40,14 @@ const record = (events: DrivingEvent[], passenger = false): DriveRecord => ({
 });
 
 describe("drive wording", () => {
+  test("says why a drive that wasn't checked has no score", () => {
+    const unchecked = { ...record([]), checkedDistance: 0 };
+    expect(unscoredDriveNote(unchecked)).toBe("No score: phone was saving battery");
+    expect(drivingScoreReason(unchecked, "km")).toBeNull();
+    expect(unscoredDriveNote({ ...unchecked, passenger: true })).toBeNull();
+    expect(unscoredDriveNote(record([]))).toBeNull();
+  });
+
   test("names the start and end Places when they're known", () => {
     expect(driveTitle("Work", "Home")).toBe("Work → Home");
     expect(driveTitle(null, "Home")).toBe("To Home");

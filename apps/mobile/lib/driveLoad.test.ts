@@ -6,7 +6,7 @@ import {
   sealDriveRecord,
 } from "@openbeacon/encryption";
 import type { RouterInputs, RouterOutputs } from "./api.ts";
-import { createDriveCache, loadGroupDrives } from "./driveLoad.ts";
+import { createDriveCache, loadGroupDrives, refreshGroupDrives } from "./driveLoad.ts";
 
 type DrivesPage = RouterOutputs["groupTracking"]["drives"];
 type ListedDrive = DrivesPage["drives"][number];
@@ -197,5 +197,131 @@ describe("loading a Group's Drives", () => {
     });
     await loadGroupDrives({ cache, epochKeyFor, ...server([[]]), groupId, ...range });
     expect(cache.list(groupId).map(({ driveId }) => driveId)).toEqual([older.driveId]);
+  });
+});
+
+describe("refreshing a Group's Drives", () => {
+  const now = (startHour + 5) * HOUR_MS + 20 * 60_000;
+  const windowFromHour = startHour - 24 * 30;
+
+  const hostedDrives = (initial: ListedDrive[]) => {
+    let drives = initial;
+    const calls: RouterInputs["groupTracking"]["drives"][] = [];
+    return {
+      calls,
+      fetchDrives: async (input: RouterInputs["groupTracking"]["drives"]): Promise<DrivesPage> => {
+        calls.push(input);
+        return {
+          drives: drives.filter(
+            (drive) => drive.startHour >= input.fromHour && drive.startHour < input.toHour,
+          ),
+          cursor: null,
+          hasMore: false,
+        };
+      },
+      set: (next: ListedDrive[]) => {
+        drives = next;
+      },
+    };
+  };
+
+  const refresh = (
+    cache: ReturnType<typeof createDriveCache>,
+    hosted: ReturnType<typeof hostedDrives>,
+    at: number,
+    fromHour = windowFromHour,
+  ) =>
+    refreshGroupDrives({
+      cache,
+      epochKeyFor,
+      fetchDrives: hosted.fetchDrives,
+      fromHour,
+      groupId,
+      now: at,
+    });
+
+  const ids = (drives: Array<{ driveId: string }>) => drives.map(({ driveId }) => driveId);
+
+  test("loads the whole window first, then only the last 12 hours", async () => {
+    const cache = createDriveCache();
+    const old = record("1".repeat(32), startHour - 48);
+    const hosted = hostedDrives([listed(old)]);
+    expect(ids(await refresh(cache, hosted, now))).toEqual([old.driveId]);
+    expect(hosted.calls.at(-1)).toMatchObject({ fromHour: windowFromHour, toHour: startHour + 6 });
+
+    const fresh = record("2".repeat(32), startHour + 4);
+    hosted.set([listed(old), listed(fresh)]);
+    const drives = await refresh(cache, hosted, now + 60_000);
+    expect(hosted.calls.at(-1)).toMatchObject({ fromHour: startHour - 7, toHour: startHour + 6 });
+    expect(ids(drives)).toEqual([fresh.driveId, old.driveId]);
+  });
+
+  test("a recent-hours refresh shows deletions and passenger marks within those hours", async () => {
+    const cache = createDriveCache();
+    const deleted = record("3".repeat(32), startHour + 2);
+    const marked = record("4".repeat(32), startHour + 1);
+    const hosted = hostedDrives([listed(deleted), listed(marked)]);
+    await refresh(cache, hosted, now);
+
+    hosted.set([listed(markPassengerDrive(marked), { replacedAt: new Date() })]);
+    const drives = await refresh(cache, hosted, now + 60_000);
+    expect(hosted.calls.at(-1)?.fromHour).toBe(startHour - 7);
+    expect(drives.map(({ driveId, record: read }) => [driveId, read?.passenger])).toEqual([
+      [marked.driveId, true],
+    ]);
+  });
+
+  test("changes to older Drives show at the next full refresh, 15 minutes later", async () => {
+    const cache = createDriveCache();
+    const deleted = record("5".repeat(32), startHour - 30);
+    const marked = record("6".repeat(32), startHour - 50);
+    const hosted = hostedDrives([listed(deleted), listed(marked)]);
+    await refresh(cache, hosted, now);
+
+    hosted.set([listed(markPassengerDrive(marked), { replacedAt: new Date() })]);
+    expect(ids(await refresh(cache, hosted, now + 14 * 60_000))).toEqual([
+      deleted.driveId,
+      marked.driveId,
+    ]);
+
+    const drives = await refresh(cache, hosted, now + 15 * 60_000);
+    expect(hosted.calls.at(-1)?.fromHour).toBe(windowFromHour);
+    expect(drives.map(({ driveId, record: read }) => [driveId, read?.passenger])).toEqual([
+      [marked.driveId, true],
+    ]);
+  });
+
+  test("loads the whole window again once it's expired, as when the screen is focused", async () => {
+    const cache = createDriveCache();
+    const deleted = record("7".repeat(32), startHour - 30);
+    const hosted = hostedDrives([listed(deleted)]);
+    await refresh(cache, hosted, now);
+
+    hosted.set([]);
+    cache.expire(groupId);
+    expect(await refresh(cache, hosted, now + 60_000)).toEqual([]);
+    expect(hosted.calls.at(-1)?.fromHour).toBe(windowFromHour);
+  });
+
+  test("loads the whole window when it reaches further back than what's loaded", async () => {
+    const cache = createDriveCache();
+    const older = record("8".repeat(32), startHour - 24 * 20);
+    const hosted = hostedDrives([listed(older)]);
+    expect(await refresh(cache, hosted, now, startHour - 24 * 14)).toEqual([]);
+
+    expect(ids(await refresh(cache, hosted, now + 60_000))).toEqual([older.driveId]);
+    expect(hosted.calls.at(-1)?.fromHour).toBe(windowFromHour);
+
+    await refresh(cache, hosted, now + 2 * 60_000, startHour - 24 * 14);
+    expect(hosted.calls.at(-1)?.fromHour).toBe(startHour - 7);
+  });
+
+  test("leaves out cached Drives from before the window", async () => {
+    const cache = createDriveCache();
+    const older = record("9".repeat(32), startHour - 24 * 20);
+    const hosted = hostedDrives([listed(older)]);
+    await refresh(cache, hosted, now);
+    expect(await refresh(cache, hosted, now + 60_000, startHour - 24 * 14)).toEqual([]);
+    expect(ids(cache.list(groupId))).toEqual([older.driveId]);
   });
 });

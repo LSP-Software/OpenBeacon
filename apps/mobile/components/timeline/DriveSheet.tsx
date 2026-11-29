@@ -188,7 +188,19 @@ export const DriveSheet = ({
               ) : null}
             </View>
           </View>
-        ) : null}
+        ) : record.passenger ? null : (
+          <View className="flex-row items-center gap-4">
+            <DriveScoreBadge large score={null} />
+            <View className="flex-1 gap-1">
+              <Text className="text-lg font-semibold text-foreground">No Driving score</Text>
+              <Text className="text-sm text-secondary">
+                The phone was saving battery for this whole drive, so braking, acceleration and
+                speeding weren’t checked. OpenBeacon saves battery while Battery Saver is on, or
+                while the battery is at 15% or less and not charging.
+              </Text>
+            </View>
+          </View>
+        )}
 
         {record.tellGroup ? null : (
           <DriveInfoBox
@@ -281,7 +293,7 @@ export const DriveSheet = ({
           </View>
         )}
 
-        {!record.passenger && !record.speedLimitsChecked ? (
+        {score && !record.speedLimitsChecked ? (
           <Note
             icon={TriangleAlertIcon}
             title="Speeding not checked"

@@ -1,5 +1,5 @@
 import { type DriveRecord, DRIVING_EVENT_TYPES, type DrivingEvent } from "@openbeacon/encryption";
-import { drivingEventName, drivingScore } from "./drivingScore.ts";
+import { driveWasChecked, drivingEventName, drivingScore } from "./drivingScore.ts";
 import {
   describeSpeedLimit,
   type DistanceUnit,
@@ -50,6 +50,9 @@ export const drivingScoreReason = (
   const name = drivingEventName(most.type);
   return `${events} in ${distance}. ${name[0]?.toUpperCase()}${name.slice(1)} counted most.`;
 };
+
+export const unscoredDriveNote = (record: DriveRecord) =>
+  record.passenger || driveWasChecked(record) ? null : "No score: phone was saving battery";
 
 export const drivingEventLines = (event: DrivingEvent, speedUnit: SpeedUnit) => {
   const duration = formatDriveDuration(event.duration);

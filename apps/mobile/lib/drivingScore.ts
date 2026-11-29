@@ -42,8 +42,10 @@ export type DrivingScoreCost = {
   type: DrivingEventType;
 };
 
+export const driveWasChecked = (record: DriveRecord) => record.checkedDistance > 0;
+
 export const drivingScore = (record: DriveRecord) => {
-  if (record.passenger) return null;
+  if (record.passenger || !driveWasChecked(record)) return null;
   const scale = SCORE_DISTANCE_METERS / Math.max(record.checkedDistance, SCORE_DISTANCE_METERS);
   const costs = DRIVING_EVENT_TYPES.flatMap((type) => {
     if (type === "SPEEDING" && !record.speedLimitsChecked) return [];

@@ -2,6 +2,7 @@ import type { DriveRecord, DrivingEventType } from "@openbeacon/encryption";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  BatteryLowIcon,
   CarIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -57,6 +58,7 @@ export const WeeklyDrivingReport = <
   canGoForward,
   detectionOffText,
   footer,
+  groupName,
   header,
   isOwn,
   loading,
@@ -66,7 +68,6 @@ export const WeeklyDrivingReport = <
   onStep,
   report,
   rowOf,
-  sharedWith,
   thisMonday,
   top,
   units,
@@ -74,6 +75,7 @@ export const WeeklyDrivingReport = <
   canGoForward: boolean;
   detectionOffText: string | null;
   footer: ReactNode;
+  groupName: string;
   header: ReactNode;
   isOwn: boolean;
   loading: boolean;
@@ -83,12 +85,11 @@ export const WeeklyDrivingReport = <
   onStep: (weeks: number) => void;
   report: ReturnType<typeof weeklyDrivingReport<Drive>> | null;
   rowOf: (drive: Drive) => {
-    canOpen: boolean;
     figures: string;
+    note: string | null;
     score: number | null;
     title: string;
   };
-  sharedWith: string;
   thisMonday: number;
   top: number;
   units: { distance: DistanceUnit; speed: SpeedUnit };
@@ -162,7 +163,7 @@ export const WeeklyDrivingReport = <
           <Icon as={ChevronRightIcon} size={20} className="text-secondary" />
         </Pressable>
       ) : null;
-    if (driving.score === null) {
+    if (driving.drives === 0) {
       return (
         <>
           {detectionOffText ? <InfoLine icon={InfoIcon} text={detectionOffText} /> : null}
@@ -176,7 +177,7 @@ export const WeeklyDrivingReport = <
       );
     }
     const scoreChange =
-      previous && previous.score !== null
+      driving.score !== null && previous && previous.score !== null
         ? weekChange({
             higherIsBetter: true,
             now: driving.score,
@@ -184,42 +185,65 @@ export const WeeklyDrivingReport = <
           })
         : null;
     const shown = report.drives.slice(0, SHOWN_DRIVES);
+    const uncheckedText =
+      driving.unchecked === 1
+        ? "1 drive wasn’t checked because the phone was saving battery, so it isn’t in this score."
+        : `${driving.unchecked} drives weren’t checked because the phone was saving battery, so they aren’t in this score.`;
     return (
       <>
         {detectionOffText ? <InfoLine icon={InfoIcon} text={detectionOffText} /> : null}
-        <View className="flex-row items-start gap-4">
-          <DriveScoreBadge large score={driving.score} />
-          <View className="flex-1 gap-1">
-            <Text className="text-lg font-semibold text-foreground">Driving score</Text>
-            <Text className="text-sm text-secondary">
-              From the Driving events in {formatDistance(driving.checkedDistance, units.distance)}{" "}
-              checked this week. Fewer and milder events give a higher score.
-            </Text>
-            {scoreChange ? (
-              <ChangeChip change={scoreChange} against={lastWeekLabel} />
-            ) : (
-              <ChangeChip change={null} against={lastWeekLabel} />
-            )}
-          </View>
-        </View>
-        <View className="rounded-3xl bg-card px-4 py-2">
-          {driving.costs.map((cost) => (
-            <View key={cost.type} className="flex-row items-center gap-3 py-1.5">
-              <DrivingEventIcon size={28} type={cost.type} />
-              <Text className="flex-1 text-foreground">
-                {EVENT_NAMES[cost.type]}{" "}
-                <Text className="text-secondary">· {weekTimesLabel(cost.count)}</Text>
+        {driving.score === null ? (
+          <View className="flex-row items-start gap-4">
+            <DriveScoreBadge large score={null} />
+            <View className="flex-1 gap-1">
+              <Text className="text-lg font-semibold text-foreground">
+                No Driving score this week
               </Text>
-              <Text className="font-semibold text-foreground">
-                {cost.points > 0 ? `−${cost.points}` : cost.count > 0 ? "0" : "—"}
+              <Text className="text-sm text-secondary">
+                {`The phone was saving battery on ${driving.drives === 1 ? "this week’s only drive" : "every drive this week"}, so braking, acceleration and speeding weren’t checked.`}
               </Text>
             </View>
-          ))}
-          <View className="mt-1 flex-row items-center border-t border-border pt-2 pb-1">
-            <Text className="flex-1 text-foreground">Starts at 100</Text>
-            <Text className="font-bold text-foreground">{driving.score}</Text>
           </View>
-        </View>
+        ) : (
+          <View className="flex-row items-start gap-4">
+            <DriveScoreBadge large score={driving.score} />
+            <View className="flex-1 gap-1">
+              <Text className="text-lg font-semibold text-foreground">Driving score</Text>
+              <Text className="text-sm text-secondary">
+                From the Driving events in {formatDistance(driving.checkedDistance, units.distance)}{" "}
+                checked this week. Fewer and milder events give a higher score.
+              </Text>
+              {scoreChange ? (
+                <ChangeChip change={scoreChange} against={lastWeekLabel} />
+              ) : (
+                <ChangeChip change={null} against={lastWeekLabel} />
+              )}
+            </View>
+          </View>
+        )}
+        {driving.score !== null && driving.unchecked > 0 ? (
+          <InfoLine icon={BatteryLowIcon} text={uncheckedText} />
+        ) : null}
+        {driving.score === null ? null : (
+          <View className="rounded-3xl bg-card px-4 py-2">
+            {driving.costs.map((cost) => (
+              <View key={cost.type} className="flex-row items-center gap-3 py-1.5">
+                <DrivingEventIcon size={28} type={cost.type} />
+                <Text className="flex-1 text-foreground">
+                  {EVENT_NAMES[cost.type]}{" "}
+                  <Text className="text-secondary">· {weekTimesLabel(cost.count)}</Text>
+                </Text>
+                <Text className="font-semibold text-foreground">
+                  {cost.points > 0 ? `−${cost.points}` : cost.count > 0 ? "0" : "—"}
+                </Text>
+              </View>
+            ))}
+            <View className="mt-1 flex-row items-center border-t border-border pt-2 pb-1">
+              <Text className="flex-1 text-foreground">Starts at 100</Text>
+              <Text className="font-bold text-foreground">{driving.score}</Text>
+            </View>
+          </View>
+        )}
 
         <Heading text="Totals" />
         <View className="flex-row flex-wrap gap-2">
@@ -309,59 +333,67 @@ export const WeeklyDrivingReport = <
           />
         ) : null}
 
-        <Heading text="Driving events" />
-        <View>
-          {EVENT_ORDER.map((type) => {
-            const count = driving.costs.find((cost) => cost.type === type)?.count ?? 0;
-            const before = previous?.costs.find((cost) => cost.type === type)?.count ?? null;
-            return (
-              <View
-                key={type}
-                className="flex-row items-center gap-3 border-b border-border py-2.5"
-              >
-                <DrivingEventIcon size={36} type={type} />
-                <View className="flex-1">
-                  <Text className="font-semibold text-foreground">{EVENT_NAMES[type]}</Text>
-                  {before === null ? null : (
-                    <Text className="text-sm text-secondary">
-                      {before} {partialWeek ? `on ${lastWeekLabel}` : "last week"}
-                    </Text>
-                  )}
-                </View>
-                <View className="items-end gap-1">
-                  <Text
-                    accessibilityLabel={`${DRIVING_EVENT_LOOK[type].label}: ${count}`}
-                    className="text-xl font-semibold text-foreground"
+        {driving.score === null ? null : (
+          <>
+            <Heading text="Driving events" />
+            <View>
+              {EVENT_ORDER.map((type) => {
+                const count = driving.costs.find((cost) => cost.type === type)?.count ?? 0;
+                const before = previous?.costs.find((cost) => cost.type === type)?.count ?? null;
+                return (
+                  <View
+                    key={type}
+                    className="flex-row items-center gap-3 border-b border-border py-2.5"
                   >
-                    {count}
-                  </Text>
-                  {before === null ? null : (
-                    <ChangeChip
-                      change={weekChange({
-                        higherIsBetter: false,
-                        now: count,
-                        previous: before,
-                      })}
-                      against={null}
-                    />
+                    <DrivingEventIcon size={36} type={type} />
+                    <View className="flex-1">
+                      <Text className="font-semibold text-foreground">{EVENT_NAMES[type]}</Text>
+                      {before === null ? null : (
+                        <Text className="text-sm text-secondary">
+                          {before} {partialWeek ? `on ${lastWeekLabel}` : "last week"}
+                        </Text>
+                      )}
+                    </View>
+                    <View className="items-end gap-1">
+                      <Text
+                        accessibilityLabel={`${DRIVING_EVENT_LOOK[type].label}: ${count}`}
+                        className="text-xl font-semibold text-foreground"
+                      >
+                        {count}
+                      </Text>
+                      {before === null ? null : (
+                        <ChangeChip
+                          change={weekChange({
+                            higherIsBetter: false,
+                            now: count,
+                            previous: before,
+                          })}
+                          against={null}
+                        />
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+            <View className="flex-row gap-3 rounded-2xl bg-container px-4 py-3">
+              <Icon as={GaugeIcon} size={18} className="text-secondary" />
+              <Text className="flex-1 text-sm text-secondary">
+                <Text className="text-sm font-semibold text-foreground">
+                  Speeding checked on {driving.speedingChecked.checked} of{" "}
+                  {countLabel(
+                    driving.speedingChecked.of,
+                    driving.unchecked > 0 ? "scored drive" : "drive",
                   )}
-                </View>
-              </View>
-            );
-          })}
-        </View>
-        <View className="flex-row gap-3 rounded-2xl bg-container px-4 py-3">
-          <Icon as={GaugeIcon} size={18} className="text-secondary" />
-          <Text className="flex-1 text-sm text-secondary">
-            <Text className="text-sm font-semibold text-foreground">
-              Speeding checked on {driving.speedingChecked.checked} of{" "}
-              {countLabel(driving.speedingChecked.of, "drive")}.
-            </Text>
-            {driving.speedingChecked.checked < driving.speedingChecked.of
-              ? " Speed limits weren’t available for the other drives, so speeding wasn’t counted on them."
-              : null}
-          </Text>
-        </View>
+                  .
+                </Text>
+                {driving.speedingChecked.checked < driving.speedingChecked.of
+                  ? " Speed limits weren’t available for the other drives, so speeding wasn’t counted on them."
+                  : null}
+              </Text>
+            </View>
+          </>
+        )}
 
         {passengerLine ? (
           <>
@@ -382,13 +414,8 @@ export const WeeklyDrivingReport = <
               <Pressable
                 key={driveKey(drive)}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !row.canOpen }}
-                disabled={!row.canOpen}
                 onPress={() => onOpen(drive)}
-                className={cn(
-                  "flex-row items-center gap-3 border-b border-border px-4 py-3",
-                  !row.canOpen && "opacity-50",
-                )}
+                className="flex-row items-center gap-3 border-b border-border px-4 py-3"
               >
                 <Text className="w-16 text-sm font-semibold text-foreground">
                   {weekDayDate(report.monday, weekday).replace(/ \S+$/, "")}
@@ -398,6 +425,7 @@ export const WeeklyDrivingReport = <
                     {row.title}
                   </Text>
                   <Text className="text-sm text-secondary">{row.figures}</Text>
+                  {row.note ? <Text className="text-sm text-secondary">{row.note}</Text> : null}
                 </View>
                 <DriveScoreBadge score={row.score} />
               </Pressable>
@@ -481,7 +509,7 @@ export const WeeklyDrivingReport = <
           icon={EyeIcon}
           text={
             isOwn
-              ? `${sharedWith} ${sharedWith.includes(" and ") ? "see" : "sees"} this report for the drives you share with them. Nobody is ranked against anyone else.`
+              ? `Everyone in ${groupName} sees this report for the drives you share there. Nobody is ranked against anyone else.`
               : `${name} sees the same report. It only compares ${name} with ${name}’s own previous week.`
           }
         />

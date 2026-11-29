@@ -64,7 +64,7 @@ import { SegmentedControl } from "../components/ui/SegmentedControl.tsx";
 import { Text } from "../components/ui/Text.tsx";
 import { useCachedGroup } from "../hooks/useCachedGroup.ts";
 import { useDriveLink } from "../hooks/useDriveLink.ts";
-import { useGroupDrives, usePersonDrives } from "../hooks/useGroupDrives.ts";
+import { useGroupDrives } from "../hooks/useGroupDrives.ts";
 import { useReducedMotion } from "../hooks/useReducedMotion.ts";
 import { useTimelineClock } from "../hooks/useTimelineClock.ts";
 import { useUnits } from "../hooks/useUnits.ts";
@@ -75,7 +75,7 @@ import { trpc } from "../lib/api.ts";
 import { authClient } from "../lib/auth-client.ts";
 import { initialsFromName } from "../lib/buildLiveMapMarkers.ts";
 import { mapFitBounds } from "../lib/fitLiveMapMarkers.ts";
-import { driveFigures, driveTitle } from "../lib/driveFormat.ts";
+import { driveFigures, driveTitle, unscoredDriveNote } from "../lib/driveFormat.ts";
 import { driveAt, driveListDays, drivePlaceId } from "../lib/driveList.ts";
 import { driveKey, type LoadedDrive } from "../lib/driveLoad.ts";
 import { drivingScore } from "../lib/drivingScore.ts";
@@ -285,7 +285,6 @@ const TimelineView = ({
   );
   const { days, query: daysQuery, windowStart } = useTimelineDays(group.id, personId ?? undefined);
   const groupDrives = useGroupDrives(group.id, windowStart);
-  const personDrives = usePersonDrives(personId, view === "week");
   const drives = groupDrives.query.data?.drives ?? NO_DRIVES;
   const openDrive = drives.find((drive) => driveKey(drive) === openDriveKey);
   const openRecord = openDrive?.record ?? null;
@@ -718,17 +717,16 @@ const TimelineView = ({
     () => drives.filter((drive) => drive.senderUserId === personId),
     [drives, personId],
   );
-  const allPersonDrives = [...personGroupDrives, ...(personDrives.data?.drives ?? [])];
   const listDeviceIds = [
     ...new Set([
       ...(selectedPerson?.devices.map((device) => device.deviceId) ?? []),
-      ...allPersonDrives.map((drive) => drive.senderDeviceId),
+      ...personGroupDrives.map((drive) => drive.senderDeviceId),
     ]),
   ];
   const listDeviceId =
     (personId ? deviceChoice[personId] : undefined) ??
     selectedPerson?.device.deviceId ??
-    allPersonDrives.find((drive) => drive.record)?.senderDeviceId ??
+    personGroupDrives.find((drive) => drive.record)?.senderDeviceId ??
     null;
   const drivesListDays = useMemo(
     () =>
@@ -744,6 +742,7 @@ const TimelineView = ({
 
   const driveRow = (drive: { record: DriveRecord }) => ({
     figures: driveFigures(drive.record, units),
+    note: unscoredDriveNote(drive.record),
     score: drivingScore(drive.record)?.score ?? null,
     title: driveLabel(drive.record),
   });
@@ -1111,7 +1110,7 @@ const TimelineView = ({
           />
           {openRecord && openDrive ? (
             <TimelineDriveLayers
-              dotted={!openRecord.passenger && !openRecord.speedLimitsChecked}
+              dotted={drivingScore(openRecord) !== null && !openRecord.speedLimitsChecked}
               driveId={openDrive.driveId}
               events={openRecord.events}
               path={drivePath}
@@ -1373,6 +1372,7 @@ const TimelineView = ({
                 {driveUnder ? (
                   <TimelineDriveRow
                     detail={`${formatClock(driveUnder.record.start.time)}–${formatClock(driveUnder.record.end.time)} · ${driveFigures(driveUnder.record, units)}`}
+                    note={unscoredDriveNote(driveUnder.record)}
                     onPress={() => openDriveFrom(driveUnder)}
                     passenger={driveUnder.record.passenger}
                     score={drivingScore(driveUnder.record)?.score ?? null}
@@ -1551,7 +1551,6 @@ const TimelineView = ({
               : null
           }
           deviceId={listDeviceId}
-          groupDrives={drives}
           groupName={group.name}
           header={
             <>
@@ -1564,11 +1563,20 @@ const TimelineView = ({
           onOpen={openDriveFrom}
           onSeeAll={() => setView("drives")}
           onStep={(weeks) => setWeekStep((current) => Math.min(0, current + weeks))}
-          personDrives={personDrives}
           personId={personId}
+          query={groupDrives.query}
           rowOf={driveRow}
           top={topHeight + 4}
           units={units}
+          visibleFrom={
+            daysQuery.data
+              ? Math.max(
+                  daysQuery.data.windowStart.getTime(),
+                  (daysQuery.data.senders.find((sender) => sender.userId === personId)?.firstHour ??
+                    0) * 3_600_000,
+                )
+              : null
+          }
           weekStep={weekStep}
         />
       ) : null}

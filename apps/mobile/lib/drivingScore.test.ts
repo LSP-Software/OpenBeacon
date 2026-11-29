@@ -147,16 +147,24 @@ describe("drivingScore", () => {
     expect(drivingScore(drive({ km: 30 }))?.uncheckedDistance).toBe(0);
   });
 
-  test("currently scales events by checked distance, floored at 10 km, and counts 0 checked km as 10 km", () => {
+  test("scales events by checked distance, floored at 10 km", () => {
     const events = [phoneUse(60)];
     expect(drivingScore(drive({ checkedKm: 20, events, km: 20 }))?.score).toBe(95);
     expect(drivingScore(drive({ checkedKm: 5, events, km: 20 }))).toMatchObject({
       score: 91,
       uncheckedDistance: 15_000,
     });
-    expect(drivingScore(drive({ checkedKm: 0, events, km: 20 }))).toMatchObject({
-      score: 91,
-      uncheckedDistance: 20_000,
+  });
+
+  test("a drive with no checked distance has no score, even with Driving events on it", () => {
+    expect(drivingScore(drive({ checkedKm: 0, km: 100 }))).toBeNull();
+    expect(drivingScore(drive({ checkedKm: 0, events: [phoneUse(60)], km: 20 }))).toBeNull();
+  });
+
+  test("a sliver of checked distance is still scored", () => {
+    expect(drivingScore(drive({ checkedKm: 0.05, km: 100 }))).toMatchObject({
+      score: 100,
+      uncheckedDistance: 99_950,
     });
   });
 

@@ -1,8 +1,8 @@
 import type { DriveRecord } from "@openbeacon/encryption";
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import type { usePersonDrives } from "../../hooks/useGroupDrives.ts";
-import { driveKey, type LoadedDrive } from "../../lib/driveLoad.ts";
+import type { useGroupDrives } from "../../hooks/useGroupDrives.ts";
+import type { LoadedDrive } from "../../lib/driveLoad.ts";
 import type { DistanceUnit, SpeedUnit } from "../../lib/units.ts";
 import { driverWeekOf, weeklyDrivingReport } from "../../lib/weeklyDrivingReport.ts";
 import { Text } from "../ui/Text.tsx";
@@ -12,7 +12,6 @@ import { WeeklyDrivingReport } from "./WeeklyDrivingReport.tsx";
 export const TimelineWeekView = ({
   detectionOffText,
   deviceId,
-  groupDrives,
   groupName,
   header,
   isOwn,
@@ -20,16 +19,16 @@ export const TimelineWeekView = ({
   onOpen,
   onSeeAll,
   onStep,
-  personDrives,
   personId,
+  query,
   rowOf,
   top,
   units,
+  visibleFrom,
   weekStep,
 }: {
   detectionOffText: string | null;
   deviceId: string | null;
-  groupDrives: readonly LoadedDrive[];
   groupName: string;
   header: ReactNode;
   isOwn: boolean;
@@ -37,15 +36,17 @@ export const TimelineWeekView = ({
   onOpen: (drive: LoadedDrive & { record: DriveRecord }) => void;
   onSeeAll: () => void;
   onStep: (weeks: number) => void;
-  personDrives: ReturnType<typeof usePersonDrives>;
   personId: string | null;
+  query: ReturnType<typeof useGroupDrives>["query"];
   rowOf: (drive: { record: DriveRecord }) => {
     figures: string;
+    note: string | null;
     score: number | null;
     title: string;
   };
   top: number;
   units: { distance: DistanceUnit; speed: SpeedUnit };
+  visibleFrom: number | null;
   weekStep: number;
 }) => {
   if (personId === null) {
@@ -60,8 +61,8 @@ export const TimelineWeekView = ({
       </View>
     );
   }
-  const weekDrives = (personDrives.data?.drives ?? []).filter(
-    (drive) => drive.senderDeviceId === deviceId,
+  const weekDrives = (query.data?.drives ?? []).filter(
+    (drive) => drive.senderUserId === personId && drive.senderDeviceId === deviceId,
   );
   const weekOffset =
     weekDrives
@@ -69,51 +70,38 @@ export const TimelineWeekView = ({
       .sort((first, second) => second.start.time - first.start.time)[0]?.utcOffsetMinutes ??
     -new Date().getTimezoneOffset();
   const thisMonday = driverWeekOf(Date.now(), weekOffset).monday;
-  const report = personDrives.data
+  const report = query.data
     ? weeklyDrivingReport({
         drives: weekDrives,
         monday: thisMonday + weekStep * 7,
         now: Date.now(),
         offsetMinutes: weekOffset,
-        visibleFrom: personDrives.data.visibleFrom,
+        visibleFrom,
       })
     : null;
-  const sharedWithNames = (personDrives.data?.groups ?? [])
-    .filter((item) => item.members > 1)
-    .map((item) => item.name);
-  const sharedWith =
-    sharedWithNames.length > 1
-      ? `${sharedWithNames.slice(0, -1).join(", ")} and ${sharedWithNames.at(-1)}`
-      : (sharedWithNames[0] ?? groupName);
   return (
     <WeeklyDrivingReport
       canGoForward={weekStep < 0}
       detectionOffText={detectionOffText}
       footer={
-        personDrives.isError ? (
+        query.isError ? (
           <ProblemNote
             message="Couldn’t load drives. Check your connection and try again."
-            loading={personDrives.isFetching}
-            onRetry={() => void personDrives.refetch()}
+            loading={query.isFetching}
+            onRetry={() => void query.refetch()}
           />
         ) : null
       }
+      groupName={groupName}
       header={header}
       isOwn={isOwn}
-      loading={personDrives.isPending}
+      loading={query.isPending}
       name={name}
-      onOpen={(drive) => {
-        const inGroup = groupDrives.find((item) => driveKey(item) === driveKey(drive));
-        if (inGroup?.record) onOpen({ ...inGroup, record: inGroup.record });
-      }}
+      onOpen={onOpen}
       onSeeAll={onSeeAll}
       onStep={onStep}
       report={report}
-      rowOf={(drive) => ({
-        ...rowOf(drive),
-        canOpen: groupDrives.some((item) => driveKey(item) === driveKey(drive) && item.record),
-      })}
-      sharedWith={sharedWith}
+      rowOf={rowOf}
       thisMonday={thisMonday}
       top={top}
       units={units}

@@ -44,6 +44,7 @@ export const DrivesList = <
   placeName: (placeId: string | null) => string | null;
   rowOf: (drive: Drive) => {
     figures: string;
+    note: string | null;
     score: number | null;
     title: string;
   };
@@ -109,7 +110,7 @@ export const DrivesList = <
                   <Pressable
                     key={driveKey(item.drive)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${formatClock(record.start.time)} to ${formatClock(record.end.time)}, ${row.title}${record.passenger ? ", passenger" : ""}, ${row.figures}${row.score === null ? "" : `, Driving score ${row.score}`}`}
+                    accessibilityLabel={`${formatClock(record.start.time)} to ${formatClock(record.end.time)}, ${row.title}${record.passenger ? ", passenger" : ""}, ${row.figures}${row.score === null ? "" : `, Driving score ${row.score}`}${row.note ? `, ${row.note}` : ""}`}
                     onPress={() => onOpen(item.drive)}
                     className="flex-row items-center gap-3 border-b border-border px-4 py-3"
                   >
@@ -131,6 +132,7 @@ export const DrivesList = <
                         </View>
                       ) : null}
                       <Text className="text-secondary">{row.figures}</Text>
+                      {row.note ? <Text className="text-sm text-secondary">{row.note}</Text> : null}
                     </View>
                     <DriveScoreBadge score={row.score} />
                   </Pressable>

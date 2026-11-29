@@ -3,6 +3,10 @@ import type { RouterInputs, RouterOutputs } from "./api.ts";
 
 type DrivesPage = RouterOutputs["groupTracking"]["drives"];
 
+const HOUR_MS = 3_600_000;
+const RECENT_HOURS = 12;
+const FULL_REFRESH_MS = 15 * 60_000;
+
 export type LoadedDrive = Omit<DrivesPage["drives"][number], "ciphertext" | "nonce"> & {
   groupId: string;
   record: DriveRecord | null;
@@ -13,6 +17,7 @@ export const driveKey = ({ driveId, senderUserId }: { driveId: string; senderUse
 
 export const createDriveCache = () => {
   const groups = new Map<string, Map<string, LoadedDrive & { nonce: string }>>();
+  const loadedHours = new Map<string, { fromHour: number; fullAt: number; toHour: number }>();
   const group = (groupId: string) => {
     const drives = groups.get(groupId) ?? new Map<string, LoadedDrive & { nonce: string }>();
     groups.set(groupId, drives);
@@ -34,9 +39,26 @@ export const createDriveCache = () => {
       }
       for (const drive of drives) cached.set(driveKey(drive), drive);
     },
-    clear: () => groups.clear(),
+    loadedHours: (groupId: string) => loadedHours.get(groupId),
+    setLoadedHours: (
+      groupId: string,
+      hours: { fromHour: number; fullAt: number; toHour: number },
+    ) => loadedHours.set(groupId, hours),
+    extendLoadedHours: (groupId: string, toHour: number) => {
+      const hours = loadedHours.get(groupId);
+      if (hours) loadedHours.set(groupId, { ...hours, toHour: Math.max(hours.toHour, toHour) });
+    },
+    expire: (groupId: string) => loadedHours.delete(groupId),
+    clear: () => {
+      groups.clear();
+      loadedHours.clear();
+    },
   };
 };
+
+const newestFirst = (first: LoadedDrive, second: LoadedDrive) =>
+  second.startHour - first.startHour ||
+  (second.record?.start.time ?? 0) - (first.record?.start.time ?? 0);
 
 export const loadGroupDrives = async ({
   cache,
@@ -105,13 +127,46 @@ export const loadGroupDrives = async ({
     loaded.push({ ...drive, groupId, record });
   }
   cache.replaceHours(groupId, { fromHour, toHour }, loaded);
-  return loaded
-    .map(({ nonce: _nonce, ...drive }) => drive)
-    .sort(
-      (first, second) =>
-        second.startHour - first.startHour ||
-        (second.record?.start.time ?? 0) - (first.record?.start.time ?? 0),
-    );
+  return loaded.map(({ nonce: _nonce, ...drive }) => drive).sort(newestFirst);
+};
+
+export const refreshGroupDrives = async ({
+  cache,
+  epochKeyFor,
+  fetchDrives,
+  fromHour,
+  groupId,
+  now,
+}: {
+  cache: ReturnType<typeof createDriveCache>;
+  epochKeyFor: (epochId: string) => Promise<EpochKeyMaterial | null>;
+  fetchDrives: (input: RouterInputs["groupTracking"]["drives"]) => Promise<DrivesPage>;
+  fromHour: number;
+  groupId: string;
+  now: number;
+}) => {
+  const toHour = Math.floor(now / HOUR_MS) + 1;
+  const recentFromHour = Math.max(fromHour, Math.floor(now / HOUR_MS) - RECENT_HOURS);
+  const loaded = cache.loadedHours(groupId);
+  const full =
+    !loaded ||
+    loaded.fromHour > fromHour ||
+    loaded.toHour < recentFromHour ||
+    now - loaded.fullAt >= FULL_REFRESH_MS;
+  await loadGroupDrives({
+    cache,
+    epochKeyFor,
+    fetchDrives,
+    fromHour: full ? fromHour : recentFromHour,
+    groupId,
+    toHour,
+  });
+  if (full) cache.setLoadedHours(groupId, { fromHour, fullAt: now, toHour });
+  else cache.extendLoadedHours(groupId, toHour);
+  return cache
+    .list(groupId)
+    .filter((drive) => drive.startHour >= fromHour && drive.startHour < toHour)
+    .sort(newestFirst);
 };
 
 const userDriveCaches = new Map<string, ReturnType<typeof createDriveCache>>();
@@ -120,6 +175,10 @@ export const driveCacheFor = (userId: string) => {
   const cache = userDriveCaches.get(userId) ?? createDriveCache();
   userDriveCaches.set(userId, cache);
   return cache;
+};
+
+export const expireDriveCaches = (groupId: string) => {
+  for (const cache of userDriveCaches.values()) cache.expire(groupId);
 };
 
 export const clearDriveCaches = () => userDriveCaches.clear();
