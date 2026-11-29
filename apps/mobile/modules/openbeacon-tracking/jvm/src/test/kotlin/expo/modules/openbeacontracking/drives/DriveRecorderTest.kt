@@ -331,6 +331,32 @@ class DriveRecorderTest {
   }
 
   @Test
+  fun deletingDrivesWhoseRecordsCantBeReadStillStopsTheirQueuedCopiesUploading() {
+    val unreadable =
+      object : DriveRecordStore by records {
+        override fun delete(owner: String, driveIds: Set<String>) = throw IllegalStateException("Recorded drives can't be read.")
+      }
+    val recorder =
+      DriveRecorder(
+        log = log,
+        records = unreadable,
+        queue = queue,
+        epochKeys = { keys },
+        epochKeysAt = { keyStore.keysAt(it) },
+        historyShare = { share },
+        utcOffsetMinutes = { 60 },
+        findSpeeding = { fixes -> SpeedingFinder.find(fixes, null) },
+      )
+    recorder.onFixes("owner", fixes(15.0, 200))
+    val driveId = recorder.onFixes("owner", fixes(0.0, 300)).single().driveId
+    assertEquals(2, queue.list("owner", 10).size)
+
+    assertFailsWith<IllegalStateException> { recorder.deleteDrives("owner", listOf(driveId)) }
+
+    assertEquals(emptyList(), queue.list("owner", 10))
+  }
+
+  @Test
   fun signingOutForgetsTheFullRecordsOfEveryAccount() {
     val recorder = recorder()
     recorder.onFixes("owner", fixes(15.0, 200))

@@ -84,8 +84,10 @@
   <string name="openbeacon_crash_sharing_title">Sharing every 10 s after a Crash alert</string>
   <string name="openbeacon_crash_sharing_body">Until %1$s. %2$s can see where you are.</string>
   <string name="openbeacon_crash_dropped_title">Crash alert not sent</string>
-  <string name="openbeacon_crash_dropped_body">Your phone had no signal for 2 hours after a possible crash at %1$s, so the alert was dropped. Nobody was told.</string>
-  <string name="openbeacon_crash_dropped_body_no_time">Your phone had no signal for 2 hours after a possible crash, so the alert was dropped. Nobody was told.</string>
+  <string name="openbeacon_crash_dropped_body">This phone had no signal for 2 hours after a possible crash at %1$s, so the alert was dropped. Nobody was told.</string>
+  <string name="openbeacon_crash_dropped_body_no_time">This phone had no signal for 2 hours after a possible crash, so the alert was dropped. Nobody was told.</string>
+  <string name="openbeacon_crash_unreadable_body">OpenBeacon couldn\'t reopen the crash countdown on this phone after it closed, so no alert was sent. Nobody was told.</string>
+  <string name="openbeacon_crash_unreadable_sent_body">OpenBeacon couldn\'t reopen the Crash alert on this phone after it closed, so you can\'t tell your groups you\'re OK from here. Message them yourself.</string>
   <string name="openbeacon_crash_alerts_channel">Crash alerts</string>
   <string name="openbeacon_crash_alerts_channel_description">When someone\'s phone sends a Crash alert. Sounds an alarm.</string>
   <string name="openbeacon_crash_alerts_ok_channel">Crash alert follow-ups</string>

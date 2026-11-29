@@ -96,8 +96,8 @@ class DriveRecorder(
 
   @Synchronized
   fun deleteDrives(owner: String, driveIds: List<String>) {
-    records.delete(owner, driveIds.toSet())
     queue.deleteByDrives(owner, driveIds)
+    records.delete(owner, driveIds.toSet())
   }
 
   @Synchronized

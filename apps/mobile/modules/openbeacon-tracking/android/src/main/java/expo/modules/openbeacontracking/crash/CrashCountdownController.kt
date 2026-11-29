@@ -42,8 +42,6 @@ object CrashCountdownController {
   private const val GROUP = "openbeacon_crash"
   private const val NOTIFICATION_ID = 7270
   private const val PREFS = "openbeacon_crash_alerts"
-  private const val COUNTDOWN_KEY = "countdown"
-  private const val ALERT_KEY = "alertId"
   private const val COUNTDOWN_KEY_ALIAS = "openbeacon_tracking_crash_countdown_v1"
   private const val DROPPED_ID = 7272
   private const val SENT_CHECK_MILLIS = 15_000L
@@ -54,8 +52,7 @@ object CrashCountdownController {
   private var ringtone: Ringtone? = null
   private var vibrator: Vibrator? = null
   private lateinit var appContext: Context
-  private val sealer by lazy { KeystoreSealer(COUNTDOWN_KEY_ALIAS) }
-  private var savedCountdown: String? = null
+  private val saved by lazy { SavedCrashCountdown(prefs(), KeystoreSealer(COUNTDOWN_KEY_ALIAS)) }
 
   @Volatile
   var current: CrashCountdown? = null
@@ -128,6 +125,7 @@ object CrashCountdownController {
   ) = onMain(context) {
     val countdown = current
     if (countdown == null) {
+      saved.clear()
       NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
       return@onMain
     }
@@ -147,24 +145,22 @@ object CrashCountdownController {
   }
 
   private fun restoreSaved() {
-    val sealed = prefs().getString(COUNTDOWN_KEY, null) ?: return
-    val saved =
-      try {
-        CrashCountdown.restore(sealer.open(sealed))
-      } catch (error: Exception) {
-        Log.w(TAG, "Couldn't read the saved crash countdown.", error)
-        null
-      } ?: return
-    alertId = prefs().getString(ALERT_KEY, null)
-    val restorable =
-      !saved.test &&
-        (saved.phase == CrashCountdownPhase.COUNTING || (saved.phase == CrashCountdownPhase.SENT && alertId != null))
-    if (!restorable) {
-      prefs().edit().remove(COUNTDOWN_KEY).remove(ALERT_KEY).apply()
-      return
+    when (val restored = saved.restore()) {
+      RestoredCrashCountdown.Nothing -> Unit
+      is RestoredCrashCountdown.Unreadable -> {
+        NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
+        if (restored.alertQueued) {
+          showDroppedNotice(R.string.openbeacon_crash_sent_title, appContext.getString(R.string.openbeacon_crash_unreadable_sent_body))
+        } else {
+          showDroppedNotice(R.string.openbeacon_crash_dropped_title, appContext.getString(R.string.openbeacon_crash_unreadable_body))
+        }
+      }
+      is RestoredCrashCountdown.Readable -> {
+        alertId = restored.alertId
+        val ticked = restored.countdown.tick(System.currentTimeMillis())
+        if (ticked.phase == restored.countdown.phase) update(ticked, previous = null) else update(ticked, previous = restored.countdown)
+      }
     }
-    val ticked = saved.tick(System.currentTimeMillis())
-    if (ticked.phase == saved.phase) update(ticked, previous = null) else update(ticked, previous = saved)
   }
 
   fun deliveries(context: Context): Map<String, Long?>? {
@@ -219,8 +215,7 @@ object CrashCountdownController {
     handler.removeCallbacks(sentChecker)
     current = null
     alertId = null
-    savedCountdown = null
-    prefs().edit().remove(COUNTDOWN_KEY).remove(ALERT_KEY).apply()
+    saved.clear()
     refreshNotice()
     notifyListeners()
   }
@@ -256,7 +251,7 @@ object CrashCountdownController {
     }
     val id = TrackingRuntime.crashAlertOutbox(appContext).queueCrash(countdown.suspicion, placeName, keys, deviceId, now)
     alertId = id
-    prefs().edit().putString(ALERT_KEY, id).apply()
+    saved.setAlertId(id)
     TrackingRuntime.setCrashSharingUntil(appContext, CrashAlertOutbox.sharingUntil(now))
     TrackingUploadService.start(appContext, TrackingUploadService.REASON_UPLOAD)
   }
@@ -266,7 +261,7 @@ object CrashCountdownController {
     TrackingRuntime.crashAlertOutbox(appContext).queueOk(id, countdown.suspicion, placeName, readKeys(), System.currentTimeMillis())
     TrackingRuntime.setCrashSharingUntil(appContext, null)
     alertId = null
-    prefs().edit().remove(ALERT_KEY).apply()
+    saved.setAlertId(null)
     TrackingUploadService.start(appContext, TrackingUploadService.REASON_UPLOAD)
   }
 
@@ -278,19 +273,26 @@ object CrashCountdownController {
       emptyList()
     }
 
-  private fun showDroppedNotice(crashAt: Long?) {
-    createDroppedChannel()
-    val body =
+  private fun showDroppedNotice(crashAt: Long?) =
+    showDroppedNotice(
+      R.string.openbeacon_crash_dropped_title,
       if (crashAt == null) {
         appContext.getString(R.string.openbeacon_crash_dropped_body_no_time)
       } else {
         appContext.getString(R.string.openbeacon_crash_dropped_body, android.text.format.DateFormat.getTimeFormat(appContext).format(java.util.Date(crashAt)))
-      }
+      },
+    )
+
+  private fun showDroppedNotice(
+    title: Int,
+    body: String,
+  ) {
+    createDroppedChannel()
     val notification =
       NotificationCompat
         .Builder(appContext, CHANNEL_ID)
         .setGroup(GROUP)
-        .setContentTitle(appContext.getString(R.string.openbeacon_crash_dropped_title))
+        .setContentTitle(appContext.getString(title))
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
         .setSmallIcon(R.drawable.openbeacon_notification_icon)
@@ -409,10 +411,9 @@ object CrashCountdownController {
     if (previous?.phase == CrashCountdownPhase.SENT && next.phase == CrashCountdownPhase.SAID_OK) onSaidOk(previous)
     if (placeFor != next.suspicion.timeMillis) lookUpPlace(next.suspicion)
     if ((next.phase == CrashCountdownPhase.COUNTING || (next.phase == CrashCountdownPhase.SENT && alertId != null)) && !next.test) {
-      saveCountdown(next.save())
+      saved.save(next)
     } else {
-      savedCountdown = null
-      prefs().edit().remove(COUNTDOWN_KEY).apply()
+      saved.forgetCountdown()
     }
     if (next.phase == CrashCountdownPhase.COUNTING) {
       if (previous?.phase != CrashCountdownPhase.COUNTING) {
@@ -431,17 +432,6 @@ object CrashCountdownController {
       handler.post(sentChecker)
     }
     notifyListeners()
-  }
-
-  private fun saveCountdown(state: String) {
-    if (state == savedCountdown) return
-    savedCountdown = state
-    try {
-      prefs().edit().putString(COUNTDOWN_KEY, sealer.seal(state)).apply()
-    } catch (error: Exception) {
-      Log.w(TAG, "Couldn't save the crash countdown, so it won't survive the app being closed.", error)
-      prefs().edit().remove(COUNTDOWN_KEY).apply()
-    }
   }
 
   private fun lookUpPlace(suspicion: CrashSuspicion) {
