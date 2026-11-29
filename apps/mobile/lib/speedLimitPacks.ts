@@ -2,7 +2,6 @@ import { tryCatch } from "@openbeacon/shared";
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { getLastKnownPositionAsync } from "expo-location";
-import { getNetworkStateAsync, NetworkStateType } from "expo-network";
 import { Platform } from "react-native";
 import OpenBeaconTracking from "../modules/openbeacon-tracking/index.ts";
 import { trpcClient } from "./api.ts";
@@ -12,6 +11,7 @@ import { storage } from "./storage.ts";
 const checkedAtKey = "speedLimits.checkedAt";
 const regionAtKey = "speedLimits.regionAt";
 const waitingForWifiKey = "speedLimits.waitingForWifi";
+const attemptsKey = "speedLimits.attempts";
 const boundariesFile = () => new File(Paths.document, "speed-limit-boundaries.json");
 
 export const speedLimitPackBudgetMb = 500;
@@ -22,10 +22,7 @@ export const refreshSpeedLimitData = async () => {
     now: Date.now,
     detectionOn: () => OpenBeaconTracking.isDriveDetectionOn(),
     recording: () => OpenBeaconTracking.isDriveRecording(),
-    onWifi: async () => {
-      const state = await getNetworkStateAsync();
-      return state.type === NetworkStateType.WIFI || state.type === NetworkStateType.ETHERNET;
-    },
+    onWifi: async () => OpenBeaconTracking.isOnUnmeteredNetwork(),
     position: async () => {
       const last = await tryCatch(getLastKnownPositionAsync({ maxAge: 60 * 60 * 1000 }));
       return last.data?.coords ?? null;
@@ -34,11 +31,13 @@ export const refreshSpeedLimitData = async () => {
       checkedAt: storage.getNumber(checkedAtKey) ?? 0,
       regionAt: storage.getNumber(regionAtKey) ?? 0,
       waitingForWifi: storage.getBoolean(waitingForWifiKey) ?? false,
+      attempts: storage.getNumber(attemptsKey) ?? 0,
     }),
-    writeState: ({ checkedAt, regionAt, waitingForWifi }) => {
+    writeState: ({ checkedAt, regionAt, waitingForWifi, attempts }) => {
       storage.set(checkedAtKey, checkedAt);
       storage.set(regionAtKey, regionAt);
       storage.set(waitingForWifiKey, waitingForWifi);
+      storage.set(attemptsKey, attempts);
     },
     readBoundaries: async () => {
       const file = boundariesFile();
@@ -71,6 +70,7 @@ export const deleteSpeedLimitData = async () => {
   storage.remove(checkedAtKey);
   storage.remove(regionAtKey);
   storage.remove(waitingForWifiKey);
+  storage.remove(attemptsKey);
   const file = boundariesFile();
   if (file.exists) file.delete();
   if (Platform.OS === "android") await OpenBeaconTracking.deleteSpeedLimitPacks();

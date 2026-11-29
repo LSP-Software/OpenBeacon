@@ -181,6 +181,7 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
     }[];
   }>;
   noteSpeedLimitRegion(regionId: string): Promise<void>;
+  isOnUnmeteredNetwork(): boolean;
   downloadSpeedLimitPack(request: {
     regionId: string;
     build: string;

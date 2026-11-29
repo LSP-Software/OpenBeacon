@@ -62,7 +62,19 @@
       "dependsOn": ["^db:generate"],
       "outputs": [],
       "env": ["ANDROID_HOME", "ANDROID_SDK_ROOT", "CI"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test-offline-tracking-queue.sh"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/test-offline-tracking-queue.sh",
+        "$TURBO_ROOT$/apps/speed-limit-packs/testVectors/**"
+      ]
+    },
+    "@openbeacon/speed-limit-packs#test": {
+      "dependsOn": ["^db:generate"],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/mobile/modules/openbeacon-tracking/android/src/main/java/expo/modules/openbeacontracking/drives/SpeedLimitPack.kt"
+      ]
     },
     "@openbeacon/map-tiles-cli#test": {
       "dependsOn": ["^db:generate"],

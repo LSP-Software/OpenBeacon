@@ -1,5 +1,5 @@
 {
-  "description": "Speed limit pack format 1. 'roads' is what the builder adds, before orientation and simplification. 'tiles' is what a reader decodes from 'packBase64', tile by tile in file order. Each query returns the road IDs of every piece, in tile order then file order, whose tile and own bounding box overlap the box latitude \u00b1 radius/111320 degrees, longitude \u00b1 radius/(111320 cos latitude) degrees. Each invalid pack must be rejected when opened or when its tiles are read.",
+  "description": "Speed limit pack format 1. 'roads' is what the builder adds, before orientation and simplification; a road with 'repeat' is added that many times in a row. 'tiles' is what a reader decodes from 'packBase64', tile by tile in file order. Each query returns the road IDs of every piece, in tile order then file order, whose tile and own bounding box overlap the box latitude \u00b1 radius/111320 degrees, longitude \u00b1 radius/(111320 cos latitude) degrees. 'highRoadId' is a second pack whose last tile holds only its last road, so that tile's first road ID is far larger than the tile: a reader must read every tile of it and decode 'tile' to exactly its pieces. Each invalid pack must be rejected when opened or when its tiles are read.",
   "pack": {
     "regionId": "test/vectors",
     "build": 20261201,
@@ -235,6 +235,73 @@
       "roadIds": []
     }
   ],
+  "highRoadId": {
+    "pack": {
+      "regionId": "test/high-road-id",
+      "build": 20261201,
+      "tileSizeE5": 10000
+    },
+    "roads": [
+      {
+        "roadClass": 12,
+        "oneway": "no",
+        "forward": {
+          "source": 1,
+          "tenthsKmh": 300
+        },
+        "backward": {
+          "source": 1,
+          "tenthsKmh": 300
+        },
+        "repeat": 300,
+        "points": [
+          [100, 100],
+          [200, 200]
+        ]
+      },
+      {
+        "roadClass": 12,
+        "oneway": "no",
+        "forward": {
+          "source": 1,
+          "tenthsKmh": 300
+        },
+        "backward": {
+          "source": 1,
+          "tenthsKmh": 300
+        },
+        "points": [
+          [5000100, 5000100],
+          [5000200, 5000200]
+        ]
+      }
+    ],
+    "packBase64": "T0JTTAEAOwBRKTUBECcAAC0BAAACAAAAZAAAAGQAAAAITEwACExMABEAdGVzdC9oaWdoLXJvYWQtaWQAAAAAAAAAAFsAAADvDAAA9AEAAPQBAABKDQAAFgAAAAEMAAGsAgGsAqwCAAACyAHIAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQACxwHHAcgByAEBAALHAccByAHIAQEAAscBxwHIAcgBAQwAAawCAawCAawCAALIAcgByAHIAQ==",
+    "roadCount": 301,
+    "tile": {
+      "x": 500,
+      "y": 500,
+      "pieces": [
+        {
+          "roadId": 300,
+          "roadClass": 12,
+          "oneway": false,
+          "forward": {
+            "source": 1,
+            "tenthsKmh": 300
+          },
+          "backward": {
+            "source": 1,
+            "tenthsKmh": 300
+          },
+          "points": [
+            [5000100, 5000100],
+            [5000200, 5000200]
+          ]
+        }
+      ]
+    }
+  },
   "invalid": [
     {
       "name": "wrong magic",
@@ -267,6 +334,34 @@
     {
       "name": "unknown road class",
       "packBase64": "T0JTTAEANgBRKTUBECcAAAQAAAADAAAAvtj//zCVTgDIAAAApLxOAAwAdGVzdC92ZWN0b3Jz/v///wMCAABmAAAAFAAAAP////8DAgAAegAAAD0AAAAAAAAABAIAALcAAAAUAAAAAQEBAecIAecIAQAAArybAQDIAQADYwEB5wgB5wgHAQAAAsYHDAABAAHjAwMAAAJjAMgBAAEBA/QDsAnHAccBxwEAAQIDoAboB8gBkAPIAY8DAQUAAvQDAvQDAQMAAsgBAMgByAE="
+    },
+    {
+      "name": "a tile claims more attribute rows than it holds",
+      "packBase64": "T0JTTAEANgBRKTUBECcAAAEAAAABAAAAAAAAAAAAAABkAAAAZAAAAAwAdGVzdC9ob3N0aWxlAAAAAAAAAABGAAAAEQAAAAUMAAGsAgGsAgEAAAICAgIC"
+    },
+    {
+      "name": "a tile claims more pieces than it holds",
+      "packBase64": "T0JTTAEANgBRKTUBECcAAAEAAAABAAAAAAAAAAAAAABkAAAAZAAAAAwAdGVzdC9ob3N0aWxlAAAAAAAAAABGAAAAEQAAAAEMAAGsAgGsAgQAAAICAgIC"
+    },
+    {
+      "name": "a piece claims more points than its tile holds",
+      "packBase64": "T0JTTAEANgBRKTUBECcAAAEAAAABAAAAAAAAAAAAAABkAAAAZAAAAAwAdGVzdC9ob3N0aWxlAAAAAAAAAABGAAAAEQAAAAEMAAGsAgGsAgEAACgCAgIC"
+    },
+    {
+      "name": "a road ID beyond the road count",
+      "packBase64": "T0JTTAEANgBRKTUBECcAAAEAAAABAAAAAAAAAAAAAABkAAAAZAAAAAwAdGVzdC9ob3N0aWxlAAAAAAAAAABGAAAAEQAAAAEMAAGsAgGsAgEBAAICAgIC"
+    },
+    {
+      "name": "an attribute index beyond the attribute rows",
+      "packBase64": "T0JTTAEANgBRKTUBECcAAAEAAAABAAAAAAAAAAAAAABkAAAAZAAAAAwAdGVzdC9ob3N0aWxlAAAAAAAAAABGAAAAEQAAAAEMAAGsAgGsAgEAAQICAgIC"
+    },
+    {
+      "name": "a coordinate that only fits after wrapping to 32 bits",
+      "packBase64": "T0JTTAEANgBRKTUBECcAAAEAAAABAAAAAAAAAAAAAABkAAAAZAAAAAwAdGVzdC9ob3N0aWxlAAAAAAAAAABGAAAAFgAAAAEMAAGsAgGsAgEAAALIgYCAIMgBAgI="
+    },
+    {
+      "name": "a point off the globe",
+      "packBase64": "T0JTTAEANgBRKTUBECcAAAEAAAABAAAAAAAAAAAAAABkAAAAZAAAAAwAdGVzdC9ob3N0aWxlAAAAAAAAAABGAAAAFQAAAAEMAAGsAgGsAgEAAAKCopURyAECAg=="
     }
   ]
 }

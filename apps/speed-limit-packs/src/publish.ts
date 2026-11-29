@@ -15,6 +15,8 @@ import { z } from "zod";
 const GEOFABRIK_INDEX_URL = "https://download.geofabrik.de/index-v1.json";
 const USER_AGENT = "openbeacon-speed-limit-packs/1 (+https://openbeacon.net)";
 const MANIFEST_KEY = "manifest.json";
+const PUBLISHED_FILE_PATTERN =
+  /^(packs\/[a-z0-9-]+(\/[a-z0-9-]+)*-[0-9a-f]{16}\.obsl|boundaries-[0-9a-f]{16}\.json)$/;
 
 const continentSchema = z.object({
   continent: z.string().min(1),
@@ -131,7 +133,7 @@ export const findUnusedKeys = ({
     ),
   ]);
 
-  return keys.filter((key) => !used.has(key));
+  return keys.filter((key) => PUBLISHED_FILE_PATTERN.test(key) && !used.has(key));
 };
 
 const createClient = () => {

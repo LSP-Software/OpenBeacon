@@ -7,6 +7,9 @@ export const SPEED_LIMIT_PACKS_MANIFEST_URL = `${SPEED_LIMIT_PACKS_PUBLIC_URL}ma
 export const SPEED_LIMIT_PACKS_MANIFEST_KEY = "speed-limits-manifest.json";
 export const SPEED_LIMIT_PACKS_PREFIX = "speed-limits/";
 export const RETIRED_PACK_GRACE_PERIOD_MS = 24 * 60 * 60 * 1000;
+export const MAX_SPEED_LIMIT_PACK_FILE_BYTES = 4 * 1024 ** 3;
+export const MAX_SPEED_LIMIT_PACK_REGIONS = 2_000;
+export const MAX_SPEED_LIMIT_PACKS_TOTAL_BYTES = 80 * 1024 ** 3;
 
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 const regionIdSchema = z.string().regex(/^[a-z0-9-]+(\/[a-z0-9-]+)*$/);
@@ -16,7 +19,7 @@ const publicPathSchema = z
   .refine((path) => !path.split("/").includes(".."), { message: "must not leave the pack folder" });
 
 const fileSchema = z.object({
-  size: z.number().int().positive(),
+  size: z.number().int().positive().max(MAX_SPEED_LIMIT_PACK_FILE_BYTES),
   sha256: sha256Schema,
 });
 
@@ -40,7 +43,10 @@ export const speedLimitPackManifestSchema = z
   .object({
     ...licenceSchema,
     boundaries: fileSchema.extend({ path: publicPathSchema }),
-    regions: z.array(regionSchema.extend({ path: publicPathSchema })).min(1),
+    regions: z
+      .array(regionSchema.extend({ path: publicPathSchema }))
+      .min(1)
+      .max(MAX_SPEED_LIMIT_PACK_REGIONS),
   })
   .loose()
   .refine(
@@ -48,6 +54,12 @@ export const speedLimitPackManifestSchema = z
     {
       message: "Each region must appear once",
     },
+  )
+  .refine(
+    (manifest) =>
+      manifest.regions.reduce((total, { size }) => total + size, manifest.boundaries.size) <=
+      MAX_SPEED_LIMIT_PACKS_TOTAL_BYTES,
+    { message: "The packs are larger than a mirror will store" },
   );
 
 export const mirroredSpeedLimitPacksSchema = z

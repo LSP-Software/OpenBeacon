@@ -125,9 +125,12 @@ private constructor(
   fun tileAt(x: Int, y: Int): PackTile? = tilesByKey[x to y]
 
   private fun decodeTile(tile: PackTile): List<PackRoadPiece> {
+    if (tile.length > MAX_TILE_BYTES) {
+      throw SpeedLimitPackException("Tile ${tile.x},${tile.y} is too large")
+    }
     val reader = TileReader(source.read(tile.offset, tile.length))
     val attributes =
-      List(reader.count()) {
+      List(reader.count(MIN_ATTRIBUTE_BYTES)) {
         val roadClass = reader.byte()
         if (roadClass !in 1..MAX_ROAD_CLASS) {
           throw SpeedLimitPackException("Unknown road class $roadClass")
@@ -140,19 +143,22 @@ private constructor(
           }
         Triple(roadClass, oneway, reader.limit() to reader.limit())
       }
-    var roadId = 0
-    var lastLon = tile.x * tileSizeE5
-    var lastLat = tile.y * tileSizeE5
+    var roadId = 0L
+    var lastLon = tile.x.toLong() * tileSizeE5
+    var lastLat = tile.y.toLong() * tileSizeE5
 
     val pieces =
-      List(reader.count()) {
-        roadId += reader.count()
+      List(reader.count(MIN_PIECE_BYTES)) {
+        roadId += reader.varint()
         if (roadId >= roadCount) {
           throw SpeedLimitPackException("Road $roadId is beyond the pack's road count")
         }
-        val (roadClass, oneway, limits) =
-          attributes.getOrNull(reader.count()) ?: throw SpeedLimitPackException("Missing attribute row")
-        val pointCount = reader.count()
+        val attributeIndex = reader.varint()
+        if (attributeIndex >= attributes.size) {
+          throw SpeedLimitPackException("Missing attribute row")
+        }
+        val (roadClass, oneway, limits) = attributes[attributeIndex.toInt()]
+        val pointCount = reader.count(MIN_POINT_BYTES)
         if (pointCount < 2) {
           throw SpeedLimitPackException("A road piece needs at least two points")
         }
@@ -161,10 +167,13 @@ private constructor(
         for (point in 0 until pointCount) {
           lastLon += reader.signed()
           lastLat += reader.signed()
-          lon[point] = lastLon
-          lat[point] = lastLat
+          if (lastLon !in -MAX_LON_E5..MAX_LON_E5 || lastLat !in -MAX_LAT_E5..MAX_LAT_E5) {
+            throw SpeedLimitPackException("A point in tile ${tile.x},${tile.y} lies off the globe")
+          }
+          lon[point] = lastLon.toInt()
+          lat[point] = lastLat.toInt()
         }
-        PackRoadPiece(roadId, roadClass, oneway, limits.first, limits.second, lon, lat)
+        PackRoadPiece(roadId.toInt(), roadClass, oneway, limits.first, limits.second, lon, lat)
       }
     if (!reader.finished) {
       throw SpeedLimitPackException("Tile ${tile.x},${tile.y} has trailing bytes")
@@ -201,17 +210,17 @@ private constructor(
       }
     }
 
-    fun count(): Int {
+    fun count(minimumBytesEach: Int): Int {
       val value = varint()
-      if (value > bytes.size.toLong() * 8) {
+      if (value > (bytes.size - position) / minimumBytesEach) {
         throw SpeedLimitPackException("A count in a tile is larger than the tile")
       }
       return value.toInt()
     }
 
-    fun signed(): Int {
+    fun signed(): Long {
       val value = varint()
-      return ((value ushr 1) xor -(value and 1)).toInt()
+      return (value ushr 1) xor -(value and 1)
     }
 
     fun limit(): RoadLimit {
@@ -232,6 +241,12 @@ private constructor(
     private const val FIXED_HEADER_BYTES = 42
     private const val DIRECTORY_ENTRY_BYTES = 16
     private const val CACHED_TILES = 32
+    private const val MAX_TILE_BYTES = 16 * 1024 * 1024
+    private const val MIN_ATTRIBUTE_BYTES = 6
+    private const val MIN_PIECE_BYTES = 7
+    private const val MIN_POINT_BYTES = 2
+    private const val MAX_LON_E5 = 18_000_000L
+    private const val MAX_LAT_E5 = 9_000_000L
     private const val MAX_ROAD_CLASS = 15
     private const val MAX_TENTHS_KMH = 3000L
     private const val METERS_PER_DEGREE = 111_320.0

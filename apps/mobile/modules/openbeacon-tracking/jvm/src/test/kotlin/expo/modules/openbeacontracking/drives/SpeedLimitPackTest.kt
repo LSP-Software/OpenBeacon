@@ -1,6 +1,8 @@
 package expo.modules.openbeacontracking.drives
 
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import kotlin.test.Test
@@ -98,6 +100,42 @@ class SpeedLimitPackTest {
       assertEquals(listOf(0, 1, 2), pack.readTile(pack.tiles[1]).map { it.roadId })
     }
     file.delete()
+  }
+
+  @Test
+  fun readsATileWhoseFirstRoadIdIsFarLargerThanTheTile() {
+    val vector = vectors.getJSONObject("highRoadId")
+    val pack = open(Base64.getDecoder().decode(vector.getString("packBase64")))
+    val expected = vector.getJSONObject("tile")
+
+    assertEquals(vector.getInt("roadCount"), pack.roadCount)
+    pack.tiles.forEach { pack.readTile(it) }
+    assertEquals(
+      plain(expected.getJSONArray("pieces")),
+      pack.readTile(pack.tileAt(expected.getInt("x"), expected.getInt("y"))!!).map { pieceJson(it) },
+    )
+  }
+
+  @Test
+  fun boundsEveryCountByTheBytesLeftInTheTile() {
+    val invalid = vectors.getJSONArray("invalid")
+    val case = (0 until invalid.length()).map { invalid.getJSONObject(it) }.single { it.getString("name") == "a piece claims more points than its tile holds" }
+    val pack = open(Base64.getDecoder().decode(case.getString("packBase64")))
+
+    val error = assertFailsWith<SpeedLimitPackException> { pack.readTile(pack.tiles[0]) }
+    assertEquals("A count in a tile is larger than the tile", error.message)
+  }
+
+  @Test
+  fun rejectsATileTooLargeToDecodeSafely() {
+    val tileBytes = 16 * 1024 * 1024 + 1
+    val bytes = packBytes.copyOf(packBytes.size + tileBytes)
+    val headerLength = ByteBuffer.wrap(packBytes, 6, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt()
+    ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putInt(headerLength + 8, packBytes.size).putInt(headerLength + 12, tileBytes)
+    val pack = open(bytes)
+
+    val error = assertFailsWith<SpeedLimitPackException> { pack.readTile(pack.tiles[0]) }
+    assertEquals("Tile -2,515 is too large", error.message)
   }
 
   @Test

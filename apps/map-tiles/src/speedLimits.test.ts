@@ -3,11 +3,14 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   type S3Client,
 } from "@aws-sdk/client-s3";
 import {
   getMirroredPackKey,
+  MAX_SPEED_LIMIT_PACK_REGIONS,
+  MAX_SPEED_LIMIT_PACKS_TOTAL_BYTES,
   type MirroredSpeedLimitPacks,
   SPEED_LIMIT_PACKS_MANIFEST_KEY,
   type SpeedLimitPackManifest,
@@ -20,9 +23,10 @@ const manifestUrl = "https://speed-limits.example.org/manifest.json";
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 const createBucket = () => {
-  const objects = new Map<string, { body: string; sha256?: string }>();
+  const objects = new Map<string, { body: string; modifiedAt?: number; sha256?: string }>();
   const log: string[] = [];
   let failPutsAfter = Infinity;
+  let clock = 0;
 
   const notFound = (name: string) => Object.assign(new Error(name), { name });
 
@@ -58,10 +62,24 @@ const createBucket = () => {
       }
       objects.set(command.input.Key ?? "", {
         body: text,
+        modifiedAt: clock,
         sha256: command.input.Metadata?.["sha256"],
       });
       log.push(`put ${command.input.Key}`);
       return { ETag: `"${sha256(text)}"` };
+    }
+    if (command instanceof ListObjectsV2Command) {
+      const keys = [...objects.keys()].filter((key) => key.startsWith(command.input.Prefix ?? ""));
+      const start = Number(command.input.ContinuationToken ?? 0);
+      const page = keys.slice(start, start + 2);
+      return {
+        Contents: page.map((key) => ({
+          Key: key,
+          LastModified: new Date(objects.get(key)?.modifiedAt ?? 0),
+        })),
+        IsTruncated: start + 2 < keys.length,
+        NextContinuationToken: String(start + 2),
+      };
     }
     if (command instanceof DeleteObjectCommand) {
       objects.delete(command.input.Key ?? "");
@@ -78,6 +96,9 @@ const createBucket = () => {
     },
     log,
     objects,
+    setClock: (now: number) => {
+      clock = now;
+    },
     stored: () => {
       const manifest = objects.get(SPEED_LIMIT_PACKS_MANIFEST_KEY);
       return manifest ? (JSON.parse(manifest.body) as MirroredSpeedLimitPacks) : null;
@@ -137,8 +158,9 @@ const mirror = (
   bucket: ReturnType<typeof createBucket>,
   cdn: ReturnType<typeof createCdn>,
   now: number,
-) =>
-  mirrorSpeedLimitPacks({
+) => {
+  bucket.setClock(now);
+  return mirrorSpeedLimitPacks({
     bucket: "maps",
     client: bucket.client,
     fetchFile: cdn.fetchFile,
@@ -146,6 +168,7 @@ const mirror = (
     now: () => now,
     uploadClient: bucket.client,
   });
+};
 
 describe("mirrorSpeedLimitPacks", () => {
   test("mirrors every region and the boundaries, then writes the manifest last", async () => {
@@ -249,7 +272,7 @@ describe("mirrorSpeedLimitPacks", () => {
       "packs/united-kingdom-aaaa.obsl": "uk january",
     });
     const fetchFile = async (url: string) =>
-      url.endsWith(".obsl") ? new Response("uk tampered") : tampered.fetchFile(url);
+      url.endsWith(".obsl") ? new Response("uk januarx") : tampered.fetchFile(url);
 
     await expect(
       mirrorSpeedLimitPacks({
@@ -283,6 +306,99 @@ describe("mirrorSpeedLimitPacks", () => {
         uploadClient: bucket.client,
       }),
     ).rejects.toThrow();
+    expect(bucket.log).toEqual([]);
+  });
+  test("stops a download that runs past the size the manifest gives", async () => {
+    const bucket = createBucket();
+    const fetchFile = async (url: string) =>
+      url.endsWith(".obsl") ? new Response("uk january and much more") : january.fetchFile(url);
+
+    await expect(
+      mirrorSpeedLimitPacks({
+        bucket: "maps",
+        client: bucket.client,
+        fetchFile,
+        manifestUrl,
+        now: () => Date.parse("2027-01-02T00:00:00Z"),
+        uploadClient: bucket.client,
+      }),
+    ).rejects.toThrow("larger than the speed limit pack manifest says");
+    expect(bucket.stored()).toBeNull();
+  });
+
+  test("refuses to follow a redirect for the public manifest", async () => {
+    const bucket = createBucket();
+    const redirects: (RequestRedirect | undefined)[] = [];
+
+    await mirrorSpeedLimitPacks({
+      bucket: "maps",
+      client: bucket.client,
+      fetchFile: async (url, init) => {
+        if (url === manifestUrl) redirects.push(init?.redirect);
+        return january.fetchFile(url);
+      },
+      manifestUrl,
+      now: () => Date.parse("2027-01-02T00:00:00Z"),
+      uploadClient: bucket.client,
+    });
+
+    expect(redirects).toEqual(["error"]);
+  });
+
+  test("deletes pack files no manifest lists once they are a day old", async () => {
+    const bucket = createBucket();
+    const startedAt = Date.parse("2027-01-02T00:00:00Z");
+    const stale = "speed-limits/france-1111111111111111.obsl";
+    const fresh = "speed-limits/spain-2222222222222222.obsl";
+    bucket.objects.set(stale, { body: "france", modifiedAt: startedAt - DAY_MS });
+    bucket.objects.set(fresh, { body: "spain", modifiedAt: startedAt - DAY_MS + 1 });
+    bucket.objects.set("planet-a.pmtiles", { body: "tiles", modifiedAt: 0 });
+
+    const result = await mirror(bucket, january, startedAt);
+
+    expect(bucket.objects.has(stale)).toBe(false);
+    expect(bucket.objects.has(fresh)).toBe(true);
+    expect(bucket.objects.has("planet-a.pmtiles")).toBe(true);
+    expect(result.deleted).toBe(1);
+
+    await mirror(bucket, january, startedAt + 1);
+    expect(bucket.objects.has(fresh)).toBe(false);
+    expect(bucket.stored()?.regions).toHaveLength(2);
+    expect(bucket.objects.has(bucket.stored()?.boundaries.key ?? "")).toBe(true);
+  });
+
+  test("rejects a public manifest larger than a mirror will store", async () => {
+    const bucket = createBucket();
+    const region = january.manifest.regions[0];
+    if (!region) throw new Error("missing region");
+    const tooMany = {
+      ...january.manifest,
+      regions: Array.from({ length: MAX_SPEED_LIMIT_PACK_REGIONS + 1 }, (_, index) => ({
+        ...region,
+        id: `region-${index}`,
+      })),
+    };
+    const tooBig = {
+      ...january.manifest,
+      regions: Array.from({ length: 21 }, (_, index) => ({
+        ...region,
+        id: `region-${index}`,
+        size: MAX_SPEED_LIMIT_PACKS_TOTAL_BYTES / 20,
+      })),
+    };
+
+    for (const manifest of [tooMany, tooBig]) {
+      await expect(
+        mirrorSpeedLimitPacks({
+          bucket: "maps",
+          client: bucket.client,
+          fetchFile: async () => Response.json(manifest),
+          manifestUrl,
+          now: () => 0,
+          uploadClient: bucket.client,
+        }),
+      ).rejects.toThrow();
+    }
     expect(bucket.log).toEqual([]);
   });
 });

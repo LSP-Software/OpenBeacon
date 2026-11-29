@@ -24,8 +24,17 @@ application {
   applicationDefaultJvmArgs = listOf("-Xmx6g")
 }
 
+val phoneReader by
+  tasks.registering(Copy::class) {
+    from("../../mobile/modules/openbeacon-tracking/android/src/main/java/expo/modules/openbeacontracking/drives/SpeedLimitPack.kt")
+    into(layout.buildDirectory.dir("phoneReader"))
+  }
+
 sourceSets {
   test {
+    kotlin {
+      srcDir(phoneReader)
+    }
     resources {
       srcDir("../testVectors")
     }
