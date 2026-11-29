@@ -271,14 +271,50 @@ class DriveRecorderTest {
   }
 
   @Test
-  fun aRestoredDriveSkipsGroupsWhoseStartEpochIsGone() {
+  fun aDriveGoingOnMoreThanThirtyMinutesAfterARotationIsSealedUnderTheCurrentEpoch() {
+    val recorder = recorder()
+    recorder.onFixes("owner", fixes(15.0, 100))
+    keys = listOf(key("family", "family-epoch-2"), key("work", "work-epoch-1"))
+    recorder.onFixes("owner", fixes(15.0, 1_801))
+    val record = recorder.onFixes("owner", fixes(0.0, 300)).single()
+
+    val rows = queue.list("owner", 10)
+    assertEquals(setOf("family" to "family-epoch-2", "work" to "work-epoch-1"), rows.map { it.groupId to it.epochId }.toSet())
+    rows.forEach { row -> assertEquals(record, open(row, row.epochId)) }
+    assertFailsWith<Exception> { open(rows.first { it.groupId == "family" }, "family-epoch-1") }
+  }
+
+  @Test
+  fun aDriveEndingWithinThirtyMinutesOfARotationKeepsItsStartEpoch() {
+    val recorder = recorder()
+    recorder.onFixes("owner", fixes(15.0, 100))
+    keys = listOf(key("family", "family-epoch-2"), key("work", "work-epoch-1"))
+    recorder.onFixes("owner", fixes(15.0, 1_799))
+    recorder.onFixes("owner", fixes(0.0, 300))
+
+    assertEquals(setOf("family" to "family-epoch-1", "work" to "work-epoch-1"), queue.list("owner", 10).map { it.groupId to it.epochId }.toSet())
+  }
+
+  @Test
+  fun aRestoredDriveKeepsItsStartEpochWithinThirtyMinutesOfARotation() {
+    recorder().onFixes("owner", fixes(15.0, 200))
+    keys = listOf(key("family", "family-epoch-2"), key("work", "work-epoch-1"))
+    recorder().interrupt("owner")
+    assertEquals(setOf("family" to "family-epoch-1", "work" to "work-epoch-1"), queue.list("owner", 10).map { it.groupId to it.epochId }.toSet())
+  }
+
+  @Test
+  fun aRestoredDriveWhoseStartEpochWasForgottenIsSealedUnderTheCurrentEpoch() {
     recorder().onFixes("owner", fixes(15.0, 200))
     keys = listOf(key("family", "family-epoch-2"), key("work", "work-epoch-1"))
     time += EpochKeyHistory.KEEP_MILLIS + 1
     keys = keys
-    val restarted = recorder()
-    restarted.interrupt("owner")
-    assertEquals(listOf("work"), queue.list("owner", 10).map { it.groupId })
+    assertTrue(keyStore.keysAt(startTime + 1_000).none { it.groupId == "family" })
+    val record = recorder().interrupt("owner")
+
+    val rows = queue.list("owner", 10)
+    assertEquals(setOf("family" to "family-epoch-2", "work" to "work-epoch-1"), rows.map { it.groupId to it.epochId }.toSet())
+    rows.forEach { row -> assertEquals(record, open(row, row.epochId)) }
   }
 
   @Test
@@ -376,8 +412,8 @@ class DriveRecorderTest {
       speeds += List(11) { 16.0 }
       speeds += List(11) { 20.0 }
     }
-    recorder.onPhoneUse(PhoneUseChange(startTime + 100_000, PhoneUseSignal.UNLOCKED))
-    recorder.onPhoneUse(PhoneUseChange(startTime + 110_000, PhoneUseSignal.SCREEN_OFF))
+    recorder.onPhoneUse(PhoneUseChange(startTime + 100_000, PhoneUseSignal.HANDHELD_CALL_STARTED))
+    recorder.onPhoneUse(PhoneUseChange(startTime + 110_000, PhoneUseSignal.HANDHELD_CALL_ENDED))
     val record = (driveWithSensors(recorder, speeds) + driveWithSensors(recorder, List(300) { 0.0 })).single()
 
     assertEquals(
@@ -409,8 +445,8 @@ class DriveRecorderTest {
       speeds += List(11) { 16.0 }
       speeds += List(11) { 20.0 }
     }
-    recorder.onPhoneUse(PhoneUseChange(startTime + 30_000, PhoneUseSignal.UNLOCKED))
-    recorder.onPhoneUse(PhoneUseChange(startTime + 40_000, PhoneUseSignal.SCREEN_OFF))
+    recorder.onPhoneUse(PhoneUseChange(startTime + 30_000, PhoneUseSignal.HANDHELD_CALL_STARTED))
+    recorder.onPhoneUse(PhoneUseChange(startTime + 40_000, PhoneUseSignal.HANDHELD_CALL_ENDED))
     val record = (driveWithSensors(recorder, speeds) + driveWithSensors(recorder, List(300) { 0.0 })).single()
 
     assertEquals(

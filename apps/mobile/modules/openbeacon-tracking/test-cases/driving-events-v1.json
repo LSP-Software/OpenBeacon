@@ -165,9 +165,13 @@
       "counts": {}
     },
     {
-      "name": "an unlock just over 3 s above 15 km/h is phone use",
+      "name": "an unlock with the phone in the hand just over 3 s above 15 km/h is phone use",
       "from": 4.2,
-      "segments": [{ "to": 4.2, "seconds": 60 }],
+      "segments": [
+        { "to": 4.2, "seconds": 20 },
+        { "to": 4.2, "seconds": 4, "tilt": true },
+        { "to": 4.2, "seconds": 36 }
+      ],
       "signals": [
         { "at": 20, "type": "UNLOCKED" },
         { "at": 24, "type": "SCREEN_OFF" }
@@ -178,7 +182,11 @@
     {
       "name": "an unlock of 3 s is not phone use",
       "from": 4.2,
-      "segments": [{ "to": 4.2, "seconds": 60 }],
+      "segments": [
+        { "to": 4.2, "seconds": 20 },
+        { "to": 4.2, "seconds": 3, "tilt": true },
+        { "to": 4.2, "seconds": 37 }
+      ],
       "signals": [
         { "at": 20, "type": "UNLOCKED" },
         { "at": 23, "type": "SCREEN_OFF" }
@@ -189,7 +197,11 @@
     {
       "name": "an unlock just under 15 km/h is not phone use",
       "from": 4.1,
-      "segments": [{ "to": 4.1, "seconds": 60 }],
+      "segments": [
+        { "to": 4.1, "seconds": 20 },
+        { "to": 4.1, "seconds": 20, "tilt": true },
+        { "to": 4.1, "seconds": 20 }
+      ],
       "signals": [
         { "at": 20, "type": "UNLOCKED" },
         { "at": 40, "type": "SCREEN_OFF" }
@@ -201,11 +213,13 @@
       "name": "one unlock through a slow stretch is one phone use",
       "from": 10,
       "segments": [
-        { "to": 10, "seconds": 30 },
-        { "to": 2, "seconds": 4 },
-        { "to": 2, "seconds": 20 },
-        { "to": 10, "seconds": 4 },
-        { "to": 10, "seconds": 30 }
+        { "to": 10, "seconds": 25 },
+        { "to": 10, "seconds": 5, "tilt": true },
+        { "to": 2, "seconds": 4, "tilt": true },
+        { "to": 2, "seconds": 20, "tilt": true },
+        { "to": 10, "seconds": 4, "tilt": true },
+        { "to": 10, "seconds": 2, "tilt": true },
+        { "to": 10, "seconds": 28 }
       ],
       "signals": [
         { "at": 25, "type": "UNLOCKED" },
@@ -218,16 +232,19 @@
       "name": "one unlock through GPS speed dips is one phone use",
       "from": 10,
       "segments": [
+        { "to": 10, "seconds": 5, "accel": "flat" },
         {
           "repeat": {
-            "times": 6,
+            "times": 5,
             "segments": [
-              { "to": 10, "seconds": 8, "accel": "flat" },
-              { "to": 3, "seconds": 1, "accel": "flat" },
-              { "to": 10, "seconds": 1, "accel": "flat" }
+              { "to": 10, "seconds": 4, "accel": "flat", "tilt": true },
+              { "to": 3, "seconds": 1, "accel": "flat", "tilt": true },
+              { "to": 10, "seconds": 1, "accel": "flat", "tilt": true },
+              { "to": 10, "seconds": 4, "accel": "flat", "tilt": true }
             ]
           }
-        }
+        },
+        { "to": 10, "seconds": 5, "accel": "flat" }
       ],
       "signals": [
         { "at": 5, "type": "UNLOCKED" },
@@ -248,7 +265,7 @@
       "counts": {}
     },
     {
-      "name": "the screen on with the phone picked up is phone use",
+      "name": "the screen on with the phone picked up is phone use until it goes back in its mount",
       "from": 10,
       "segments": [
         { "to": 10, "seconds": 20 },
@@ -259,7 +276,61 @@
         { "at": 10, "type": "SCREEN_ON" },
         { "at": 50, "type": "SCREEN_OFF" }
       ],
-      "events": [{ "type": "PHONE_USE", "start": 20, "duration": 30, "peak": 10 }],
+      "events": [{ "type": "PHONE_USE", "start": 20, "duration": 20, "peak": 10 }],
+      "counts": { "PHONE_USE": 1 }
+    },
+    {
+      "name": "an unlocked phone in a mount for the whole drive is not phone use",
+      "from": 15,
+      "segments": [{ "to": 15, "seconds": 120 }],
+      "signals": [
+        { "at": 0, "type": "SCREEN_ON" },
+        { "at": 0, "type": "UNLOCKED" }
+      ],
+      "events": [],
+      "counts": {}
+    },
+    {
+      "name": "the screen waking a phone with no lock is not phone use",
+      "from": 15,
+      "segments": [{ "to": 15, "seconds": 90 }],
+      "signals": [
+        { "at": 30, "type": "SCREEN_ON" },
+        { "at": 30, "type": "UNLOCKED" },
+        { "at": 60, "type": "SCREEN_OFF" }
+      ],
+      "events": [],
+      "counts": {}
+    },
+    {
+      "name": "an unlocked phone held in the hand is phone use",
+      "from": 15,
+      "segments": [
+        { "to": 15, "seconds": 20 },
+        { "to": 15, "seconds": 30, "tilt": true },
+        { "to": 15, "seconds": 40 }
+      ],
+      "signals": [
+        { "at": 20, "type": "SCREEN_ON" },
+        { "at": 22, "type": "UNLOCKED" },
+        { "at": 50, "type": "SCREEN_OFF" }
+      ],
+      "events": [{ "type": "PHONE_USE", "start": 20, "duration": 30, "peak": 15 }],
+      "counts": { "PHONE_USE": 1 }
+    },
+    {
+      "name": "an unlocked phone picked up out of its mount mid-drive is phone use from then until it goes back",
+      "from": 15,
+      "segments": [
+        { "to": 15, "seconds": 40 },
+        { "to": 15, "seconds": 20, "tilt": true },
+        { "to": 15, "seconds": 30 }
+      ],
+      "signals": [
+        { "at": 0, "type": "SCREEN_ON" },
+        { "at": 0, "type": "UNLOCKED" }
+      ],
+      "events": [{ "type": "PHONE_USE", "start": 40, "duration": 20, "peak": 15 }],
       "counts": { "PHONE_USE": 1 }
     },
     {
@@ -293,8 +364,8 @@
         { "to": 14, "seconds": 10 }
       ],
       "signals": [
-        { "at": 100, "type": "UNLOCKED" },
-        { "at": 110, "type": "SCREEN_OFF" },
+        { "at": 100, "type": "HANDHELD_CALL_STARTED" },
+        { "at": 110, "type": "HANDHELD_CALL_ENDED" },
         { "at": 400, "type": "HANDHELD_CALL_STARTED" },
         { "at": 460, "type": "HANDHELD_CALL_ENDED" }
       ],
