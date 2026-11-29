@@ -2,6 +2,7 @@ import { Readable, Transform } from "node:stream";
 import {
   DeleteObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   type S3Client,
 } from "@aws-sdk/client-s3";
@@ -12,6 +13,7 @@ import {
   RETIRED_PACK_GRACE_PERIOD_MS,
   readMirroredSpeedLimitPacks,
   SPEED_LIMIT_PACKS_MANIFEST_URL,
+  SPEED_LIMIT_PACKS_PREFIX,
   speedLimitPackManifestSchema,
   writeMirroredSpeedLimitPacks,
 } from "@openbeacon/map-tiles";
@@ -76,6 +78,10 @@ const copyFile = async ({
       transform(chunk: Buffer, _encoding, callback) {
         hasher.update(chunk);
         received += chunk.length;
+        if (received > size) {
+          callback(new Error(`${url} is larger than the speed limit pack manifest says`));
+          return;
+        }
         callback(null, chunk);
       },
     }),
@@ -99,22 +105,62 @@ const copyFile = async ({
   }
 };
 
+const deleteOrphans = async ({
+  bucket,
+  client,
+  keep,
+  now,
+}: {
+  bucket: string;
+  client: S3Client;
+  keep: Set<string>;
+  now: number;
+}) => {
+  const orphans: string[] = [];
+  let token: string | undefined;
+  do {
+    const page = await client.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: SPEED_LIMIT_PACKS_PREFIX,
+        ContinuationToken: token,
+      }),
+    );
+    for (const { Key, LastModified } of page.Contents ?? []) {
+      if (
+        Key &&
+        LastModified &&
+        !keep.has(Key) &&
+        now >= LastModified.getTime() + RETIRED_PACK_GRACE_PERIOD_MS
+      ) {
+        orphans.push(Key);
+      }
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+
+  for (const key of orphans) {
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  }
+  return orphans.length;
+};
+
 export const mirrorSpeedLimitPacks = async ({
   bucket,
   client,
-  fetchFile = (url) => fetch(url, { signal: AbortSignal.timeout(3_600_000) }),
+  fetchFile = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(3_600_000) }),
   manifestUrl = SPEED_LIMIT_PACKS_MANIFEST_URL,
   now = Date.now,
   uploadClient,
 }: {
   bucket: string;
   client: S3Client;
-  fetchFile?: (url: string) => Promise<Response>;
+  fetchFile?: (url: string, init?: { redirect: RequestRedirect }) => Promise<Response>;
   manifestUrl?: string;
   now?: () => number;
   uploadClient: S3Client;
 }) => {
-  const response = await fetchFile(manifestUrl);
+  const response = await fetchFile(manifestUrl, { redirect: "error" });
 
   if (!response.ok) {
     throw new Error(`Could not read the speed limit pack manifest: HTTP ${response.status}`);
@@ -164,6 +210,12 @@ export const mirrorSpeedLimitPacks = async ({
         manifest: { ...stored.manifest, retired },
       });
     }
+    deleted += await deleteOrphans({
+      bucket,
+      client,
+      keep: new Set([...liveKeys, ...retired.map(({ key }) => key)]),
+      now: now(),
+    });
     return { build: published.build, changed: false, copied: 0, deleted };
   }
 
@@ -217,6 +269,12 @@ export const mirrorSpeedLimitPacks = async ({
       })),
       retired,
     },
+  });
+  deleted += await deleteOrphans({
+    bucket,
+    client,
+    keep: new Set([...liveKeys, ...retired.map(({ key }) => key)]),
+    now: now(),
   });
 
   return { build: published.build, changed: true, copied, deleted };

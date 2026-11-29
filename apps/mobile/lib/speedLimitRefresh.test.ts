@@ -39,6 +39,7 @@ const boundariesText = JSON.stringify(boundaries);
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const london = { latitude: 51.5, longitude: -0.1 };
 const day = 24 * 60 * 60 * 1000;
+const hour = 60 * 60 * 1000;
 
 const signed = (packSha = "a".repeat(64)) => ({
   build: "20261201",
@@ -70,7 +71,7 @@ const rig = ({
   position = london as { latitude: number; longitude: number } | null,
   cachedBoundaries = null as string | null,
   installed = [] as { regionId: string; sha256: string }[],
-  state = { checkedAt: 0, regionAt: 0, waitingForWifi: false },
+  state = { checkedAt: 0, regionAt: 0, waitingForWifi: false, attempts: 0 },
   now = 10 * day,
   served = signed() as ReturnType<typeof signed> | null,
   servedBoundaries = boundariesText,
@@ -85,7 +86,7 @@ const rig = ({
     onWifi: async () => onWifi,
     position: async () => position,
     readState: () => saved.state,
-    writeState: (next: { checkedAt: number; regionAt: number; waitingForWifi: boolean }) => {
+    writeState: (next: typeof saved.state) => {
       saved.state = next;
     },
     readBoundaries: async () => saved.boundaries,
@@ -174,7 +175,7 @@ describe("refreshSpeedLimitPacks", () => {
       onWifi: false,
       cachedBoundaries: boundariesText,
       installed,
-      state: { checkedAt: 10 * day - 60_000, regionAt: 0, waitingForWifi: false },
+      state: { checkedAt: 10 * day - 60_000, regionAt: 0, waitingForWifi: false, attempts: 0 },
     });
     await refreshSpeedLimitPacks(offline.deps);
     const online = rig({
@@ -190,7 +191,12 @@ describe("refreshSpeedLimitPacks", () => {
   test("checks again only after 30 minutes", async () => {
     const { calls, deps } = rig({
       cachedBoundaries: boundariesText,
-      state: { checkedAt: 0, regionAt: 10 * day - 29 * 60 * 1000, waitingForWifi: false },
+      state: {
+        checkedAt: 0,
+        regionAt: 10 * day - 29 * 60 * 1000,
+        waitingForWifi: false,
+        attempts: 0,
+      },
     });
     await refreshSpeedLimitPacks(deps);
     expect(calls).toEqual([]);
@@ -214,7 +220,12 @@ describe("refreshSpeedLimitPacks", () => {
         sha256: "a".repeat(64),
       },
     ]);
-    expect(saved.state.checkedAt).toBe(0);
+    expect(saved.state).toEqual({
+      checkedAt: 10 * day,
+      regionAt: 10 * day,
+      waitingForWifi: false,
+      attempts: 1,
+    });
   });
 
   test("refuses boundaries that don't match the server's list", async () => {
@@ -237,7 +248,12 @@ describe("refreshSpeedLimitPacks", () => {
     const next = rig({
       cachedBoundaries: boundariesText,
       installed,
-      state: { checkedAt: 10 * day - day + 60_000, regionAt: 0, waitingForWifi: false },
+      state: {
+        checkedAt: 10 * day - day + 60_000,
+        regionAt: 0,
+        waitingForWifi: false,
+        attempts: 0,
+      },
     });
     await refreshSpeedLimitPacks(next.deps);
     expect(next.calls).toEqual(["note europe/great-britain"]);
@@ -247,7 +263,7 @@ describe("refreshSpeedLimitPacks", () => {
     const { deps, downloads } = rig({
       cachedBoundaries: boundariesText,
       installed: [{ regionId: "europe/great-britain", sha256: "c".repeat(64) }],
-      state: { checkedAt: 9 * day, regionAt: 0, waitingForWifi: false },
+      state: { checkedAt: 9 * day, regionAt: 0, waitingForWifi: false, attempts: 0 },
     });
     await refreshSpeedLimitPacks(deps);
     expect(downloads).toEqual([expect.objectContaining({ sha256: "a".repeat(64) })]);
@@ -258,5 +274,45 @@ describe("refreshSpeedLimitPacks", () => {
     await refreshSpeedLimitPacks(deps);
     expect(downloads).toEqual([]);
     expect(saved.state.checkedAt).toBe(10 * day);
+  });
+
+  test("a download that never lands is retried after an hour, then two, doubling up to a day", async () => {
+    let state = { checkedAt: 0, regionAt: 0, waitingForWifi: false, attempts: 0 };
+    let now = 10 * day;
+    const tries: number[] = [];
+    for (let round = 0; round < 7 * 48; round += 1) {
+      const next = rig({ cachedBoundaries: boundariesText, state, now });
+      await refreshSpeedLimitPacks(next.deps);
+      if (next.downloads.length > 0) tries.push((now - 10 * day) / hour);
+      state = next.saved.state;
+      now += 30 * 60 * 1000;
+    }
+    expect(tries).toEqual([0, 1, 3, 7, 15, 31, 55, 79, 103, 127, 151]);
+  });
+
+  test("an installed pack resets the retries once the day's check finds it up to date", async () => {
+    const { deps, saved } = rig({
+      cachedBoundaries: boundariesText,
+      installed: [{ regionId: "europe/great-britain", sha256: "a".repeat(64) }],
+      state: { checkedAt: 9 * day, regionAt: 0, waitingForWifi: false, attempts: 4 },
+    });
+    await refreshSpeedLimitPacks(deps);
+    expect(saved.state.attempts).toBe(0);
+  });
+
+  test("boundaries that fail to check count as an attempt", async () => {
+    const first = rig({ servedBoundaries: "{}" });
+    await refreshSpeedLimitPacks(first.deps);
+    expect(first.saved.state).toEqual(
+      expect.objectContaining({ checkedAt: 10 * day, attempts: 1 }),
+    );
+
+    const soon = rig({
+      servedBoundaries: "{}",
+      state: first.saved.state,
+      now: 10 * day + 30 * 60 * 1000,
+    });
+    await refreshSpeedLimitPacks(soon.deps);
+    expect(soon.calls).toEqual([]);
   });
 });

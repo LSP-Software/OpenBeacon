@@ -116,23 +116,47 @@ describe("buildBoundaries", () => {
 });
 
 describe("findUnusedKeys", () => {
+  const newBoundaries = "boundaries-1111111111111111.json";
+  const oldBoundaries = "boundaries-2222222222222222.json";
+  const newPack = "packs/europe/great-britain-aaaaaaaaaaaaaaaa.obsl";
+  const oldPack = "packs/europe/great-britain-bbbbbbbbbbbbbbbb.obsl";
+  const manifests = [
+    { boundaries: { path: newBoundaries }, regions: [{ path: newPack }] },
+    { boundaries: { path: oldBoundaries }, regions: [{ path: oldPack }] },
+  ];
+
   test("deletes only files neither the new nor the replaced manifest uses", () => {
     expect(
       findUnusedKeys({
         keys: [
           "manifest.json",
-          "boundaries-new.json",
-          "boundaries-old.json",
-          "boundaries-older.json",
-          "packs/uk-new.obsl",
-          "packs/uk-old.obsl",
-          "packs/uk-failed-run.obsl",
+          newBoundaries,
+          oldBoundaries,
+          "boundaries-3333333333333333.json",
+          newPack,
+          oldPack,
+          "packs/europe/ireland-cccccccccccccccc.obsl",
         ],
-        manifests: [
-          { boundaries: { path: "boundaries-new.json" }, regions: [{ path: "packs/uk-new.obsl" }] },
-          { boundaries: { path: "boundaries-old.json" }, regions: [{ path: "packs/uk-old.obsl" }] },
-        ],
+        manifests,
       }),
-    ).toEqual(["boundaries-older.json", "packs/uk-failed-run.obsl"]);
+    ).toEqual(["boundaries-3333333333333333.json", "packs/europe/ireland-cccccccccccccccc.obsl"]);
+  });
+
+  test("never deletes a file the publisher didn't write", () => {
+    expect(
+      findUnusedKeys({
+        keys: [
+          "index.html",
+          "robots.txt",
+          "backups/manifest.json",
+          "packs/notes.txt",
+          "packs/europe/great-britain.obsl",
+          "boundaries.json",
+          "boundaries-1111111111111111.json.bak",
+          "map-tiles/planet.pmtiles",
+        ],
+        manifests,
+      }),
+    ).toEqual([]);
   });
 });

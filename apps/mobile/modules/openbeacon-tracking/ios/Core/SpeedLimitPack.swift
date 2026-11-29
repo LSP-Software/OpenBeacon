@@ -92,6 +92,12 @@ final class SpeedLimitPack {
   private static let cachedTiles = 32
   private static let maxRoadClass = 15
   private static let maxTenthsKmh = 3000
+  private static let maxTileBytes = 16 * 1024 * 1024
+  private static let minAttributeBytes = 6
+  private static let minPieceBytes = 7
+  private static let minPointBytes = 2
+  private static let maxLonE5: Int64 = 18_000_000
+  private static let maxLatE5: Int64 = 9_000_000
   private static let metersPerDegree = 111_320.0
 
   let regionId: String
@@ -203,8 +209,11 @@ final class SpeedLimitPack {
   }
 
   private func decodeTile(_ tile: PackTile) throws -> [PackRoadPiece] {
+    guard tile.length <= Self.maxTileBytes else {
+      throw SpeedLimitPackError(description: "Tile \(tile.x),\(tile.y) is too large")
+    }
     var reader = TileReader(bytes: try source.read(offset: tile.offset, length: tile.length))
-    let attributes = try (0..<reader.count()).map { _ -> (Int, Bool, RoadLimit, RoadLimit) in
+    let attributes = try (0..<reader.count(minimumBytesEach: Self.minAttributeBytes)).map { _ -> (Int, Bool, RoadLimit, RoadLimit) in
       let roadClass = try reader.byte()
       guard (1...Self.maxRoadClass).contains(roadClass) else {
         throw SpeedLimitPackError(description: "Unknown road class \(roadClass)")
@@ -215,21 +224,21 @@ final class SpeedLimitPack {
       }
       return (roadClass, onewayFlag == 1, try reader.limit(), try reader.limit())
     }
-    var roadId = 0
-    var lastLon = tile.x * tileSizeE5
-    var lastLat = tile.y * tileSizeE5
+    var roadId: UInt64 = 0
+    var lastLon = Int64(tile.x) * Int64(tileSizeE5)
+    var lastLat = Int64(tile.y) * Int64(tileSizeE5)
 
-    let pieces = try (0..<reader.count()).map { _ -> PackRoadPiece in
-      roadId += try reader.count()
-      guard roadId < roadCount else {
+    let pieces = try (0..<reader.count(minimumBytesEach: Self.minPieceBytes)).map { _ -> PackRoadPiece in
+      roadId += try reader.varint()
+      guard roadId < UInt64(roadCount) else {
         throw SpeedLimitPackError(description: "Road \(roadId) is beyond the pack's road count")
       }
-      let attributeIndex = try reader.count()
-      guard attributeIndex < attributes.count else {
+      let attributeIndex = try reader.varint()
+      guard attributeIndex < UInt64(attributes.count) else {
         throw SpeedLimitPackError(description: "Missing attribute row")
       }
-      let (roadClass, oneway, forward, backward) = attributes[attributeIndex]
-      let pointCount = try reader.count()
+      let (roadClass, oneway, forward, backward) = attributes[Int(attributeIndex)]
+      let pointCount = try reader.count(minimumBytesEach: Self.minPointBytes)
       guard pointCount >= 2 else {
         throw SpeedLimitPackError(description: "A road piece needs at least two points")
       }
@@ -240,10 +249,13 @@ final class SpeedLimitPack {
       for _ in 0..<pointCount {
         lastLon += try reader.signed()
         lastLat += try reader.signed()
-        lon.append(lastLon)
-        lat.append(lastLat)
+        guard (-Self.maxLonE5...Self.maxLonE5).contains(lastLon), (-Self.maxLatE5...Self.maxLatE5).contains(lastLat) else {
+          throw SpeedLimitPackError(description: "A point in tile \(tile.x),\(tile.y) lies off the globe")
+        }
+        lon.append(Int(lastLon))
+        lat.append(Int(lastLat))
       }
-      return PackRoadPiece(roadId: roadId, roadClass: roadClass, oneway: oneway, forward: forward, backward: backward, lonE5: lon, latE5: lat)
+      return PackRoadPiece(roadId: Int(roadId), roadClass: roadClass, oneway: oneway, forward: forward, backward: backward, lonE5: lon, latE5: lat)
     }
     guard reader.finished else {
       throw SpeedLimitPackError(description: "Tile \(tile.x),\(tile.y) has trailing bytes")
@@ -281,17 +293,17 @@ final class SpeedLimitPack {
       }
     }
 
-    mutating func count() throws -> Int {
+    mutating func count(minimumBytesEach: Int) throws -> Int {
       let value = try varint()
-      guard value <= UInt64(bytes.count) * 8 else {
+      guard value <= UInt64((bytes.count - position) / minimumBytesEach) else {
         throw SpeedLimitPackError(description: "A count in a tile is larger than the tile")
       }
       return Int(value)
     }
 
-    mutating func signed() throws -> Int {
+    mutating func signed() throws -> Int64 {
       let value = try varint()
-      return Int(Int64(bitPattern: value >> 1) ^ -Int64(bitPattern: value & 1))
+      return Int64(bitPattern: value >> 1) ^ -Int64(bitPattern: value & 1)
     }
 
     mutating func limit() throws -> RoadLimit {

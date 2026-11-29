@@ -28,6 +28,9 @@ export {
 export {
   getMirroredBoundariesKey,
   getMirroredPackKey,
+  MAX_SPEED_LIMIT_PACK_FILE_BYTES,
+  MAX_SPEED_LIMIT_PACK_REGIONS,
+  MAX_SPEED_LIMIT_PACKS_TOTAL_BYTES,
   type MirroredSpeedLimitPacks,
   mirroredSpeedLimitPacksSchema,
   RETIRED_PACK_GRACE_PERIOD_MS,

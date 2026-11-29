@@ -55,6 +55,34 @@ let filePack = try SpeedLimitPack.open(try FilePackSource(url: fileURL))
 check(try filePack.readTile(filePack.tiles[1]).map(\.roadId) == [0, 1, 2], "reads a pack from a file")
 try? FileManager.default.removeItem(at: fileURL)
 
+let highRoadId = vectors["highRoadId"] as! [String: Any]
+let highRoadIdPack = try SpeedLimitPack.open(DataPackSource(Data(base64Encoded: highRoadId["packBase64"] as! String)!))
+let highRoadIdTile = highRoadId["tile"] as! [String: Any]
+check(highRoadIdPack.roadCount == highRoadId["roadCount"] as! Int, "reads the high road ID pack's road count")
+check(try highRoadIdPack.tiles.allSatisfy { !(try highRoadIdPack.readTile($0)).isEmpty }, "reads every tile of the high road ID pack")
+check(
+  try NSArray(
+    array: highRoadIdPack.readTile(highRoadIdPack.tiles.first { $0.x == highRoadIdTile["x"] as! Int && $0.y == highRoadIdTile["y"] as! Int }!).map(pieceJson)
+  ).isEqual(to: highRoadIdTile["pieces"] as! [Any]),
+  "decodes a tile whose first road ID is far larger than the tile"
+)
+
+let tileBytes = 16 * 1024 * 1024 + 1
+var oversized = [UInt8](packData) + [UInt8](repeating: 0, count: tileBytes)
+let headerLength = Int(oversized[6]) | Int(oversized[7]) << 8
+for (index, value) in [UInt32(packData.count), UInt32(tileBytes)].enumerated() {
+  for byte in 0..<4 {
+    oversized[headerLength + 8 + index * 4 + byte] = UInt8(truncatingIfNeeded: value >> (8 * UInt32(byte)))
+  }
+}
+let oversizedPack = try SpeedLimitPack.open(DataPackSource(Data(oversized)))
+do {
+  _ = try oversizedPack.readTile(oversizedPack.tiles[0])
+  check(false, "rejects a tile too large to decode safely")
+} catch let error as SpeedLimitPackError {
+  check(error.description == "Tile -2,515 is too large", "rejects a tile too large to decode safely")
+}
+
 let invalid = vectors["invalid"] as! [[String: String]]
 check(!invalid.isEmpty, "the vector lists invalid packs")
 for invalidCase in invalid {

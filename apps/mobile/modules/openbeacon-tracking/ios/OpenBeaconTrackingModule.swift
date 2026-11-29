@@ -294,6 +294,10 @@ public class OpenBeaconTrackingModule: Module {
     AsyncFunction("noteSpeedLimitRegion") { (_: String) in
     }
 
+    Function("isOnUnmeteredNetwork") {
+      false
+    }
+
     Function("downloadSpeedLimitPack") { (_: [String: Any]) in
     }
 

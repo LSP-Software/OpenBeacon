@@ -74,7 +74,15 @@ const parseBoundaries = (text: string | null) => {
 };
 
 const REGION_EVERY_MS = 30 * 60 * 1000;
+const FIRST_RETRY_MS = 60 * 60 * 1000;
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
+
+type RefreshState = {
+  checkedAt: number;
+  regionAt: number;
+  waitingForWifi: boolean;
+  attempts: number;
+};
 
 export const refreshSpeedLimitPacks = async (deps: {
   now: () => number;
@@ -82,8 +90,8 @@ export const refreshSpeedLimitPacks = async (deps: {
   recording: () => boolean;
   onWifi: () => Promise<boolean>;
   position: () => Promise<Position | null>;
-  readState: () => { checkedAt: number; regionAt: number; waitingForWifi: boolean };
-  writeState: (state: { checkedAt: number; regionAt: number; waitingForWifi: boolean }) => void;
+  readState: () => RefreshState;
+  writeState: (state: RefreshState) => void;
   readBoundaries: () => Promise<string | null>;
   writeBoundaries: (text: string) => Promise<void>;
   fetchSignedPacks: () => Promise<{
@@ -120,14 +128,27 @@ export const refreshSpeedLimitPacks = async (deps: {
 
   const installed = await deps.installed();
   const current = installed.find(({ regionId }) => regionId === region);
-  if (current && now - state.checkedAt < CHECK_EVERY_MS) return;
+  const wait = current
+    ? CHECK_EVERY_MS
+    : state.attempts > 0
+      ? Math.min(FIRST_RETRY_MS * 2 ** (state.attempts - 1), CHECK_EVERY_MS)
+      : 0;
+  if (now - state.checkedAt < wait) return;
   if (deps.recording() || !(await deps.onWifi())) {
     deps.writeState({ ...state, regionAt: now, waitingForWifi: true });
     return;
   }
 
   const signed = await deps.fetchSignedPacks();
-  const checked = () => deps.writeState({ checkedAt: now, regionAt: now, waitingForWifi: false });
+  const checked = () =>
+    deps.writeState({ checkedAt: now, regionAt: now, waitingForWifi: false, attempts: 0 });
+  const attempted = () =>
+    deps.writeState({
+      checkedAt: now,
+      regionAt: now,
+      waitingForWifi: false,
+      attempts: state.attempts + 1,
+    });
   if (!signed) return checked();
 
   if (!boundaries || (await deps.sha256(cachedText ?? "")) !== signed.boundaries.sha256) {
@@ -136,9 +157,9 @@ export const refreshSpeedLimitPacks = async (deps: {
       text.length !== signed.boundaries.size ||
       (await deps.sha256(text)) !== signed.boundaries.sha256
     )
-      return;
+      return attempted();
     boundaries = parseBoundaries(text);
-    if (!boundaries) return;
+    if (!boundaries) return attempted();
     await deps.writeBoundaries(text);
     const found = regionAt(boundaries, position);
     if (found && found !== region) await deps.noteRegion(found);
@@ -151,6 +172,7 @@ export const refreshSpeedLimitPacks = async (deps: {
     return checked();
   }
   if (deps.recording()) return;
+  attempted();
   deps.download({
     regionId: pack.id,
     build: signed.build,

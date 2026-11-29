@@ -406,6 +406,10 @@ class OpenBeaconTrackingModule : Module() {
         TrackingRuntime.speedLimitPackStore(requireContext()).noteRegion(regionId, System.currentTimeMillis())
       }
 
+      Function("isOnUnmeteredNetwork") {
+        SpeedLimitPackWorker.isUnmetered(requireContext())
+      }
+
       Function("downloadSpeedLimitPack") { request: Map<String, Any?> ->
         SpeedLimitPackWorker.enqueue(
           requireContext(),
