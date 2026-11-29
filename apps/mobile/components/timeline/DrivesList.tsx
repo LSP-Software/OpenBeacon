@@ -3,11 +3,14 @@ import { CarIcon, FuelIcon, InfoIcon, type LucideIcon, SmartphoneIcon } from "lu
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { driveKey } from "../../lib/driveLoad.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
 import { DriveScoreBadge } from "./DriveBadges.tsx";
 
-export const DrivesList = <Drive extends { driveId: string; record: DriveRecord }>({
+export const DrivesList = <
+  Drive extends { driveId: string; record: DriveRecord; senderUserId: string },
+>({
   days,
   emptyText,
   footer,
@@ -104,7 +107,7 @@ export const DrivesList = <Drive extends { driveId: string; record: DriveRecord 
                 const { record } = item.drive;
                 return (
                   <Pressable
-                    key={item.drive.driveId}
+                    key={driveKey(item.drive)}
                     accessibilityRole="button"
                     accessibilityLabel={`${formatClock(record.start.time)} to ${formatClock(record.end.time)}, ${row.title}${record.passenger ? ", passenger" : ""}, ${row.figures}${row.score === null ? "" : `, Driving score ${row.score}`}`}
                     onPress={() => onOpen(item.drive)}
@@ -175,5 +178,8 @@ export const DriveInfoBox = ({
 );
 
 const stopKey = (
-  before: { drive: { driveId: string }; kind: "drive" } | { kind: "stop" } | undefined,
-) => (before?.kind === "drive" ? before.drive.driveId : "first");
+  before:
+    | { drive: { driveId: string; senderUserId: string }; kind: "drive" }
+    | { kind: "stop" }
+    | undefined,
+) => (before?.kind === "drive" ? driveKey(before.drive) : "first");

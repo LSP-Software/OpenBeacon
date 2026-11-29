@@ -2,7 +2,7 @@ import type { DriveRecord } from "@openbeacon/encryption";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import type { usePersonDrives } from "../../hooks/useGroupDrives.ts";
-import type { LoadedDrive } from "../../lib/driveLoad.ts";
+import { driveKey, type LoadedDrive } from "../../lib/driveLoad.ts";
 import type { DistanceUnit, SpeedUnit } from "../../lib/units.ts";
 import { driverWeekOf, weeklyDrivingReport } from "../../lib/weeklyDrivingReport.ts";
 import { Text } from "../ui/Text.tsx";
@@ -103,7 +103,7 @@ export const TimelineWeekView = ({
       loading={personDrives.isPending}
       name={name}
       onOpen={(drive) => {
-        const inGroup = groupDrives.find((item) => item.driveId === drive.driveId);
+        const inGroup = groupDrives.find((item) => driveKey(item) === driveKey(drive));
         if (inGroup?.record) onOpen({ ...inGroup, record: inGroup.record });
       }}
       onSeeAll={onSeeAll}
@@ -111,7 +111,7 @@ export const TimelineWeekView = ({
       report={report}
       rowOf={(drive) => ({
         ...rowOf(drive),
-        canOpen: groupDrives.some((item) => item.driveId === drive.driveId && item.record),
+        canOpen: groupDrives.some((item) => driveKey(item) === driveKey(drive) && item.record),
       })}
       sharedWith={sharedWith}
       thisMonday={thisMonday}

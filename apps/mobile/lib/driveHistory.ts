@@ -17,8 +17,9 @@ export const driveHistoryItems = ({
     return [
       {
         kind: "drive" as const,
-        id: `drive:${driveId}`,
+        id: `drive:${senderUserId}:${driveId}`,
         driveId,
+        senderUserId,
         at: new Date(record.end.time),
         ...(record.passenger
           ? {

@@ -4,6 +4,7 @@ import z from "zod";
 import { type AccountRound, isRoundCurrent } from "./accountSession.ts";
 import type { RouterOutputs } from "./api.ts";
 import { DRIVE_ALERT_FRESH_MS, driveAlertsToShow } from "./driveAlerts.ts";
+import { driveKey } from "./driveLoad.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { showEventNotice } from "./notifications.ts";
@@ -24,16 +25,18 @@ export const timelineDriveLink = ({
   driveId,
   groupId,
   passenger = false,
+  userId,
 }: {
   driveId: string;
   groupId: string;
   passenger?: boolean;
+  userId: string;
 }) => ({
   href: {
     pathname: "/timeline",
-    params: { groupId, driveId, ...(passenger ? { passenger: "1" } : {}) },
+    params: { groupId, driveId, driveUserId: userId, ...(passenger ? { passenger: "1" } : {}) },
   } as const,
-  url: `openbeacon:///timeline?groupId=${encodeURIComponent(groupId)}&driveId=${encodeURIComponent(driveId)}${passenger ? "&passenger=1" : ""}`,
+  url: `openbeacon:///timeline?groupId=${encodeURIComponent(groupId)}&driveId=${encodeURIComponent(driveId)}&driveUserId=${encodeURIComponent(userId)}${passenger ? "&passenger=1" : ""}`,
 });
 
 export const applyDriveAlerts = async ({
@@ -96,7 +99,7 @@ export const applyDriveAlerts = async ({
     shown: new Set(Object.keys(shown)),
     units: storedUnits(),
   });
-  for (const alert of alerts) shown[alert.driveId] = now;
+  for (const alert of alerts) shown[driveKey({ ...alert, senderUserId: alert.userId })] = now;
   if (!isRoundCurrent(round)) return;
   storage.set(storageKey(userId, "shown"), JSON.stringify(shown));
   storage.set(
@@ -106,13 +109,14 @@ export const applyDriveAlerts = async ({
       keyMissedAt,
       now,
       retryMs: DRIVE_ALERT_FRESH_MS,
+      served: driveAlerts.alerts.length,
     }),
   );
   for (const alert of alerts) {
     await showEventNotice({
       body: alert.body,
       groupName: groupList.find(({ id }) => id === alert.groupId)?.name ?? null,
-      key: `drive:${alert.driveId}`,
+      key: `drive:${driveKey({ ...alert, senderUserId: alert.userId })}`,
       kind: "driveAlert",
       link: timelineDriveLink(alert),
       round,

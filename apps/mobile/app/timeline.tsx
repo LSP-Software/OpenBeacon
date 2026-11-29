@@ -77,7 +77,7 @@ import { initialsFromName } from "../lib/buildLiveMapMarkers.ts";
 import { mapFitBounds } from "../lib/fitLiveMapMarkers.ts";
 import { driveFigures, driveTitle } from "../lib/driveFormat.ts";
 import { driveAt, driveListDays, drivePlaceId } from "../lib/driveList.ts";
-import type { LoadedDrive } from "../lib/driveLoad.ts";
+import { driveKey, type LoadedDrive } from "../lib/driveLoad.ts";
 import { drivingScore } from "../lib/drivingScore.ts";
 import { localDayOf } from "../lib/timelineDays.ts";
 import { historyShareNote, timelineEmptyLines } from "../lib/historyShare.ts";
@@ -120,11 +120,13 @@ const NO_DRIVES: readonly LoadedDrive[] = [];
 const TimelineScreen = () => {
   const {
     driveId: linkDriveId,
+    driveUserId: linkDriveUserId,
     groupId,
     passenger: linkPassenger,
     userId,
   } = useLocalSearchParams<{
     driveId?: string;
+    driveUserId?: string;
     groupId: string;
     passenger?: string;
     userId?: string;
@@ -144,6 +146,7 @@ const TimelineScreen = () => {
     (id: string) =>
       router.setParams({
         driveId: undefined,
+        driveUserId: undefined,
         groupId: id,
         passenger: undefined,
         userId: undefined,
@@ -151,7 +154,7 @@ const TimelineScreen = () => {
     [router],
   );
   const forgetLink = useCallback(
-    () => router.setParams({ driveId: undefined, passenger: undefined }),
+    () => router.setParams({ driveId: undefined, driveUserId: undefined, passenger: undefined }),
     [router],
   );
 
@@ -194,7 +197,11 @@ const TimelineScreen = () => {
       key={group.id}
       group={group}
       initialPersonId={userId ?? null}
-      link={{ driveId: linkDriveId ?? null, passenger: linkPassenger === "1" }}
+      link={{
+        driveId: linkDriveId ?? null,
+        passenger: linkPassenger === "1",
+        senderUserId: linkDriveUserId ?? selfUserId,
+      }}
       onClose={close}
       onLinkHandled={forgetLink}
       onSwitchGroup={switchGroup}
@@ -223,7 +230,7 @@ const TimelineView = ({
     name: string;
   };
   initialPersonId: string | null;
-  link: { driveId: string | null; passenger: boolean };
+  link: { driveId: string | null; passenger: boolean; senderUserId: string };
   onClose: () => void;
   onLinkHandled: () => void;
   onSwitchGroup: (groupId: string) => void;
@@ -257,7 +264,7 @@ const TimelineView = ({
     setWeekPersonId(personId);
     setWeekStep(0);
   }
-  const [openDriveId, setOpenDriveId] = useState<string | null>(null);
+  const [openDriveKey, setOpenDriveKey] = useState<string | null>(null);
   const [sheetHeight, setSheetHeight] = useState(0);
   const reduceMotion = useReducedMotion();
   const units = useUnits();
@@ -280,7 +287,7 @@ const TimelineView = ({
   const groupDrives = useGroupDrives(group.id, windowStart);
   const personDrives = usePersonDrives(personId, view === "week");
   const drives = groupDrives.query.data?.drives ?? NO_DRIVES;
-  const openDrive = drives.find((drive) => drive.driveId === openDriveId);
+  const openDrive = drives.find((drive) => driveKey(drive) === openDriveKey);
   const openRecord = openDrive?.record ?? null;
   const day =
     days?.find((item) => item.key === pickedDayKey && item.selectable) ??
@@ -480,7 +487,7 @@ const TimelineView = ({
     if (!openRecord && view === "day") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       if (openRecord) {
-        setOpenDriveId(null);
+        setOpenDriveKey(null);
         setView(driveOpenedFrom);
       } else {
         setView("day");
@@ -535,7 +542,7 @@ const TimelineView = ({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change, not on every frame
   useEffect(() => {
-    if (!styleLoaded || topHeight === 0 || panelHeight === 0 || openDriveId) return;
+    if (!styleLoaded || topHeight === 0 || panelHeight === 0 || openDriveKey) return;
     const sameView = fittedView.current.view === fit.view;
     if (sameView && (fittedView.current.moved || (following && selectedPerson))) return;
     fittedView.current = { moved: false, view: fit.view };
@@ -653,8 +660,8 @@ const TimelineView = ({
   const fittedDrive = useRef("");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the camera fits a drive when it opens, its path arrives or the space around it changes, not on every frame
   useEffect(() => {
-    if (!openDriveId || !styleLoaded || sheetHeight === 0 || drivePath.length === 0) return;
-    const key = `${openDriveId}:${drivePath.length}:${topHeight}:${sheetHeight}`;
+    if (!openDriveKey || !styleLoaded || sheetHeight === 0 || drivePath.length === 0) return;
+    const key = `${openDriveKey}:${drivePath.length}:${topHeight}:${sheetHeight}`;
     if (fittedDrive.current === key) return;
     fittedDrive.current = key;
     setFollowing(false);
@@ -665,18 +672,18 @@ const TimelineView = ({
       duration: 600,
       padding: cameraPadding,
     });
-  }, [drivePath, openDriveId, sheetHeight, styleLoaded, topHeight]);
+  }, [drivePath, openDriveKey, sheetHeight, styleLoaded, topHeight]);
 
   const seekedDrive = useRef<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the scrubber jumps to a drive's start once, when its day has loaded
   useEffect(() => {
-    if (!openRecord || !openDriveId || !timeline || seekedDrive.current === openDriveId) return;
+    if (!openRecord || !openDriveKey || !timeline || seekedDrive.current === openDriveKey) return;
     if (openRecord.start.time < timeline.day.start || openRecord.start.time >= timeline.day.end) {
       return;
     }
-    seekedDrive.current = openDriveId;
+    seekedDrive.current = openDriveKey;
     clock.seek(Math.min(Math.max(openRecord.start.time, timeline.from), timeline.to));
-  }, [openDriveId, openRecord, timeline]);
+  }, [openDriveKey, openRecord, timeline]);
 
   const openDriveFrom = (drive: LoadedDrive & { record: DriveRecord }) => {
     clock.setPlaying(false);
@@ -690,10 +697,10 @@ const TimelineView = ({
     }));
     seekedDrive.current = null;
     fittedDrive.current = "";
-    setOpenDriveId(drive.driveId);
+    setOpenDriveKey(driveKey(drive));
   };
   const closeDrive = () => {
-    setOpenDriveId(null);
+    setOpenDriveKey(null);
     setSheetHeight(0);
     setView(driveOpenedFrom);
   };
@@ -879,7 +886,7 @@ const TimelineView = ({
             ))}
           </View>
         ) : null}
-        {openDriveId ? null : (
+        {openDriveKey ? null : (
           <>
             <SegmentedControl
               accessibilityLabel="Timeline view"
@@ -891,7 +898,7 @@ const TimelineView = ({
               selected={view}
               onChange={(next) => {
                 setPlaying(false);
-                setOpenDriveId(null);
+                setOpenDriveKey(null);
                 setView(next);
               }}
             />
@@ -1000,7 +1007,7 @@ const TimelineView = ({
       members,
       onClose,
       onSwitchGroup,
-      openDriveId,
+      openDriveKey,
       personId,
       setPlaying,
       view,
@@ -1202,8 +1209,8 @@ const TimelineView = ({
 
       {openRecord && openDrive ? (
         <DriveSheet
-          key={openDrive.driveId}
-          askPassenger={askPassengerFor === openDrive.driveId}
+          key={openDriveKey}
+          askPassenger={askPassengerFor === openDriveKey}
           date={formatTimelineDate(openRecord.start.time)}
           deviceName={deviceName(openDrive.senderDeviceId)}
           driverName={memberLook(openDrive.senderUserId).name}

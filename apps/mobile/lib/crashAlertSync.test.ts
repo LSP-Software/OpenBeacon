@@ -212,6 +212,19 @@ describe("applying Crash alerts", () => {
     expect(getCrashAlertsCursor("viewer")).toBe(`${new Date(first).toISOString()}|`);
   });
 
+  test("a full page never holds the cursor, so the alerts after it still arrive", async () => {
+    resolveKey = async () => null;
+    await apply(
+      Array.from({ length: 100 }, (_, index) =>
+        alertFrom({
+          alertId: index.toString(16).padStart(32, "0"),
+          receivedAt: Date.now() - 60_000 + index,
+        }),
+      ),
+    );
+    expect(getCrashAlertsCursor("viewer")).toBe(serverCursor);
+  });
+
   test("a key that stays missing stops holding the cursor once the alert is too old to matter", async () => {
     resolveKey = async () => null;
     await apply([alertFrom({ receivedAt: Date.now() - 3 * 3_600_000 })]);

@@ -276,7 +276,10 @@ const HistoryTab = ({
                   return (
                     <Link
                       key={item.id}
-                      href={{ pathname: "/timeline", params: { groupId, driveId: item.driveId } }}
+                      href={{
+                        pathname: "/timeline",
+                        params: { groupId, driveId: item.driveId, driveUserId: item.senderUserId },
+                      }}
                       asChild
                     >
                       <Pressable

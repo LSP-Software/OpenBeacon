@@ -24,16 +24,16 @@ const record = (overrides: Partial<DriveRecord> = {}): DriveRecord => ({
 });
 
 const show = (
-  copies: { groupId: string; record: DriveRecord }[],
+  copies: { groupId: string; record: DriveRecord; senderUserId?: string }[],
   { shown = new Set<string>(), at = now } = {},
 ) =>
   driveAlertsToShow({
     copies: copies.map((copy) => ({
       ...copy,
       driveId: copy.record.driveId,
-      senderUserId: "alex",
+      senderUserId: copy.senderUserId ?? "alex",
     })),
-    nameOf: () => "Alex",
+    nameOf: (userId) => (userId === "alex" ? "Alex" : "Jo"),
     now: at,
     shown,
     units: { distance: "km", speed: "mph" },
@@ -98,8 +98,24 @@ describe("Drive alerts", () => {
     ).toHaveLength(1);
     expect(
       show([{ groupId: "family", record: drive }], {
-        shown: new Set([drive.driveId]),
+        shown: new Set([`alex:${drive.driveId}`]),
       }),
     ).toEqual([]);
+  });
+
+  test("another member's copy with the same drive id neither hides the drive's alert nor is hidden by it", () => {
+    const drive = record();
+
+    expect(
+      show([
+        { groupId: "family", record: drive, senderUserId: "jo" },
+        { groupId: "family", record: drive },
+      ]).map(({ title }) => title),
+    ).toEqual(["Jo finished a 14.0 km drive", "Alex finished a 14.0 km drive"]);
+    expect(
+      show([{ groupId: "family", record: drive }], {
+        shown: new Set([`jo:${drive.driveId}`]),
+      }),
+    ).toHaveLength(1);
   });
 });

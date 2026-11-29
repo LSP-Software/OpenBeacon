@@ -8,6 +8,9 @@ export type LoadedDrive = Omit<DrivesPage["drives"][number], "ciphertext" | "non
   record: DriveRecord | null;
 };
 
+export const driveKey = ({ driveId, senderUserId }: { driveId: string; senderUserId: string }) =>
+  `${senderUserId}:${driveId}`;
+
 export const createDriveCache = () => {
   const groups = new Map<string, Map<string, LoadedDrive & { nonce: string }>>();
   const group = (groupId: string) => {
@@ -15,11 +18,9 @@ export const createDriveCache = () => {
     groups.set(groupId, drives);
     return drives;
   };
-  const key = ({ driveId, senderUserId }: { driveId: string; senderUserId: string }) =>
-    `${senderUserId}:${driveId}`;
   return {
     find: (groupId: string, drive: { driveId: string; senderUserId: string }) =>
-      groups.get(groupId)?.get(key(drive)),
+      groups.get(groupId)?.get(driveKey(drive)),
     list: (groupId: string): LoadedDrive[] =>
       [...(groups.get(groupId)?.values() ?? [])].map(({ nonce: _nonce, ...drive }) => drive),
     replaceHours: (
@@ -31,7 +32,7 @@ export const createDriveCache = () => {
       for (const [driveKey, drive] of cached) {
         if (drive.startHour >= fromHour && drive.startHour < toHour) cached.delete(driveKey);
       }
-      for (const drive of drives) cached.set(key(drive), drive);
+      for (const drive of drives) cached.set(driveKey(drive), drive);
     },
     clear: () => groups.clear(),
   };

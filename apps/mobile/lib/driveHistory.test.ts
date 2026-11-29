@@ -38,8 +38,9 @@ describe("Drives in Group History", () => {
     expect(items([{ record: record() }])).toEqual([
       {
         kind: "drive",
-        id: `drive:${"b".repeat(32)}`,
+        id: `drive:sam:${"b".repeat(32)}`,
         driveId: "b".repeat(32),
+        senderUserId: "sam",
         at: new Date(end),
         title: "Sam finished a drive",
         chips: ["14.2 mi", "42 min", "Top 58 mph"],

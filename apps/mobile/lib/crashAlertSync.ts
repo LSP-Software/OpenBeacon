@@ -140,6 +140,7 @@ export const applyCrashAlerts = async ({
       keyMissedAt,
       now,
       retryMs: CRASH_ALERT_FRESH_MS,
+      served: crashAlerts.alerts.length,
     }),
   );
   for (const listener of listeners) listener();

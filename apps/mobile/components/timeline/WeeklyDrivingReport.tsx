@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn.ts";
 import { useColors } from "../../lib/theme.ts";
 import { formatDriveDuration } from "../../lib/driveFormat.ts";
+import { driveKey } from "../../lib/driveLoad.ts";
 import { type DistanceUnit, formatDistance, formatSpeed, type SpeedUnit } from "../../lib/units.ts";
 import {
   weekChange,
@@ -50,7 +51,9 @@ const EVENT_ORDER: readonly DrivingEventType[] = [
 ];
 const SHOWN_DRIVES = 3;
 
-export const WeeklyDrivingReport = <Drive extends { driveId: string; record: DriveRecord }>({
+export const WeeklyDrivingReport = <
+  Drive extends { driveId: string; record: DriveRecord; senderUserId: string },
+>({
   canGoForward,
   detectionOffText,
   footer,
@@ -377,7 +380,7 @@ export const WeeklyDrivingReport = <Drive extends { driveId: string; record: Dri
             );
             return (
               <Pressable
-                key={drive.driveId}
+                key={driveKey(drive)}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !row.canOpen }}
                 disabled={!row.canOpen}

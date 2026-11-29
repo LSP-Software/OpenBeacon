@@ -26,7 +26,7 @@ const record: DriveRecord = {
   events: [],
 };
 
-const loaded = (driveId: string): LoadedDrive => ({
+const loaded = (driveId: string, senderUserId = "alex"): LoadedDrive => ({
   driveId,
   epochId: "epoch-1",
   epochNumber: 1,
@@ -34,8 +34,8 @@ const loaded = (driveId: string): LoadedDrive => ({
   receivedAt: new Date(0),
   record: { ...record, driveId },
   replacedAt: null,
-  senderDeviceId: "device-1",
-  senderUserId: "alex",
+  senderDeviceId: `${senderUserId}-phone`,
+  senderUserId,
   startHour: 0,
 });
 
@@ -49,7 +49,7 @@ const Screen = ({
   link,
 }: {
   drives: readonly LoadedDrive[];
-  link: { driveId: string | null; passenger: boolean };
+  link: { driveId: string | null; passenger: boolean; senderUserId: string };
 }) => {
   const askPassengerFor = useDriveLink({
     drives,
@@ -58,7 +58,7 @@ const Screen = ({
     onHandled: () => {
       handled += 1;
     },
-    open: (drive) => opened.push(drive.driveId),
+    open: (drive) => opened.push(`${drive.senderUserId}:${drive.driveId}`),
     refetch: async () => {
       refetches += 1;
     },
@@ -68,11 +68,11 @@ const Screen = ({
 
 const render = (
   drives: readonly LoadedDrive[],
-  link: { driveId: string | null; passenger: boolean },
+  link: { driveId: string | null; passenger: boolean; senderUserId?: string },
 ) =>
   act(async () => {
     root ??= createRoot();
-    root.render(<Screen drives={drives} link={link} />);
+    root.render(<Screen drives={drives} link={{ senderUserId: "alex", ...link }} />);
   });
 
 beforeEach(() => {
@@ -92,7 +92,7 @@ test("a linked Drive opens once and tells the screen the link is handled", async
   const drives = [loaded("a".repeat(32))];
   await render(drives, { driveId: "a".repeat(32), passenger: true });
   await render([...drives], { driveId: "a".repeat(32), passenger: true });
-  expect(opened).toEqual(["a".repeat(32)]);
+  expect(opened).toEqual([`alex:${"a".repeat(32)}`]);
   expect(handled).toBe(1);
 });
 
@@ -101,7 +101,7 @@ test("the same Drive linked again after the link was cleared opens again", async
   await render(drives, { driveId: "a".repeat(32), passenger: false });
   await render(drives, { driveId: null, passenger: false });
   await render(drives, { driveId: "a".repeat(32), passenger: false });
-  expect(opened).toEqual(["a".repeat(32), "a".repeat(32)]);
+  expect(opened).toEqual([`alex:${"a".repeat(32)}`, `alex:${"a".repeat(32)}`]);
 });
 
 test("each linked Drive gets its own refetch attempts while it uploads", async () => {
@@ -113,4 +113,22 @@ test("each linked Drive gets its own refetch attempts while it uploads", async (
   await render([], { driveId: "b".repeat(32), passenger: false });
   await act(async () => jest.advanceTimersByTime(10_000));
   expect(refetches).toBe(7);
+});
+
+test("a link opens the linked member's Drive, not another member's copy with the same id", async () => {
+  const driveId = "a".repeat(32);
+  const drives = [loaded(driveId, "jo"), loaded(driveId)];
+  await render(drives, { driveId, passenger: false });
+  expect(opened).toEqual([`alex:${driveId}`]);
+  await render(drives, { driveId: null, passenger: false });
+  await render(drives, { driveId, passenger: false, senderUserId: "jo" });
+  expect(opened).toEqual([`alex:${driveId}`, `jo:${driveId}`]);
+});
+
+test("a link never falls back to another member's copy while the linked Drive is missing", async () => {
+  const driveId = "a".repeat(32);
+  await render([loaded(driveId, "jo")], { driveId, passenger: false });
+  await act(async () => jest.advanceTimersByTime(10_000));
+  expect(opened).toEqual([]);
+  expect(refetches).toBe(1);
 });

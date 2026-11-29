@@ -110,8 +110,23 @@ describe("applying Drive alerts", () => {
     resolveKey = async () => epochKey;
     await apply([alert]);
     expect(shown).toEqual([
-      { key: `drive:${"a".repeat(32)}`, title: "Alex finished a 14.0 km drive" },
+      { key: `drive:alex:${"a".repeat(32)}`, title: "Alex finished a 14.0 km drive" },
     ]);
+    expect(getDriveAlertsCursor("viewer")).toBe(serverCursor);
+  });
+
+  test("a full page never holds the cursor, so the Drives after it still arrive", async () => {
+    resolveKey = async () => null;
+    const page = (size: number) =>
+      Array.from({ length: size }, (_, index) =>
+        alertFrom({
+          driveId: index.toString(16).padStart(32, "0"),
+          receivedAt: Date.now() - 60_000 + index,
+        }),
+      );
+    await apply(page(99));
+    expect(getDriveAlertsCursor("viewer")).not.toBe(serverCursor);
+    await apply(page(100));
     expect(getDriveAlertsCursor("viewer")).toBe(serverCursor);
   });
 

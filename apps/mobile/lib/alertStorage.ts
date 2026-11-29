@@ -15,17 +15,23 @@ export const readAlertsCursor = (kind: "crashAlerts" | "driveAlerts", userId: st
   return parsed.success ? parsed.data : null;
 };
 
+const SERVER_ALERTS_PAGE_SIZE = 100;
+
 export const alertsCursorToSave = ({
   cursor,
   keyMissedAt,
   now,
   retryMs,
+  served,
 }: {
   cursor: string;
   keyMissedAt: readonly number[];
   now: number;
   retryMs: number;
+  served: number;
 }) => {
   const retrying = keyMissedAt.filter((receivedAt) => now - receivedAt < retryMs);
-  return retrying.length === 0 ? cursor : `${new Date(Math.min(...retrying)).toISOString()}|`;
+  return retrying.length === 0 || served >= SERVER_ALERTS_PAGE_SIZE
+    ? cursor
+    : `${new Date(Math.min(...retrying)).toISOString()}|`;
 };
