@@ -9,6 +9,12 @@ import {
 const storageValues = new Map<string, string>();
 const shown: { kind: string; key: string; title: string }[] = [];
 let resolveKey: () => Promise<EpochKeyMaterial | null> = async () => null;
+let queuedAlerts: {
+  groupId: string;
+  messageId: string;
+  senderDeviceId: string;
+}[] = [];
+const sends: { groupId: string; messageId: string }[][] = [];
 
 mock.module("./storage.ts", () => ({
   storage: {
@@ -19,24 +25,59 @@ mock.module("./storage.ts", () => ({
     remove: (key: string) => storageValues.delete(key),
   },
 }));
-mock.module("./currentServer.ts", () => ({ getBaseUrl: () => "https://api.example.test" }));
+mock.module("./currentServer.ts", () => ({
+  getBaseUrl: () => "https://api.example.test",
+}));
 mock.module("./registeredDevice.ts", () => ({
   readRegisteredDeviceNow: () => ({ deviceId: "device-1", userId: "viewer" }),
 }));
 mock.module("./epochKeys.ts", () => ({ resolveEpochKey: () => resolveKey() }));
-mock.module("./api.ts", () => ({ trpcClient: {} }));
-mock.module("./nicknamesByGroup.ts", () => ({ nicknamesByGroup: () => async () => ({}) }));
-mock.module("./storedUnits.ts", () => ({ storedUnits: () => ({ distance: "km", speed: "mph" }) }));
-mock.module("expo-localization", () => ({ getCalendars: () => [{ uses24hourClock: true }] }));
+mock.module("./api.ts", () => ({
+  trpcClient: {
+    crashAlerts: {
+      send: {
+        mutate: async ({ copies }: { copies: { groupId: string; messageId: string }[] }) => {
+          sends.push(copies.map(({ groupId, messageId }) => ({ groupId, messageId })));
+          return {
+            accepted: copies,
+            discarded: [],
+            duplicates: [],
+            expired: [],
+            receivedAt: "2026-11-29T12:00:00.000Z",
+          };
+        },
+      },
+    },
+  },
+}));
+mock.module("./nicknamesByGroup.ts", () => ({
+  nicknamesByGroup: () => async () => ({}),
+}));
+mock.module("./storedUnits.ts", () => ({
+  storedUnits: () => ({ distance: "km", speed: "mph" }),
+}));
+mock.module("expo-localization", () => ({
+  getCalendars: () => [{ uses24hourClock: true }],
+}));
 mock.module("./trackingModule.ts", () => ({
   loadTrackingModule: async () => ({
     showCrashAlertNotice: async (kind: string, key: string, title: string) => {
       shown.push({ kind, key, title });
     },
+    listQueuedCrashAlerts: async () =>
+      queuedAlerts.map((alert) => ({
+        ...alert,
+        ciphertext: "c",
+        epochId: "e",
+        nonce: "n",
+      })),
+    markCrashAlertsSent: async () => {},
+    dropCrashAlerts: async () => {},
   }),
 }));
 
-const { applyCrashAlerts, getCrashAlertsCursor } = await import("./crashAlertSync.ts");
+const { applyCrashAlerts, getCrashAlertsCursor, sendQueuedCrashAlerts } =
+  await import("./crashAlertSync.ts");
 const { refuseStartedRounds, startAccountRound } = await import("./accountSession.ts");
 
 const epochKey = generateGroupEpochKey();
@@ -60,7 +101,12 @@ const alertFrom = ({
     type: "CRASH",
     messageId: alertId,
     alertId,
-    crash: { time: receivedAt - 60_000, latitude: 51.65, longitude: -0.2, speedBefore: 18 },
+    crash: {
+      time: receivedAt - 60_000,
+      latitude: 51.65,
+      longitude: -0.2,
+      speedBefore: 18,
+    },
     sharingUntil: receivedAt + 15 * 60_000,
     okAt: null,
     placeLabel: null,
@@ -94,6 +140,47 @@ beforeEach(() => {
   storageValues.clear();
   shown.length = 0;
   resolveKey = async () => epochKey;
+  queuedAlerts = [];
+  sends.length = 0;
+});
+
+describe("sending queued Crash alerts", () => {
+  test("a crash and its I'm OK for the same group go in separate sends, in queue order", async () => {
+    queuedAlerts = [
+      { groupId: "family", messageId: "crash", senderDeviceId: "device-1" },
+      { groupId: "friends", messageId: "crash", senderDeviceId: "device-1" },
+      { groupId: "family", messageId: "ok", senderDeviceId: "device-1" },
+      {
+        groupId: "family",
+        messageId: "other-device",
+        senderDeviceId: "device-2",
+      },
+    ];
+    await sendQueuedCrashAlerts({
+      deviceId: "device-1",
+      round: startAccountRound("viewer"),
+    });
+    expect(sends).toEqual([
+      [
+        { groupId: "family", messageId: "crash" },
+        { groupId: "friends", messageId: "crash" },
+      ],
+      [{ groupId: "family", messageId: "ok" }],
+    ]);
+  });
+
+  test("more than 20 groups are split into sends of at most 20", async () => {
+    queuedAlerts = Array.from({ length: 25 }, (_, index) => ({
+      groupId: `group-${index}`,
+      messageId: "crash",
+      senderDeviceId: "device-1",
+    }));
+    await sendQueuedCrashAlerts({
+      deviceId: "device-1",
+      round: startAccountRound("viewer"),
+    });
+    expect(sends.map((copies) => copies.length)).toEqual([20, 5]);
+  });
 });
 
 describe("applying Crash alerts", () => {

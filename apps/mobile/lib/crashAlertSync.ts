@@ -6,11 +6,12 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import z from "zod";
 import type { QueuedCrashAlert } from "../modules/openbeacon-tracking/index.ts";
 import { type AccountRound, accountRequest, isRoundCurrent } from "./accountSession.ts";
+import { alertStorageKey, alertsCursorToSave, readAlertsCursor } from "./alertStorage.ts";
 import { type RouterOutputs, trpcClient } from "./api.ts";
 import {
-  type CrashInbox,
   activeCrashFor,
   CRASH_ALERT_FRESH_MS,
+  type CrashInbox,
   describeCrashNotice,
   emptyCrashInbox,
   forgetOldCrashAlerts,
@@ -20,10 +21,9 @@ import { resolveEpochKey } from "./epochKeys.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { parseJson } from "./parseJson.ts";
 import { storage } from "./storage.ts";
-import { alertStorageKey, alertsCursorToSave, readAlertsCursor } from "./alertStorage.ts";
-import { loadTrackingModule } from "./trackingModule.ts";
 import { storedUnits } from "./storedUnits.ts";
 import { formatTimelineClock, localeUses24HourClock } from "./timelineClock.ts";
+import { loadTrackingModule } from "./trackingModule.ts";
 import { formatSpeed } from "./units.ts";
 
 type ReceivedCrashAlerts = NonNullable<
@@ -192,8 +192,19 @@ export const sendQueuedCrashAlerts = async ({
     groupId,
     messageId,
   });
-  for (let start = 0; start < mine.length; start += 20) {
-    const copies = mine.slice(start, start + 20);
+  const rounds: QueuedCrashAlert[][] = [];
+  const seen = new Map<string, number>();
+  for (const alert of mine) {
+    const index = seen.get(alert.groupId) ?? 0;
+    seen.set(alert.groupId, index + 1);
+    rounds[index] = [...(rounds[index] ?? []), alert];
+  }
+  const sends = rounds.flatMap((alerts) =>
+    Array.from({ length: Math.ceil(alerts.length / 20) }, (_, chunk) =>
+      alerts.slice(chunk * 20, chunk * 20 + 20),
+    ),
+  );
+  for (const copies of sends) {
     const sent = await tryCatch(
       trpcClient.crashAlerts.send.mutate(
         {
