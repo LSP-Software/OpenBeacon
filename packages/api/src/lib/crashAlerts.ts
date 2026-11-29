@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient, readDatabaseTime } from "@openbeacon/database";
-import { decodeBase64, encodeBase64 } from "@openbeacon/encryption";
+import { decodeBase64, encodeBase64, XCHACHA20_NONCE_LENGTH } from "@openbeacon/encryption";
 import type { crashAlertCopySchema } from "@openbeacon/schemas";
 import { effectiveNotificationSetting } from "@openbeacon/schemas";
 import {
@@ -17,7 +17,6 @@ import {
 } from "./historyShare.ts";
 import { readAlertCatchUp } from "./alertCatchUp.ts";
 
-const NONCE_LENGTH = 24;
 const HOUR_MS = 3_600_000;
 
 const crashAlertSelect = {
@@ -31,6 +30,8 @@ const crashAlertSelect = {
   receivedAt: true,
   senderDevice: { select: { name: true } },
 } as const;
+
+const activeSenderDevice = { senderDevice: { revokedAt: null, activatedAt: { not: null } } };
 
 const sharingSelect = {
   sharingPaused: true,
@@ -49,8 +50,8 @@ const toCrashAlertView = (
   senderUserId: alert.senderUserId,
   senderDeviceId: alert.senderDeviceId,
   deviceName: alert.senderDevice.name,
-  nonce: encodeBase64(alert.payload.subarray(0, NONCE_LENGTH)),
-  ciphertext: encodeBase64(alert.payload.subarray(NONCE_LENGTH)),
+  nonce: encodeBase64(alert.payload.subarray(0, XCHACHA20_NONCE_LENGTH)),
+  ciphertext: encodeBase64(alert.payload.subarray(XCHACHA20_NONCE_LENGTH)),
   receivedAt: alert.receivedAt,
 });
 
@@ -135,12 +136,20 @@ export const sendCrashAlerts = async ({
       where: { id: deviceId },
       select: { ...sharingSelect, user: { select: sharingSelect } },
     });
-    const groupIds = [...new Set(copies.map(({ groupId }) => groupId))];
-    const [memberships, epochs, existing] = await Promise.all([
-      tx.groupMember.findMany({
-        where: { userId, groupId: { in: groupIds } },
-        select: { groupId: true, joinedEpochNumber: true },
-      }),
+    const groupIds = [...new Set(copies.map(({ groupId }) => groupId))].sort();
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM "User" WHERE id = ${userId} FOR SHARE`);
+    await tx.$queryRaw(
+      Prisma.sql`SELECT id FROM "Group" WHERE id IN (${Prisma.join(groupIds)}) ORDER BY id FOR SHARE`,
+    );
+    const memberships = await tx.$queryRaw<Array<{ groupId: string; joinedEpochNumber: number }>>(
+      Prisma.sql`
+        SELECT "groupId", "joinedEpochNumber" FROM "GroupMember"
+        WHERE "userId" = ${userId} AND "groupId" IN (${Prisma.join(groupIds)})
+        ORDER BY "groupId"
+        FOR SHARE
+      `,
+    );
+    const [epochs, existing] = await Promise.all([
       tx.groupEpoch.findMany({
         where: { id: { in: copies.map(({ epochId }) => epochId) } },
         select: { id: true, groupId: true, epochNumber: true },
@@ -250,6 +259,7 @@ export const readCrashAlertsSince = async ({
       );
       return db.crashAlert.findMany({
         where: {
+          ...activeSenderDevice,
           OR: windows.flatMap((window) => {
             const membership = memberships.find(({ groupId }) => groupId === window.groupId);
             return membership && window.senderUserId !== userId
@@ -290,6 +300,7 @@ export const readGroupCrashAlerts = async ({
   const rows = await db.crashAlert.findMany({
     where: {
       groupId,
+      ...activeSenderDevice,
       OR: windows.map((window) => ({
         senderUserId: window.senderUserId,
         receivedAt: {

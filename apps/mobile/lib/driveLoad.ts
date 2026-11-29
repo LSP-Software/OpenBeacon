@@ -15,8 +15,11 @@ export const createDriveCache = () => {
     groups.set(groupId, drives);
     return drives;
   };
+  const key = ({ driveId, senderUserId }: { driveId: string; senderUserId: string }) =>
+    `${senderUserId}:${driveId}`;
   return {
-    find: (groupId: string, driveId: string) => groups.get(groupId)?.get(driveId),
+    find: (groupId: string, drive: { driveId: string; senderUserId: string }) =>
+      groups.get(groupId)?.get(key(drive)),
     list: (groupId: string): LoadedDrive[] =>
       [...(groups.get(groupId)?.values() ?? [])].map(({ nonce: _nonce, ...drive }) => drive),
     replaceHours: (
@@ -25,10 +28,10 @@ export const createDriveCache = () => {
       drives: Array<LoadedDrive & { nonce: string }>,
     ) => {
       const cached = group(groupId);
-      for (const [driveId, drive] of cached) {
-        if (drive.startHour >= fromHour && drive.startHour < toHour) cached.delete(driveId);
+      for (const [driveKey, drive] of cached) {
+        if (drive.startHour >= fromHour && drive.startHour < toHour) cached.delete(driveKey);
       }
-      for (const drive of drives) cached.set(drive.driveId, drive);
+      for (const drive of drives) cached.set(key(drive), drive);
     },
     clear: () => groups.clear(),
   };
@@ -67,7 +70,7 @@ export const loadGroupDrives = async ({
   const keys = new Map<string, EpochKeyMaterial | null>();
   const loaded: Array<LoadedDrive & { nonce: string }> = [];
   for (const { ciphertext, ...drive } of listed) {
-    const cached = cache.find(groupId, drive.driveId);
+    const cached = cache.find(groupId, drive);
     if (
       cached?.record &&
       cached.nonce === drive.nonce &&

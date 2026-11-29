@@ -420,5 +420,35 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
         caller(devices.laterPhone).driveAlerts.mutes({ groupId: familyId }),
       ).rejects.toThrow();
     });
+
+    test("a removed member can't read their mutes", async () => {
+      await prisma.groupMember.create({
+        data: { groupId: familyId, userId: laterId, role: "MEMBER", joinedEpochNumber: 1 },
+      });
+      expect(await caller(devices.laterPhone).driveAlerts.mutes({ groupId: familyId })).toEqual({
+        mutes: [],
+      });
+      await prisma.groupMember.deleteMany({ where: { groupId: familyId, userId: laterId } });
+      await expect(
+        caller(devices.laterPhone).driveAlerts.mutes({ groupId: familyId }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    test("a Drive that reuses another member's Drive ID wakes only for its own sender", async () => {
+      const drive = record();
+      await upload(drive);
+      await runTimers();
+      woken.splice(0);
+
+      await upload(drive, familyId, devices.viewerPhone);
+      await runTimers();
+      expect(sortedWakes()).toEqual(
+        [
+          `${devices.driverPhone.id}:sync`,
+          `${devices.driverTablet.id}:sync`,
+          `${devices.muterPhone.id}:sync`,
+        ].sort(),
+      );
+    });
   },
 );

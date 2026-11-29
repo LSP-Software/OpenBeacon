@@ -263,7 +263,11 @@ export const groupTrackingRouter = {
       ]);
       const result = transaction.data;
       if ("drives" in result && result.drives.accepted.length > 0) {
-        ctx.push?.drives({ groupId: input.groupId, driveIds: result.drives.accepted });
+        ctx.push?.drives({
+          groupId: input.groupId,
+          senderUserId: userId,
+          driveIds: result.drives.accepted,
+        });
       }
       if ("placeTransitions" in result) {
         ctx.push?.placeTransitions({
@@ -320,6 +324,14 @@ export const groupTrackingRouter = {
             ? null
             : tryCatch(readDriveAlertsSince({ cursor: driveAlertsCursor, db: ctx.db, userId })),
         ]);
+      if (crashAlerts?.error) {
+        const code = errorCode(crashAlerts.error);
+        console.error(`[crash-alerts] could not read the catch-up${code ? ` (${code})` : ""}`);
+      }
+      if (driveAlerts?.error) {
+        const code = errorCode(driveAlerts.error);
+        console.error(`[drive-alerts] could not read the catch-up${code ? ` (${code})` : ""}`);
+      }
       const catchUpFields = {
         ...(notices && !notices.error ? { notices: notices.data } : {}),
         ...(crashAlerts && !crashAlerts.error ? { crashAlerts: crashAlerts.data } : {}),

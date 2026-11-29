@@ -46,9 +46,11 @@ export const PM_TILES_URL_EXPIRES_IN_SECONDS = 60 * 10;
 export const MAP_TILES_MANIFEST_CACHE_MS = 60_000;
 
 export const createManifestCache = <Manifest>({
+  name,
   now = Date.now,
   read,
 }: {
+  name: string;
   now?: () => number;
   read: () => Promise<Manifest | null>;
 }) => {
@@ -60,7 +62,7 @@ export const createManifestCache = <Manifest>({
 
     if (result.error) {
       if (cached) {
-        console.error("Could not refresh the map tiles manifest; serving the last known manifest");
+        console.error(`Could not refresh the ${name}; serving the last known one`);
         cached = { ...cached, expiresAt: now() + MAP_TILES_MANIFEST_CACHE_MS };
         return cached.manifest;
       }
@@ -84,6 +86,7 @@ export const createManifestCache = <Manifest>({
 };
 
 export const getMapTilesManifest = createManifestCache({
+  name: "map tiles manifest",
   read: async () =>
     (await readManifest({ bucket: mapEnv.MAP_S3_BUCKET_NAME, client: mapStorageClient }))
       ?.manifest ?? null,
@@ -121,6 +124,7 @@ export const createSignedPmtilesUrl = async (key: string) => {
 
 export const getSignedSpeedLimitPackUrls = createSpeedLimitPackUrls({
   readManifest: createManifestCache({
+    name: "speed limit packs manifest",
     read: async () =>
       (
         await readMirroredSpeedLimitPacks({

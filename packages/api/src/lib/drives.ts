@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import type z from "zod";
 import type { GroupWriteChecksDb } from "./groupWriteChecks.ts";
 import { assertActiveDevices, findGroupEpochs } from "./groupWriteChecks.ts";
+import { getGroupSharingStates } from "./locationSharing.ts";
 import {
   effectiveHistoryShareSql,
   HISTORY_RETENTION_MS,
@@ -17,8 +18,6 @@ export const DRIVES_PER_DEVICE_GROUP_DAY = 50;
 const HOUR_MS = 3_600_000;
 const HISTORY_RETENTION_HOURS = HISTORY_RETENTION_MS / HOUR_MS;
 
-type DrivesDb = GroupWriteChecksDb & Pick<Prisma.TransactionClient, "$queryRaw">;
-
 export const uploadDriveCopies = async ({
   db,
   drives,
@@ -28,7 +27,7 @@ export const uploadDriveCopies = async ({
   takeAllowance,
   userId,
 }: {
-  db: DrivesDb;
+  db: GroupWriteChecksDb & Pick<Prisma.TransactionClient, "$queryRaw">;
   drives: z.infer<typeof driveCopySchema>[];
   groupId: string;
   joinedEpochNumber: number;
@@ -45,16 +44,24 @@ export const uploadDriveCopies = async ({
     groupId,
     joinedEpochNumber,
   });
+  const sharing = await getGroupSharingStates(db, groupId);
   const expired = drives.filter((drive) => !foundEpochIds.has(drive.epochId));
+  const current = drives.filter((drive) => foundEpochIds.has(drive.epochId));
+  const sharingStopped = current.filter((drive) => {
+    const state = sharing.find(
+      (device) => device.deviceId === drive.senderDeviceId && device.userId === userId,
+    );
+    return !state || state.paused;
+  });
   const { firstHour, nowHour } = await readUploaderHistoryWindow(db, { groupId, userId });
-  const outsideWindow = drives.filter(
+  const outsideWindow = current.filter(
     (drive) =>
-      foundEpochIds.has(drive.epochId) &&
+      !sharingStopped.includes(drive) &&
       (drive.startHour < Math.max(firstHour, nowHour - HISTORY_RETENTION_HOURS) ||
         drive.startHour > nowHour + 1),
   );
-  const inWindow = drives.filter(
-    (drive) => foundEpochIds.has(drive.epochId) && !outsideWindow.includes(drive),
+  const inWindow = current.filter(
+    (drive) => !sharingStopped.includes(drive) && !outsideWindow.includes(drive),
   );
   const stored =
     inWindow.length === 0
@@ -63,7 +70,8 @@ export const uploadDriveCopies = async ({
           (
             await db.$queryRaw<Array<{ driveId: string }>>(Prisma.sql`
               SELECT "driveId" FROM "DriveCopy"
-              WHERE "groupId" = ${groupId} AND "driveId" = ANY(${inWindow.map(({ driveId }) => driveId)}::text[])
+              WHERE "groupId" = ${groupId} AND "senderUserId" = ${userId}
+                AND "driveId" = ANY(${inWindow.map(({ driveId }) => driveId)}::text[])
             `)
           ).map(({ driveId }) => driveId),
         );
@@ -95,7 +103,7 @@ export const uploadDriveCopies = async ({
                 ${charged.map(({ ciphertext }) => ciphertext)}::text[]
               ) AS "row"("driveId", "epochId", "senderDeviceId", "startHour", "nonce", "ciphertext")
               ORDER BY "driveId"
-              ON CONFLICT ("groupId", "driveId") DO NOTHING
+              ON CONFLICT ("groupId", "senderUserId", "driveId") DO NOTHING
               RETURNING "driveId"
             `)
           ).map(({ driveId }) => driveId),
@@ -109,7 +117,9 @@ export const uploadDriveCopies = async ({
   }
   return {
     accepted: charged.filter((drive) => inserted.has(drive.driveId)).map(({ driveId }) => driveId),
-    discarded: [...outsideWindow, ...overAllowance].map(({ driveId }) => driveId),
+    discarded: [...sharingStopped, ...outsideWindow, ...overAllowance].map(
+      ({ driveId }) => driveId,
+    ),
     duplicates: [...inWindow.filter((drive) => stored.has(drive.driveId)), ...raced].map(
       ({ driveId }) => driveId,
     ),
@@ -126,7 +136,7 @@ export const readGroupDrives = async ({
   limit,
   toHour,
 }: {
-  cursor: { driveId: string; startHour: number } | undefined;
+  cursor: { driveId: string; senderUserId: string; startHour: number } | undefined;
   db: Pick<Prisma.TransactionClient, "$queryRaw">;
   fromHour: number;
   groupId: string;
@@ -169,10 +179,10 @@ export const readGroupDrives = async ({
       AND "drive"."startHour" >= ${historyFirstHourSql(nowHour, windowHour)}
       ${
         cursor
-          ? Prisma.sql`AND ("drive"."startHour", "drive"."driveId") > (${cursor.startHour}::int4, ${cursor.driveId})`
+          ? Prisma.sql`AND ("drive"."startHour", "drive"."driveId", "drive"."senderUserId") > (${cursor.startHour}::int4, ${cursor.driveId}, ${cursor.senderUserId})`
           : Prisma.empty
       }
-    ORDER BY "drive"."startHour", "drive"."driveId"
+    ORDER BY "drive"."startHour", "drive"."driveId", "drive"."senderUserId"
     LIMIT ${limit}
   `);
   const last = rows.at(-1);
@@ -182,7 +192,9 @@ export const readGroupDrives = async ({
       ciphertext: encodeBase64(payload.subarray(XCHACHA20_NONCE_LENGTH)),
       nonce: encodeBase64(payload.subarray(0, XCHACHA20_NONCE_LENGTH)),
     })),
-    cursor: last ? { driveId: last.driveId, startHour: last.startHour } : null,
+    cursor: last
+      ? { driveId: last.driveId, senderUserId: last.senderUserId, startHour: last.startHour }
+      : null,
     hasMore: rows.length === limit,
   };
 };

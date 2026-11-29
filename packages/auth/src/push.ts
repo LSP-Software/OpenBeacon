@@ -174,7 +174,10 @@ export const createPushSender = ({
 
   const crashAlertRecipients = async (rowIds: string[]) => {
     const alerts = await db.crashAlert.findMany({
-      where: { id: { in: rowIds } },
+      where: {
+        id: { in: rowIds },
+        senderDevice: { revokedAt: null, activatedAt: { not: null } },
+      },
       select: { groupId: true, senderUserId: true, receivedAt: true },
     });
     const recipients = new Set<string>();
@@ -199,13 +202,15 @@ export const createPushSender = ({
 
   const driveRecipients = async ({
     groupId,
+    senderUserId,
     driveIds,
   }: {
     groupId: string;
+    senderUserId: string;
     driveIds: string[];
   }) => {
     const drives = await db.driveCopy.findMany({
-      where: { groupId, driveId: { in: driveIds } },
+      where: { groupId, senderUserId, driveId: { in: driveIds } },
       select: { senderUserId: true, receivedAt: true },
     });
     const recipients = new Set<string>();
@@ -352,7 +357,7 @@ export const createPushSender = ({
     groupEvents: (eventIds: string[]) => {
       if (eventIds.length > 0) wakeAfterSettle(() => groupEventRecipients(eventIds));
     },
-    drives: (drives: { groupId: string; driveIds: string[] }) => {
+    drives: (drives: { groupId: string; senderUserId: string; driveIds: string[] }) => {
       if (drives.driveIds.length > 0) wakeAfterSettle(() => driveRecipients(drives));
     },
     accountNotice: (noticeId: string) => wakeAfterSettle(() => accountNoticeRecipients(noticeId)),

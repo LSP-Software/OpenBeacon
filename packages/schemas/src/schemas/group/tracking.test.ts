@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { ENCRYPTED_CRASH_ALERT_LENGTH } from "@openbeacon/encryption";
 import {
+  groupTrackingDrivesSchema,
   groupTrackingGetLatestSchema,
   groupTrackingHistoryRangeSchema,
   groupTrackingPointSchema,
   groupTrackingPollSchema,
   groupTrackingUploadBatchSchema,
+  sendCrashAlertsSchema,
 } from "./tracking.ts";
 
 const validNonce = Buffer.alloc(24, 1).toString("base64");
@@ -201,4 +204,48 @@ test("history cursors outside PostgreSQL's bigint range are refused instead of f
   expect(range({ streamId: "9999999999999999999", pointId: "1" })).toBe(false);
   expect(range({ streamId: "1", pointId: "9223372036854775808" })).toBe(false);
   expect(range({ streamId: "1", pointId: "-9223372036854775809" })).toBe(false);
+});
+
+test("a crash alert send carries at most one copy for each group", () => {
+  const crashCopy = (groupId: string, messageId: string) => ({
+    ciphertext: Buffer.alloc(ENCRYPTED_CRASH_ALERT_LENGTH, 3).toString("base64"),
+    epochId: "epoch-1",
+    groupId,
+    messageId,
+    nonce: validNonce,
+  });
+  const sends = (copies: ReturnType<typeof crashCopy>[]) =>
+    sendCrashAlertsSchema.safeParse({ copies }).success;
+  expect(sends([crashCopy("family", "a".repeat(32)), crashCopy("work", "a".repeat(32))])).toBe(
+    true,
+  );
+  expect(sends([crashCopy("family", "a".repeat(32)), crashCopy("family", "b".repeat(32))])).toBe(
+    false,
+  );
+  expect(
+    sends(
+      Array.from({ length: 20 }, (_, index) => crashCopy("family", `${index}`.padStart(32, "0"))),
+    ),
+  ).toBe(false);
+});
+
+test("a drives cursor outside PostgreSQL's int4 range is refused instead of failing the query", () => {
+  const page = (startHour: number) =>
+    groupTrackingDrivesSchema.safeParse({
+      groupId: "group",
+      fromHour: 0,
+      toHour: 1,
+      cursor: { startHour, driveId: "a".repeat(32), senderUserId: "user-1" },
+    }).success;
+  expect(page(493_000)).toBe(true);
+  expect(page(-1)).toBe(false);
+  expect(page(2_147_483_648)).toBe(false);
+  expect(
+    groupTrackingDrivesSchema.safeParse({
+      groupId: "group",
+      fromHour: 0,
+      toHour: 1,
+      cursor: { startHour: 493_000, driveId: "a".repeat(32) },
+    }).success,
+  ).toBe(false);
 });

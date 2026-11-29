@@ -9,6 +9,7 @@ import {
   openDriveRecord,
   sealDriveRecord,
 } from "@openbeacon/encryption";
+import { deleteAccountRecords } from "../../lib/account-deletion.ts";
 import { withDeviceActive } from "../../lib/deviceContext.testUtil.ts";
 import { createTRPCRouter } from "../../trpcRuntime.ts";
 import { drivesRouter } from "../drivesRouter.ts";
@@ -20,11 +21,18 @@ const prefix = `drives-${crypto.randomUUID()}`;
 const driverId = `${prefix}-driver`;
 const viewerId = `${prefix}-viewer`;
 const lateId = `${prefix}-late`;
+const outsiderId = `${prefix}-outsider`;
+const lonerId = `${prefix}-loner`;
+const deleterId = `${prefix}-deleter`;
 const driverDeviceId = `${prefix}-driver-device`;
 const tabletDeviceId = `${prefix}-tablet-device`;
+const revokedDeviceId = `${prefix}-revoked-device`;
 const viewerDeviceId = `${prefix}-viewer-device`;
 const lateDeviceId = `${prefix}-late-device`;
-const users = [driverId, viewerId, lateId];
+const outsiderDeviceId = `${prefix}-outsider-device`;
+const lonerDeviceId = `${prefix}-loner-device`;
+const deleterDeviceId = `${prefix}-deleter-device`;
+const users = [driverId, viewerId, lateId, outsiderId, lonerId, deleterId];
 const groupIds = [`${prefix}-family`, `${prefix}-work`];
 const [familyId = "", workId = ""] = groupIds;
 const epochKeys = new Map(
@@ -121,6 +129,9 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
         { id: tabletDeviceId, userId: driverId },
         { id: viewerDeviceId, userId: viewerId },
         { id: lateDeviceId, userId: lateId },
+        { id: outsiderDeviceId, userId: outsiderId },
+        { id: lonerDeviceId, userId: lonerId },
+        { id: deleterDeviceId, userId: deleterId },
       ].map((device) => ({
         ...device,
         publicKey: createDeviceKeyPair().publicKey,
@@ -129,6 +140,18 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
         icon: "phone" as const,
         activatedAt: new Date(),
       })),
+    });
+    await prisma.userDevice.create({
+      data: {
+        id: revokedDeviceId,
+        userId: driverId,
+        publicKey: createDeviceKeyPair().publicKey,
+        publicKeyAlgorithm: "X25519",
+        name: "Old phone",
+        icon: "phone",
+        activatedAt: new Date(),
+        revokedAt: new Date(),
+      },
     });
     for (const groupId of groupIds) {
       await prisma.group.create({
@@ -160,7 +183,11 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
     await prisma.driveCopy.deleteMany({ where: { groupId: { in: groupIds } } });
     await prisma.user.updateMany({
       where: { id: { in: users } },
-      data: { historyShare: "MAXIMUM" },
+      data: { historyShare: "MAXIMUM", sharingPaused: false },
+    });
+    await prisma.userDevice.updateMany({
+      where: { userId: { in: users } },
+      data: { sharingPaused: false },
     });
     await prisma.groupMember.updateMany({
       where: { groupId: { in: groupIds } },
@@ -170,7 +197,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
   });
 
   afterAll(async () => {
-    await prisma.group.deleteMany({ where: { id: { in: groupIds } } });
+    await prisma.group.deleteMany({ where: { id: { startsWith: prefix } } });
     await prisma.user.deleteMany({ where: { id: { in: users } } });
     await prisma.$disconnect();
   });
@@ -391,6 +418,216 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
     });
     expect(
       (await prisma.driveCopy.findMany({ where: { groupId: workId } })).map(
+        ({ senderUserId }) => senderUserId,
+      ),
+    ).toEqual([driverId]);
+  });
+
+  test("a paused phone's Drives are discarded so it stops sending them", async () => {
+    await prisma.user.update({ where: { id: driverId }, data: { sharingPaused: true } });
+    const accountPaused = copy(record());
+    expect((await upload([accountPaused])).drives).toEqual({
+      accepted: [],
+      discarded: [accountPaused.driveId],
+      duplicates: [],
+      expired: [],
+    });
+    await prisma.user.update({ where: { id: driverId }, data: { sharingPaused: false } });
+
+    await prisma.userDevice.update({
+      where: { id: tabletDeviceId },
+      data: { sharingPaused: true },
+    });
+    const tabletPaused = copy(record(), { senderDeviceId: tabletDeviceId });
+    const sharing = copy(record());
+    expect(
+      (await upload([tabletPaused, sharing], { deviceId: tabletDeviceId })).drives,
+    ).toMatchObject({ accepted: [sharing.driveId], discarded: [tabletPaused.driveId] });
+    expect((await listDrives()).map(({ driveId }) => driveId)).toEqual([sharing.driveId]);
+  });
+
+  test("another member reusing a Drive ID doesn't block or replace the driver's Drive", async () => {
+    const drive = record();
+    const reused = copy(drive, { senderDeviceId: viewerDeviceId });
+    expect(
+      (await upload([reused], { userId: viewerId, deviceId: viewerDeviceId })).drives?.accepted,
+    ).toEqual([drive.driveId]);
+
+    expect((await upload([copy(drive)])).drives?.accepted).toEqual([drive.driveId]);
+    expect((await upload([copy(drive)])).drives?.duplicates).toEqual([drive.driveId]);
+    expect(
+      (await listDrives()).map(({ driveId, senderUserId }) => [senderUserId, driveId]).sort(),
+    ).toEqual(
+      [
+        [driverId, drive.driveId],
+        [viewerId, drive.driveId],
+      ].sort(),
+    );
+
+    await caller(viewerId, viewerDeviceId).drives.delete({ driveIds: [drive.driveId] });
+    expect((await listDrives()).map(({ senderUserId }) => senderUserId)).toEqual([driverId]);
+  });
+
+  test("Drives can only be sent from the uploader's own active devices", async () => {
+    await expect(
+      upload([copy(record(), { senderDeviceId: viewerDeviceId })]),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      upload([copy(record(), { senderDeviceId: revokedDeviceId })]),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await listDrives()).toEqual([]);
+  });
+
+  test("only current members can list a Group's Drives", async () => {
+    await upload([copy(record())]);
+    await expect(listDrives(familyId, outsiderId, outsiderDeviceId)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await prisma.groupMember.create({
+      data: { groupId: familyId, userId: outsiderId, role: "MEMBER", joinedEpochNumber: 1 },
+    });
+    expect(await listDrives(familyId, outsiderId, outsiderDeviceId)).toHaveLength(1);
+    await prisma.groupMember.deleteMany({ where: { groupId: familyId, userId: outsiderId } });
+    await expect(listDrives(familyId, outsiderId, outsiderDeviceId)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  test("paging walks every Drive once, in order, when start hours and Drive IDs tie", async () => {
+    const hour = nowHour() - 1;
+    const sameHour = Array.from({ length: 6 }, () => record(hour));
+    const earlier = [record(hour - 2), record(hour - 2)];
+    await upload([...sameHour, ...earlier].map((drive) => copy(drive)));
+    const [shared] = sameHour;
+    if (!shared) throw new Error("Missing Drive.");
+    await upload([copy(shared, { senderDeviceId: viewerDeviceId })], {
+      userId: viewerId,
+      deviceId: viewerDeviceId,
+    });
+
+    const seen: string[] = [];
+    let cursor: { driveId: string; senderUserId: string; startHour: number } | undefined;
+    let pages = 0;
+    for (;;) {
+      const page = await caller(viewerId, viewerDeviceId).groupTracking.drives({
+        groupId: familyId,
+        fromHour: nowHour() - 400,
+        toHour: nowHour() + 2,
+        limit: 2,
+        ...(cursor ? { cursor } : {}),
+      });
+      pages += 1;
+      seen.push(
+        ...page.drives.map(
+          ({ driveId, senderUserId, startHour }) => `${startHour}|${driveId}|${senderUserId}`,
+        ),
+      );
+      if (!page.hasMore || !page.cursor) break;
+      cursor = page.cursor;
+    }
+
+    const expected = [
+      ...[...sameHour, ...earlier].map(
+        (drive) => `${Math.floor(drive.start.time / HOUR_MS)}|${drive.driveId}|${driverId}`,
+      ),
+      `${hour}|${shared.driveId}|${viewerId}`,
+    ].sort((first, second) => (first < second ? -1 : first > second ? 1 : 0));
+    expect(seen).toEqual(expected);
+    expect(pages).toBe(5);
+  });
+
+  test("the last member leaving, and deleting an account, work with Drives and Crash alerts stored", async () => {
+    const lastId = `${prefix}-last`;
+    const soloId = `${prefix}-solo`;
+    const sharedId = `${prefix}-shared`;
+    const setUp = async (
+      groupId: string,
+      members: Array<{ userId: string; role: "OWNER" | "MEMBER" }>,
+    ) => {
+      await prisma.group.create({
+        data: {
+          id: groupId,
+          name: groupId,
+          groupMembers: {
+            create: members.map((member) => ({ ...member, joinedEpochNumber: 1 })),
+          },
+        },
+      });
+      await prisma.groupEpoch.create({
+        data: {
+          id: `${groupId}-epoch-1`,
+          groupId,
+          epochNumber: 1,
+          createdByDeviceId: driverDeviceId,
+          senderPublicKey: createDeviceKeyPair().publicKey,
+        },
+      });
+    };
+    const store = async (groupId: string, userId: string, senderDeviceId: string) => {
+      const sent = copy(record(), { senderDeviceId });
+      await prisma.driveCopy.create({
+        data: {
+          groupId,
+          driveId: sent.driveId,
+          epochId: `${groupId}-epoch-1`,
+          senderDeviceId,
+          senderUserId: userId,
+          startHour: sent.startHour,
+          payload: Buffer.from(sent.ciphertext, "base64"),
+          receivedAt: new Date(),
+        },
+      });
+      await prisma.crashAlert.create({
+        data: {
+          groupId,
+          messageId: sent.driveId,
+          epochId: `${groupId}-epoch-1`,
+          senderDeviceId,
+          senderUserId: userId,
+          payload: new Uint8Array(168),
+          receivedAt: new Date(),
+        },
+      });
+    };
+    await setUp(lastId, [{ userId: lonerId, role: "OWNER" }]);
+    await store(lastId, lonerId, lonerDeviceId);
+    const loner = await prisma.groupMember.findUniqueOrThrow({
+      where: { userId_groupId: { userId: lonerId, groupId: lastId } },
+    });
+    await caller(lonerId, lonerDeviceId).groupMembership.remove({
+      groupId: lastId,
+      memberId: loner.id,
+    });
+    expect(await prisma.group.count({ where: { id: lastId } })).toBe(0);
+
+    await setUp(soloId, [{ userId: deleterId, role: "OWNER" }]);
+    await setUp(sharedId, [
+      { userId: driverId, role: "OWNER" },
+      { userId: deleterId, role: "MEMBER" },
+    ]);
+    await store(soloId, deleterId, deleterDeviceId);
+    await store(sharedId, deleterId, deleterDeviceId);
+    await store(sharedId, driverId, driverDeviceId);
+    await prisma.user.update({
+      where: { id: deleterId },
+      data: { pendingDeletion: true, deletionDate: new Date(Date.now() - 60_000) },
+    });
+    expect(
+      await deleteAccountRecords({
+        db: prisma,
+        userId: deleterId,
+        imageUrlPrefix: "https://cdn.example/bucket",
+        securityAlerts: null,
+      }),
+    ).toBe(true);
+    expect(await prisma.group.count({ where: { id: soloId } })).toBe(0);
+    expect(
+      (await prisma.driveCopy.findMany({ where: { groupId: sharedId } })).map(
+        ({ senderUserId }) => senderUserId,
+      ),
+    ).toEqual([driverId]);
+    expect(
+      (await prisma.crashAlert.findMany({ where: { groupId: sharedId } })).map(
         ({ senderUserId }) => senderUserId,
       ),
     ).toEqual([driverId]);

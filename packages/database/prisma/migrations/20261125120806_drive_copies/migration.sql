@@ -10,11 +10,14 @@ CREATE TABLE "DriveCopy" (
     "receivedAt" TIMESTAMP(3) NOT NULL,
     "replacedAt" TIMESTAMP(3),
 
-    CONSTRAINT "DriveCopy_pkey" PRIMARY KEY ("groupId","driveId")
+    CONSTRAINT "DriveCopy_pkey" PRIMARY KEY ("groupId","senderUserId","driveId")
 );
 
 -- CreateIndex
 CREATE INDEX "DriveCopy_groupId_startHour_idx" ON "DriveCopy"("groupId", "startHour");
+
+-- CreateIndex
+CREATE INDEX "DriveCopy_groupId_receivedAt_idx" ON "DriveCopy"("groupId", "receivedAt");
 
 -- CreateIndex
 CREATE INDEX "DriveCopy_senderUserId_driveId_idx" ON "DriveCopy"("senderUserId", "driveId");

@@ -641,8 +641,9 @@ model DriveCopy {
   receivedAt     DateTime
   replacedAt     DateTime?
 
-  @@id([groupId, driveId])
+  @@id([groupId, senderUserId, driveId])
   @@index([groupId, startHour])
+  @@index([groupId, receivedAt])
   @@index([senderUserId, driveId])
   @@index([senderDeviceId])
   @@index([epochId])

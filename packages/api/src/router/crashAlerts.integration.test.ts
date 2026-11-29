@@ -470,5 +470,88 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
       });
       expect(await stored()).toEqual([viewerAlert.messageId]);
     });
+
+    test("one send carries at most one alert for each Group", async () => {
+      await expect(send([copy(crashMessage()), copy(crashMessage())])).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+      expect(await stored()).toEqual([]);
+    });
+
+    test("an alert under another Group's Epoch is expired and never stored", async () => {
+      const message = crashMessage();
+      const sent = await send([{ ...copy(message, { groupId: workId }), groupId: familyId }]);
+      expect(sent.accepted).toEqual([]);
+      expect(sent.expired).toEqual([{ groupId: familyId, messageId: message.messageId }]);
+      expect(await stored()).toEqual([]);
+    });
+
+    test("alerts from a removed device aren't shown, handed over or woken for", async () => {
+      const start = await catchUp(devices.viewerPhone, null);
+      const message = crashMessage();
+      await send(
+        [copy(message, { senderDeviceId: devices.driverTablet.id })],
+        devices.driverTablet,
+      );
+      await runTimers();
+      woken.splice(0);
+      const rows = await prisma.crashAlert.findMany({ where: { messageId: message.messageId } });
+      await prisma.userDevice.update({
+        where: { id: devices.driverTablet.id },
+        data: { revokedAt: new Date() },
+      });
+      try {
+        expect(await listed()).toEqual([]);
+        expect((await catchUp(devices.viewerPhone, start.cursor)).alerts).toEqual([]);
+        push.crashAlerts(rows.map(({ id }) => id));
+        await runTimers();
+        expect(woken).toEqual([]);
+      } finally {
+        await prisma.userDevice.update({
+          where: { id: devices.driverTablet.id },
+          data: { revokedAt: null },
+        });
+      }
+    });
+
+    test("a removed member can't read a Group's alerts", async () => {
+      await send([copy(crashMessage())]);
+      await prisma.groupMember.create({
+        data: {
+          groupId: familyId,
+          userId: outsiderId,
+          role: "MEMBER",
+          joinedEpochNumber: 1,
+          createdAt: new Date(Date.now() - 3_600_000),
+        },
+      });
+      expect(await listed(devices.outsiderPhone)).toHaveLength(1);
+      await prisma.groupMember.deleteMany({ where: { groupId: familyId, userId: outsiderId } });
+      await expect(listed(devices.outsiderPhone)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    test("the catch-up pages through more than 100 alerts without losing any", async () => {
+      const start = Date.now() - 10 * 60_000;
+      const messageIds = Array.from({ length: 105 }, () => randomId());
+      await prisma.crashAlert.createMany({
+        data: messageIds.map((messageId, index) => ({
+          groupId: familyId,
+          messageId,
+          epochId: `${familyId}-epoch-2`,
+          senderDeviceId: devices.driverPhone.id,
+          senderUserId: driverId,
+          payload: new Uint8Array(168),
+          receivedAt: new Date(start + index * 1_000),
+        })),
+      });
+      const cursor = encodeAlertsCursor({ createdAt: new Date(start - 60_000), id: "" });
+
+      const first = await catchUp(devices.viewerPhone, cursor);
+      expect(first.alerts.map(({ messageId }) => messageId)).toEqual(messageIds.slice(0, 100));
+      const second = await catchUp(devices.viewerPhone, first.cursor);
+      expect(second.alerts.map(({ messageId }) => messageId)).toEqual(messageIds.slice(99));
+      const third = await catchUp(devices.viewerPhone, second.cursor);
+      expect(third.alerts).toEqual([]);
+    });
   },
 );

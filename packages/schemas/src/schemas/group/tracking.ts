@@ -94,12 +94,9 @@ export const sendCrashAlertsSchema = z.object({
     .array(crashAlertCopySchema)
     .min(1)
     .max(20)
-    .refine(
-      (copies) =>
-        new Set(copies.map(({ groupId, messageId }) => `${groupId}|${messageId}`)).size ===
-        copies.length,
-      { message: "Each crash alert can only be sent once per group" },
-    ),
+    .refine((copies) => new Set(copies.map(({ groupId }) => groupId)).size === copies.length, {
+      message: "Each group can only get one crash alert per send",
+    }),
 });
 
 export const groupCrashAlertsSchema = z.object({ groupId: z.string().min(1) });
@@ -207,7 +204,13 @@ export const groupTrackingDrivesSchema = z
     groupId: z.string().min(1),
     fromHour: z.number().int().min(0).max(1_000_000),
     toHour: z.number().int().min(0).max(1_000_000),
-    cursor: z.object({ startHour: z.number().int(), driveId: driveIdSchema }).optional(),
+    cursor: z
+      .object({
+        startHour: z.number().int().min(0).max(1_000_000),
+        driveId: driveIdSchema,
+        senderUserId: z.string().min(1).max(128),
+      })
+      .optional(),
     limit: z.number().int().min(1).max(500).optional(),
   })
   .refine((range) => range.fromHour < range.toHour, {

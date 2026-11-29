@@ -79,7 +79,9 @@ const server = (pages: ListedDrive[][]) => {
       const last = drives.at(-1);
       return {
         drives,
-        cursor: last ? { driveId: last.driveId, startHour: last.startHour } : null,
+        cursor: last
+          ? { driveId: last.driveId, senderUserId: last.senderUserId, startHour: last.startHour }
+          : null,
         hasMore: index < pages.length - 1,
       };
     },
@@ -103,7 +105,11 @@ describe("loading a Group's Drives", () => {
     });
 
     expect(calls).toHaveLength(2);
-    expect(calls[1]?.cursor).toEqual({ driveId: first.driveId, startHour: startHour - 3 });
+    expect(calls[1]?.cursor).toEqual({
+      driveId: first.driveId,
+      senderUserId: "alice",
+      startHour: startHour - 3,
+    });
     expect(drives.map(({ record: read }) => read)).toEqual([second, first]);
     expect(drives[0]).toMatchObject({ senderUserId: "alice", senderDeviceId: "alice-phone" });
   });
@@ -155,6 +161,27 @@ describe("loading a Group's Drives", () => {
     expect(drives.map(({ record: read }) => read)).toEqual([marked]);
     expect(cache.list(groupId).map(({ driveId }) => driveId)).toEqual([kept.driveId]);
     expect(cache.list(groupId)[0]?.record?.passenger).toBe(true);
+  });
+
+  test("another member's copy with the same Drive ID doesn't hide the real one", async () => {
+    const cache = createDriveCache();
+    const real = record("2".repeat(32));
+    const reused = listed(real, { senderUserId: "mallory", senderDeviceId: "mallory-phone" });
+    const drives = await loadGroupDrives({
+      cache,
+      epochKeyFor,
+      ...server([[listed(real), reused]]),
+      groupId,
+      ...range,
+    });
+
+    expect(drives.map(({ senderUserId, record: read }) => [senderUserId, read])).toEqual(
+      expect.arrayContaining([
+        ["alice", real],
+        ["mallory", null],
+      ]),
+    );
+    expect(cache.list(groupId)).toHaveLength(2);
   });
 
   test("keeps cached Drives outside the loaded hours", async () => {
