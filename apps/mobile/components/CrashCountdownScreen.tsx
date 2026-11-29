@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import { Modal, Pressable, ScrollView, StatusBar, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useUses24HourClock } from "../hooks/useUses24HourClock.ts";
 import {
@@ -17,7 +17,28 @@ export const CrashCountdownScreen = () => {
   const { state, hidden } = useCrashCountdown();
   const [now, setNow] = useState(Date.now);
   const [failed, setFailed] = useState(false);
+  const [appliedLightIcons, setAppliedLightIcons] = useState<boolean | null>(null);
   const uses24HourClock = useUses24HourClock();
+  const visible = Boolean(state) && !hidden;
+  const lightIcons = state ? crashCountdownView(state, now).screen !== "testFinished" : true;
+
+  useEffect(() => {
+    if (!visible) {
+      setAppliedLightIcons(null);
+      return;
+    }
+    const entry = StatusBar.pushStackEntry({
+      barStyle: lightIcons ? "light-content" : "dark-content",
+      animated: false,
+    });
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setAppliedLightIcons(lightIcons));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      StatusBar.popStackEntry(entry);
+    };
+  }, [visible, lightIcons]);
 
   useEffect(() => {
     setNow(Date.now());
@@ -49,7 +70,8 @@ export const CrashCountdownScreen = () => {
 
   return (
     <Modal
-      visible={!hidden}
+      key={String(lightIcons)}
+      visible={!hidden && appliedLightIcons === lightIcons}
       animationType="none"
       statusBarTranslucent
       navigationBarTranslucent
