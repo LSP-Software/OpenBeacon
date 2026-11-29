@@ -8,17 +8,13 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
-import {
-  SPEED_LIMIT_PACKS_PREFIX,
-  type SpeedLimitPackManifest,
-  speedLimitPackManifestSchema,
-} from "@openbeacon/map-tiles";
+import { type SpeedLimitPackManifest, speedLimitPackManifestSchema } from "@openbeacon/map-tiles";
 import { tryCatch } from "@openbeacon/shared";
 import { z } from "zod";
 
 const GEOFABRIK_INDEX_URL = "https://download.geofabrik.de/index-v1.json";
 const USER_AGENT = "openbeacon-speed-limit-packs/1 (+https://openbeacon.net)";
-const MANIFEST_KEY = `${SPEED_LIMIT_PACKS_PREFIX}manifest.json`;
+const MANIFEST_KEY = "manifest.json";
 
 const continentSchema = z.object({
   continent: z.string().min(1),
@@ -131,7 +127,7 @@ export const findUnusedKeys = ({
   const used = new Set([
     MANIFEST_KEY,
     ...manifests.flatMap(({ boundaries, regions }) =>
-      [boundaries, ...regions].map(({ path }) => `${SPEED_LIMIT_PACKS_PREFIX}${path}`),
+      [boundaries, ...regions].map(({ path }) => path),
     ),
   ]);
 
@@ -153,6 +149,7 @@ const createClient = () => {
     bucket: env.SPEED_LIMIT_PACKS_S3_BUCKET_NAME,
     client: new S3Client({
       endpoint: env.SPEED_LIMIT_PACKS_S3_ENDPOINT,
+      forcePathStyle: true,
       region: env.SPEED_LIMIT_PACKS_S3_REGION,
       credentials: {
         accessKeyId: env.SPEED_LIMIT_PACKS_S3_ACCESS_KEY_ID,
@@ -169,7 +166,7 @@ const uploadPacks = async (outDir: string) => {
   const continent = continentSchema.parse(await Bun.file(join(outDir, "regions.json")).json());
 
   for (const region of continent.regions) {
-    const key = `${SPEED_LIMIT_PACKS_PREFIX}${getPackPath(region)}`;
+    const key = getPackPath(region);
     const existing = await tryCatch(
       client.send(new HeadObjectCommand({ Bucket: bucket, Key: key })),
     );
@@ -224,9 +221,7 @@ const publishManifest = async ({ build, files }: { build: string; files: string[
   });
 
   for (const region of manifest.regions) {
-    const head = await client.send(
-      new HeadObjectCommand({ Bucket: bucket, Key: `${SPEED_LIMIT_PACKS_PREFIX}${region.path}` }),
-    );
+    const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: region.path }));
     if (head.ContentLength !== region.size) {
       throw new Error(`${region.path} is missing or the wrong size in the bucket`);
     }
@@ -235,7 +230,7 @@ const publishManifest = async ({ build, files }: { build: string; files: string[
   await client.send(
     new PutObjectCommand({
       Bucket: bucket,
-      Key: `${SPEED_LIMIT_PACKS_PREFIX}${boundaries.path}`,
+      Key: boundaries.path,
       Body: boundariesBody,
       ContentType: "application/json",
       CacheControl: "public, max-age=31536000, immutable",
@@ -271,11 +266,7 @@ const publishManifest = async ({ build, files }: { build: string; files: string[
   let token: string | undefined;
   do {
     const page = await client.send(
-      new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: SPEED_LIMIT_PACKS_PREFIX,
-        ContinuationToken: token,
-      }),
+      new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }),
     );
     keys.push(...(page.Contents ?? []).flatMap(({ Key }) => (Key ? [Key] : [])));
     token = page.IsTruncated ? page.NextContinuationToken : undefined;

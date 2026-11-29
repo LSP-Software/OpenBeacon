@@ -2,7 +2,7 @@ import { GetObjectCommand, PutObjectCommand, type S3Client } from "@aws-sdk/clie
 import { tryCatch } from "@openbeacon/shared";
 import { z } from "zod";
 
-export const SPEED_LIMIT_PACKS_PUBLIC_URL = "https://cdn.openbeacon.net/speed-limits/";
+export const SPEED_LIMIT_PACKS_PUBLIC_URL = "https://cdn.openbeacon.net/file/ob-speed-limits/";
 export const SPEED_LIMIT_PACKS_MANIFEST_URL = `${SPEED_LIMIT_PACKS_PUBLIC_URL}manifest.json`;
 export const SPEED_LIMIT_PACKS_MANIFEST_KEY = "speed-limits-manifest.json";
 export const SPEED_LIMIT_PACKS_PREFIX = "speed-limits/";

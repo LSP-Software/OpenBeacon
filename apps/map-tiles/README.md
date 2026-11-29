@@ -57,7 +57,7 @@ After a rollback the bad map is in the other slot. The manifest records its buil
 
 ## Speed limit packs
 
-The service also mirrors the Speed limit packs we publish at `https://cdn.openbeacon.net/speed-limits/manifest.json` (built by `apps/speed-limit-packs`). It checks once a day, from when it starts, and retries after 1 hour, doubling up to a day, when a check fails. There is no setting and no region list: it mirrors every region.
+The service also mirrors the Speed limit packs we publish at `https://cdn.openbeacon.net/file/ob-speed-limits/manifest.json` (built by `apps/speed-limit-packs`). It checks once a day, from when it starts, and retries after 1 hour, doubling up to a day, when a check fails. There is no setting and no region list: it mirrors every region.
 
 - Each file is stored as `speed-limits/<region>-<sha256 prefix>.obsl` (and `speed-limits/boundaries-<sha256 prefix>.json`), so a live file is never overwritten. A file already in the bucket with the right size and SHA-256 is kept, so a mirror that stopped part-way resumes where it left off.
 - Each download is hashed as it streams into the bucket. A file that doesn't match the manifest is deleted and the check fails.

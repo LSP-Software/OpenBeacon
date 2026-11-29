@@ -120,19 +120,19 @@ describe("findUnusedKeys", () => {
     expect(
       findUnusedKeys({
         keys: [
-          "speed-limits/manifest.json",
-          "speed-limits/boundaries-new.json",
-          "speed-limits/boundaries-old.json",
-          "speed-limits/boundaries-older.json",
-          "speed-limits/packs/uk-new.obsl",
-          "speed-limits/packs/uk-old.obsl",
-          "speed-limits/packs/uk-failed-run.obsl",
+          "manifest.json",
+          "boundaries-new.json",
+          "boundaries-old.json",
+          "boundaries-older.json",
+          "packs/uk-new.obsl",
+          "packs/uk-old.obsl",
+          "packs/uk-failed-run.obsl",
         ],
         manifests: [
           { boundaries: { path: "boundaries-new.json" }, regions: [{ path: "packs/uk-new.obsl" }] },
           { boundaries: { path: "boundaries-old.json" }, regions: [{ path: "packs/uk-old.obsl" }] },
         ],
       }),
-    ).toEqual(["speed-limits/boundaries-older.json", "speed-limits/packs/uk-failed-run.obsl"]);
+    ).toEqual(["boundaries-older.json", "packs/uk-failed-run.obsl"]);
   });
 });

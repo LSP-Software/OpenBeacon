@@ -1,6 +1,6 @@
-export const apiCompatibilityLevel = 20;
-export const minClientApiCompatibilityLevel = 18;
-export const minServerApiCompatibilityLevel = 20;
+export const apiCompatibilityLevel = 16;
+export const minClientApiCompatibilityLevel = 16;
+export const minServerApiCompatibilityLevel = 16;
 
 export const apiCompatibilityLevelHeader = "x-openbeacon-api-compatibility-level";
 export const minClientApiCompatibilityLevelHeader =
