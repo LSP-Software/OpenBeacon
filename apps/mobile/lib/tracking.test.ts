@@ -1447,6 +1447,25 @@ describe("tracking service", () => {
       expect(queuedDrives).toEqual([]);
     });
 
+    test("a refused transition doesn't drop a Drive queued for the same group", async () => {
+      pendingCiphertexts = [createQueueItem({ clientPointId: "p1", groupId: "group-1", id: 1 })];
+      queuedTransitions = [transition(t1)];
+      queuedDrives = [queuedDrive(11)];
+      uploadGroup = async (input) => {
+        if (input.placeTransitions) {
+          throw Object.assign(new Error("Bad request"), { data: { code: "BAD_REQUEST" } });
+        }
+        return placeAnswer(input);
+      };
+      await flushPendingTrackingPoints();
+      expect(deletedTransitions).toEqual([[t1]]);
+      expect(queuedDrives).toEqual([]);
+      expect(uploadCalls.filter((call) => call.drives && call.placeTransitions)).toHaveLength(1);
+      expect(uploadCalls.filter((call) => call.drives && !call.placeTransitions)).toEqual([
+        expect.objectContaining({ groupId: "group-1", points: [] }),
+      ]);
+    });
+
     test("Drives from an earlier device or the server would refuse are dropped, never sent", async () => {
       queuedDrives = [
         queuedDrive(5, "group-1", "device-0"),

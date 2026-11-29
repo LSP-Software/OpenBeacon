@@ -351,13 +351,15 @@ const AccountScreen = () => {
               historyShare.setting ? historyShareLabel(historyShare.setting.account) : undefined
             }
           />
-          <ListRow
-            title="Drive detection"
-            icon={CarIcon}
-            iconColor="teal"
-            href="/account/drive-detection"
-            value={driveDetection ? "On" : "Off"}
-          />
+          {Platform.OS === "android" ? (
+            <ListRow
+              title="Drive detection"
+              icon={CarIcon}
+              iconColor="teal"
+              href="/account/drive-detection"
+              value={driveDetection ? "On" : "Off"}
+            />
+          ) : null}
           <ListRow
             title="Save battery while moving"
             icon={BatteryMediumIcon}

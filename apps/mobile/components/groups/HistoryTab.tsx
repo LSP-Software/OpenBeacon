@@ -289,11 +289,8 @@ const HistoryTab = ({
                         )}
                         style={groupedRowStyle(index, items.length)}
                       >
-                        <View
-                          className="size-11 items-center justify-center rounded-full"
-                          style={{ backgroundColor: "#7A1240" }}
-                        >
-                          <Icon as={CarIcon} size={22} className="text-white" />
+                        <View className="size-11 items-center justify-center rounded-full bg-primary-soft">
+                          <Icon as={CarIcon} size={22} className="text-primary-soft-foreground" />
                         </View>
                         <View className="flex-1 gap-1">
                           <Text className="text-foreground">{item.title}</Text>
@@ -302,16 +299,16 @@ const HistoryTab = ({
                               {item.chips.map((chip, chipIndex) => (
                                 <View
                                   key={chip}
-                                  className="flex-row items-center gap-1 rounded-lg px-1.5 py-0.5"
-                                  style={{ backgroundColor: "#F4DDE6" }}
+                                  className="flex-row items-center gap-1 rounded-lg bg-primary-soft px-1.5 py-0.5"
                                 >
                                   {chipIcons[chipIndex] ? (
-                                    <Icon as={chipIcons[chipIndex]} size={13} color="#7A1240" />
+                                    <Icon
+                                      as={chipIcons[chipIndex]}
+                                      size={13}
+                                      className="text-primary-soft-foreground"
+                                    />
                                   ) : null}
-                                  <Text
-                                    className="text-sm font-semibold"
-                                    style={{ color: "#7A1240" }}
-                                  >
+                                  <Text className="text-sm font-semibold text-primary-soft-foreground">
                                     {chip}
                                   </Text>
                                 </View>

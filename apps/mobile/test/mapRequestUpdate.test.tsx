@@ -39,6 +39,7 @@ mock.module("../components/ui/Button.tsx", () => ({
   }) => React.createElement("mock-button", { disabled, loading, onPress }, children),
 }));
 mock.module("../hooks/useUnits.ts", () => ({ useUnits: () => ({ speed: "mph", distance: "mi" }) }));
+mock.module("../hooks/useUses24HourClock.ts", () => ({ useUses24HourClock: () => true }));
 mock.module("../hooks/useTimeSince.ts", () => ({
   useTimeSince: (timestamp: string | null) => (timestamp ? "1 min ago" : null),
 }));

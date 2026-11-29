@@ -1,4 +1,4 @@
-import type { DriveRecord, DrivingEvent } from "@openbeacon/encryption";
+import { type DriveRecord, DRIVING_EVENT_TYPES, type DrivingEvent } from "@openbeacon/encryption";
 import { drivingEventName, drivingScore } from "./drivingScore.ts";
 import {
   describeSpeedLimit,
@@ -34,15 +34,21 @@ export const drivingScoreReason = (
 ): string | null => {
   const score = drivingScore(record);
   if (!score) return null;
-  const count = score.costs.reduce((total, cost) => total + cost.count, 0);
+  const counts = DRIVING_EVENT_TYPES.filter(
+    (type) => type !== "SPEEDING" || record.speedLimitsChecked,
+  )
+    .map((type) =>
+      Math.max(record.counts[type], record.events.filter((event) => event.type === type).length),
+    )
+    .filter((count) => count > 0);
+  const count = counts.reduce((total, typeCount) => total + typeCount, 0);
   const distance = formatDistance(record.checkedDistance, distanceUnit);
-  const [most] = score.costs;
-  if (count === 0 || !most) return `No possible Driving events in ${distance}.`;
+  if (count === 0) return `No possible Driving events in ${distance}.`;
   const events = count === 1 ? "1 possible Driving event" : `${count} possible Driving events`;
+  const [most] = score.costs;
+  if (!most || counts.length === 1) return `${events} in ${distance}.`;
   const name = drivingEventName(most.type);
-  return score.costs.length === 1
-    ? `${events} in ${distance}.`
-    : `${events} in ${distance}. ${name[0]?.toUpperCase()}${name.slice(1)} counted most.`;
+  return `${events} in ${distance}. ${name[0]?.toUpperCase()}${name.slice(1)} counted most.`;
 };
 
 export const drivingEventLines = (event: DrivingEvent, speedUnit: SpeedUnit) => {

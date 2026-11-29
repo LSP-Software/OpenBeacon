@@ -212,7 +212,7 @@ const AboutScreen = () => {
           <View className="gap-2">
             <ListSection
               title="Speed limit data"
-              footer={`Speed limits for the region this ${thisDeviceNoun()} is in are downloaded on Wi-Fi while Drive detection is on, up to ${speedLimitPackBudgetMb} MB, so drives can be checked for speeding here. When that space is full, the region you were in longest ago is removed first. Speed limit data is deleted when you sign out or turn Drive detection off. Speed limits © OpenStreetMap contributors, available under the Open Database Licence.`}
+              footer={`Speed limits for the region this ${thisDeviceNoun()} is in are downloaded on Wi-Fi while Drive detection is on, up to ${speedLimitPackBudgetMb} MB, so drives can be checked for speeding here. When that space is full, the region you were in longest ago is removed first. Speed limit data is deleted when you sign out or turn Drive detection off. Speed limits © OpenStreetMap contributors, available under the Open Database Licence. Default speed limits from osm-legal-default-speeds, based on the OpenStreetMap wiki (CC BY-SA 2.0).`}
             >
               <ListRow
                 title="Speed limit data"
@@ -261,7 +261,7 @@ const AboutScreen = () => {
             {
               label: "Licences and attribution",
               footer:
-                "OpenBeacon is open source software. Map and speed limit data © OpenStreetMap contributors, available under the Open Database Licence. Map rendering uses MapLibre React Native (MIT). Map styles and bundled assets are from Protomaps. Bundled Noto fonts are © 2022 The Noto Project Authors and licensed under the SIL Open Font License 1.1. Bundled sprites include Mapzen artwork © 2017 Mapzen, licensed under MIT.",
+                "OpenBeacon is open source software. Map and speed limit data © OpenStreetMap contributors, available under the Open Database Licence. Default speed limits from osm-legal-default-speeds, based on the OpenStreetMap wiki (CC BY-SA 2.0). Map rendering uses MapLibre React Native (MIT). Map styles and bundled assets are from Protomaps. Bundled Noto fonts are © 2022 The Noto Project Authors and licensed under the SIL Open Font License 1.1. Bundled sprites include Mapzen artwork © 2017 Mapzen, licensed under MIT.",
               settings: [
                 {
                   label: "OpenBeacon licence",
@@ -272,6 +272,11 @@ const AboutScreen = () => {
                   label: "OpenStreetMap copyright and licence",
                   icon: ScaleIcon,
                   href: "https://www.openstreetmap.org/copyright",
+                },
+                {
+                  label: "Default speed limits source and licence",
+                  icon: ScaleIcon,
+                  href: "https://wiki.openstreetmap.org/wiki/Default_speed_limits",
                 },
                 {
                   label: "Map asset licences and sources",

@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn.ts";
+import { useColors } from "../../lib/theme.ts";
 import { formatDriveDuration } from "../../lib/driveFormat.ts";
 import { type DistanceUnit, formatDistance, formatSpeed, type SpeedUnit } from "../../lib/units.ts";
 import {
@@ -90,6 +91,7 @@ export const WeeklyDrivingReport = <Drive extends { driveId: string; record: Dri
   units: { distance: DistanceUnit; speed: SpeedUnit };
 }) => {
   const insets = useSafeAreaInsets();
+  const { palette } = useColors();
   const possessive = isOwn ? "your" : `${name}’s`;
   const subject = isOwn ? "You" : name;
   const covered = report !== null && report.firstVisibleDay > 0;
@@ -285,7 +287,9 @@ export const WeeklyDrivingReport = <Drive extends { driveId: string; record: Dri
                 className={cn("w-full rounded-md", day.score === null && "bg-border")}
                 style={{
                   height: day.drives > 0 ? Math.min(day.drives, 4) * 18 : 3,
-                  ...(day.score === null ? {} : { backgroundColor: scoreColor(day.score) }),
+                  ...(day.score === null
+                    ? {}
+                    : { backgroundColor: scoreColor(day.score, palette) }),
                 }}
               />
               <Text className="text-xs text-secondary">{weekDayLetter(weekday)}</Text>
@@ -349,8 +353,10 @@ export const WeeklyDrivingReport = <Drive extends { driveId: string; record: Dri
             <Text className="text-sm font-semibold text-foreground">
               Speeding checked on {driving.speedingChecked.checked} of{" "}
               {countLabel(driving.speedingChecked.of, "drive")}.
-            </Text>{" "}
-            The other roads have no known speed limit, so they never count as speeding.
+            </Text>
+            {driving.speedingChecked.checked < driving.speedingChecked.of
+              ? " Speed limits weren’t available for the other drives, so speeding wasn’t counted on them."
+              : null}
           </Text>
         </View>
 
@@ -373,9 +379,13 @@ export const WeeklyDrivingReport = <Drive extends { driveId: string; record: Dri
               <Pressable
                 key={drive.driveId}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: !row.canOpen }}
                 disabled={!row.canOpen}
                 onPress={() => onOpen(drive)}
-                className="flex-row items-center gap-3 border-b border-border px-4 py-3"
+                className={cn(
+                  "flex-row items-center gap-3 border-b border-border px-4 py-3",
+                  !row.canOpen && "opacity-50",
+                )}
               >
                 <Text className="w-16 text-sm font-semibold text-foreground">
                   {weekDayDate(report.monday, weekday).replace(/ \S+$/, "")}

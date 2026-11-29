@@ -109,3 +109,13 @@ export const loadGroupDrives = async ({
         (second.record?.start.time ?? 0) - (first.record?.start.time ?? 0),
     );
 };
+
+const userDriveCaches = new Map<string, ReturnType<typeof createDriveCache>>();
+
+export const driveCacheFor = (userId: string) => {
+  const cache = userDriveCaches.get(userId) ?? createDriveCache();
+  userDriveCaches.set(userId, cache);
+  return cache;
+};
+
+export const clearDriveCaches = () => userDriveCaches.clear();

@@ -1165,26 +1165,14 @@ const flushPendingTrackingPointsInternal = async (
     afterId = pending[pending.length - 1]?.id ?? afterId;
   }
   if (!signal.aborted) {
-    const aloneGroups = new Map<
-      string,
-      { drives: QueuedDrive[]; transitions: QueuedPlaceTransition[] }
-    >();
-    const aloneGroup = (groupId: string) => {
-      const group = aloneGroups.get(groupId) ?? { drives: [], transitions: [] };
-      aloneGroups.set(groupId, group);
-      return group;
-    };
-    for (const [groupId, transitions] of [...round.transitions, ...round.retryAlone]) {
-      aloneGroup(groupId).transitions.push(...transitions);
-    }
-    for (const [groupId, drives] of [...round.drives, ...round.retryDrivesAlone]) {
-      aloneGroup(groupId).drives.push(...drives);
-    }
-    const alone = await Promise.allSettled(
-      [...aloneGroups].map(([groupId, { drives, transitions }]) =>
-        uploadPlaceTransitionsAlone(trackingModule, round, groupId, transitions, drives, signal),
+    const alone = await Promise.allSettled([
+      ...[...round.transitions, ...round.retryAlone].map(([groupId, transitions]) =>
+        uploadPlaceTransitionsAlone(trackingModule, round, groupId, transitions, [], signal),
       ),
-    );
+      ...[...round.drives, ...round.retryDrivesAlone].map(([groupId, drives]) =>
+        uploadPlaceTransitionsAlone(trackingModule, round, groupId, [], drives, signal),
+      ),
+    ]);
     failed ||= alone.some((result) => result.status === "rejected");
     if (round.accountSync && !signal.aborted) {
       await settleAccountSync(trackingModule, round.accountSync);

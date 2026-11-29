@@ -1,6 +1,7 @@
 import type { DriveRecord } from "@openbeacon/encryption";
 import type { ReactNode } from "react";
 import type { useGroupDrives } from "../../hooks/useGroupDrives.ts";
+import type { useTimelineDays } from "../../hooks/useTimeline.ts";
 import type { driveListDays } from "../../lib/driveList.ts";
 import type { LoadedDrive } from "../../lib/driveLoad.ts";
 import { formatTimelineDate } from "../../lib/timelineClock.ts";
@@ -14,6 +15,7 @@ export const TimelineDrivesView = ({
   formatClock,
   groupName,
   header,
+  historyQuery,
   name,
   onOpen,
   onSwitchDevice,
@@ -28,6 +30,7 @@ export const TimelineDrivesView = ({
   formatClock: (time: number) => string;
   groupName: string;
   header: ReactNode;
+  historyQuery: ReturnType<typeof useTimelineDays>["query"];
   name: string | undefined;
   onOpen: (drive: LoadedDrive & { record: DriveRecord }) => void;
   onSwitchDevice: (deviceId: string) => void;
@@ -40,38 +43,41 @@ export const TimelineDrivesView = ({
     title: string;
   };
   top: number;
-}) => (
-  <DrivesList
-    days={days}
-    emptyText={
-      personId
-        ? `No drives from ${name ?? "this person"} in the history shared with ${groupName}.`
-        : "Choose someone above to see their drives."
-    }
-    footer={
-      query.isError ? (
-        <ProblemNote
-          message="Couldn’t load drives. Check your connection and try again."
-          loading={query.isFetching}
-          onRetry={() => void query.refetch()}
-        />
-      ) : null
-    }
-    formatClock={formatClock}
-    header={header}
-    loading={personId !== null && query.isPending}
-    onOpen={onOpen}
-    otherDeviceNote={(day, other) => {
-      const otherName = deviceName(other.deviceId);
-      const when =
-        localDayOf(Date.now()).key === day.key ? "today" : `on ${formatTimelineDate(day.start)}`;
-      return {
-        label: `${otherName} recorded ${other.count === 1 ? "1 drive" : `${other.count} drives`} ${when} too. Switch to ${otherName} to see ${other.count === 1 ? "it" : "them"}.`,
-        onPress: () => onSwitchDevice(other.deviceId),
-      };
-    }}
-    placeName={placeName}
-    rowOf={rowOf}
-    top={top}
-  />
-);
+}) => {
+  const historyFailed = historyQuery.isError && query.isPending;
+  return (
+    <DrivesList
+      days={days}
+      emptyText={
+        personId
+          ? `No drives from ${name ?? "this person"} in the history shared with ${groupName}.`
+          : "Choose someone above to see their drives."
+      }
+      footer={
+        query.isError || historyFailed ? (
+          <ProblemNote
+            message="Couldn’t load drives. Check your connection and try again."
+            loading={historyFailed ? historyQuery.isFetching : query.isFetching}
+            onRetry={() => void (historyFailed ? historyQuery.refetch() : query.refetch())}
+          />
+        ) : null
+      }
+      formatClock={formatClock}
+      header={header}
+      loading={personId !== null && query.isPending && !historyFailed}
+      onOpen={onOpen}
+      otherDeviceNote={(day, other) => {
+        const otherName = deviceName(other.deviceId);
+        const when =
+          localDayOf(Date.now()).key === day.key ? "today" : `on ${formatTimelineDate(day.start)}`;
+        return {
+          label: `${otherName} recorded ${other.count === 1 ? "1 drive" : `${other.count} drives`} ${when} too. Switch to ${otherName} to see ${other.count === 1 ? "it" : "them"}.`,
+          onPress: () => onSwitchDevice(other.deviceId),
+        };
+      }}
+      placeName={placeName}
+      rowOf={rowOf}
+      top={top}
+    />
+  );
+};

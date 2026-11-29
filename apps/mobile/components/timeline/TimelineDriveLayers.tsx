@@ -57,18 +57,28 @@ export const TimelineDriveLayers = ({
           />
         </GeoJSONSource>
       ) : null}
-      {events.map((event) => (
+      {events.map((event, index) => (
         <DrivingEventMarker
-          key={`${appTheme}:${driveId}:${event.type}:${event.timeOffset}`}
+          // biome-ignore lint/suspicious/noArrayIndexKey: another member's phone can send two identical events, so only the index keeps each marker's key and annotation id unique
+          key={`${appTheme}:${driveId}:${index}:${event.type}:${event.timeOffset}`}
           driveId={driveId}
           event={event}
+          index={index}
         />
       ))}
     </>
   );
 };
 
-const DrivingEventMarker = ({ driveId, event }: { driveId: string; event: DrivingEvent }) => {
+const DrivingEventMarker = ({
+  driveId,
+  event,
+  index,
+}: {
+  driveId: string;
+  event: DrivingEvent;
+  index: number;
+}) => {
   const annotationRef = useRef<ViewAnnotationRef>(null);
   const label = DRIVING_EVENT_LOOK[event.type].label;
 
@@ -79,7 +89,7 @@ const DrivingEventMarker = ({ driveId, event }: { driveId: string; event: Drivin
   return (
     <ViewAnnotation
       ref={annotationRef}
-      id={`timeline-drive-event:${driveId}:${event.type}:${event.timeOffset}`}
+      id={`timeline-drive-event:${driveId}:${index}:${event.type}:${event.timeOffset}`}
       lngLat={[event.longitude, event.latitude]}
       anchor="center"
       {...(Platform.OS === "ios" ? { title: label } : {})}

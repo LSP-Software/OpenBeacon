@@ -285,7 +285,7 @@ export const DriveSheet = ({
           <Note
             icon={TriangleAlertIcon}
             title="Speeding not checked"
-            body="Speed limits on these roads are unknown, so speeding isn’t in the score. The drive is dotted on the map."
+            body="Speed limits weren’t available for this drive, so speeding isn’t in the score. The drive is dotted on the map."
           />
         ) : null}
         {score && score.uncheckedDistance > 0 ? (

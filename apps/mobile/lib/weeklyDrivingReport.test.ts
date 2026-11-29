@@ -19,6 +19,7 @@ let nextId = 0;
 
 const drive = ({
   at,
+  checkedKm,
   events = [],
   groupId = "family",
   km = 20,
@@ -30,6 +31,7 @@ const drive = ({
   driveId = (nextId++).toString(16).padStart(32, "0"),
 }: {
   at: number;
+  checkedKm?: number;
   driveId?: string;
   events?: DrivingEvent[];
   groupId?: string;
@@ -47,7 +49,7 @@ const drive = ({
     start: { time: at, latitude: 51.5, longitude: -0.12 },
     end: { time: at + minutes * MINUTE, latitude: 51.6, longitude: -0.2 },
     distance: km * 1_000,
-    checkedDistance: km * 1_000,
+    checkedDistance: (checkedKm ?? km) * 1_000,
     duration: minutes * 60,
     topSpeed,
     averageSpeed: 15,
@@ -180,6 +182,22 @@ describe("what the report counts", () => {
     });
     expect(report.driving.score).toBe(98);
     expect(report.days[0]?.score).toBe(98);
+  });
+
+  test("currently weights by full distance even when speed limits covered only part of it, or none", () => {
+    const report = weeklyDrivingReport({
+      drives: [
+        drive({ at: MONDAY_23_NOV + 9 * HOUR, checkedKm: 0, events: [phoneUse(60)], km: 20 }),
+        drive({ at: MONDAY_23_NOV + 18 * HOUR, checkedKm: 5, km: 20 }),
+      ],
+      monday: mondayOf(MONDAY_23_NOV),
+      now: MONDAY_23_NOV + 2 * DAY,
+      offsetMinutes: 0,
+      visibleFrom: null,
+    });
+    expect(report.driving.score).toBe(96);
+    expect(report.driving.distance).toBe(40_000);
+    expect(report.driving.checkedDistance).toBe(5_000);
   });
 
   test("breaks the weekly score down by event type so the lines add up to it", () => {
