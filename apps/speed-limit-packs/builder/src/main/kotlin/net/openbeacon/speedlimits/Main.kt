@@ -1,6 +1,7 @@
 package net.openbeacon.speedlimits
 
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -144,23 +145,52 @@ private fun buildContinent(continent: String, build: Int, out: File, work: File)
   File(out, "regions.json").writeText(JSONObject().put("continent", continent).put("build", build).put("regions", entries).toString(2))
 }
 
+internal class HttpFailure(val status: Int, message: String) : IOException(message)
+
+internal fun <T> withRetries(
+  attempts: Int = 3,
+  firstDelay: Duration = Duration.ofMinutes(1),
+  sleep: (Duration) -> Unit = { Thread.sleep(it.toMillis()) },
+  call: () -> T,
+): T {
+  var delay = firstDelay
+  repeat(attempts - 1) { attempt ->
+    try {
+      return call()
+    } catch (error: IOException) {
+      if (error is HttpFailure && error.status < 500 && error.status != 429) {
+        throw error
+      }
+      System.err.println("Attempt ${attempt + 1} of $attempts failed (${error.message}); retrying in ${delay.toSeconds()} s")
+      sleep(delay)
+      delay = delay.multipliedBy(2)
+    }
+  }
+  return call()
+}
+
+private fun <T> HttpResponse<T>.requireOk(method: String, url: String): HttpResponse<T> {
+  if (statusCode() != 200) {
+    throw HttpFailure(statusCode(), "$method $url failed: HTTP ${statusCode()}")
+  }
+  return this
+}
+
 private fun contentLength(url: String): Long {
   val head = HttpRequest.newBuilder(URI(url)).header("User-Agent", USER_AGENT).method("HEAD", HttpRequest.BodyPublishers.noBody()).timeout(Duration.ofMinutes(1)).build()
-  val response = http.send(head, HttpResponse.BodyHandlers.discarding())
-  check(response.statusCode() == 200) { "HEAD $url failed: HTTP ${response.statusCode()}" }
+  val response = withRetries { http.send(head, HttpResponse.BodyHandlers.discarding()).requireOk("HEAD", url) }
   return response.headers().firstValueAsLong("content-length").orElseThrow()
 }
 
-private fun fetchText(url: String): String {
-  val response = http.send(request(url), HttpResponse.BodyHandlers.ofString())
-  check(response.statusCode() == 200) { "GET $url failed: HTTP ${response.statusCode()}" }
-  return response.body()
-}
+private fun fetchText(url: String): String =
+  withRetries { http.send(request(url), HttpResponse.BodyHandlers.ofString()).requireOk("GET", url) }.body()
 
 private fun download(url: String, target: File) {
   val partial = File(target.path + ".part")
-  val response = http.send(request(url), HttpResponse.BodyHandlers.ofFile(partial.toPath()))
-  check(response.statusCode() == 200) { "GET $url failed: HTTP ${response.statusCode()}" }
+  withRetries {
+    partial.delete()
+    http.send(request(url), HttpResponse.BodyHandlers.ofFile(partial.toPath())).requireOk("GET", url)
+  }
   check(partial.renameTo(target)) { "Could not move ${partial.path} into place" }
 }
 

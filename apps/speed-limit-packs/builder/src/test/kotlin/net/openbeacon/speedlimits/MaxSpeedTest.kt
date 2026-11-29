@@ -34,6 +34,8 @@ class MaxSpeedTest {
     assertEquals(MaxSpeed.Implicit("GB:nsl_single"), parseMaxSpeed("GB:nsl_single"))
     assertEquals(MaxSpeed.Implicit("DE:urban"), parseMaxSpeed("DE:urban"))
     assertEquals(MaxSpeed.Implicit("GB:motorway"), parseMaxSpeed("GB:motorway"))
+    assertEquals(MaxSpeed.Implicit("DE:zone30"), parseMaxSpeed("DE:zone30"))
+    assertEquals(MaxSpeed.Implicit("BE-VLG:zone30"), parseMaxSpeed("BE-VLG:zone30"))
   }
 
   @Test
