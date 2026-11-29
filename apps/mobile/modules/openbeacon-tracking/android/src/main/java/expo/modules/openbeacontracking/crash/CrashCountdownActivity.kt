@@ -69,13 +69,13 @@ class CrashCountdownActivity : Activity() {
   override fun onStart() {
     super.onStart()
     CrashCountdownController.addListener(refresh)
-    CrashCountdownController.screenShown(this, true)
+    CrashCountdownController.screenShown(this, SCREEN, true)
     window.decorView.post(ticker)
   }
 
   override fun onStop() {
     CrashCountdownController.removeListener(refresh)
-    CrashCountdownController.screenShown(this, false)
+    CrashCountdownController.screenShown(this, SCREEN, false)
     window.decorView.removeCallbacks(ticker)
     super.onStop()
   }
@@ -97,7 +97,7 @@ class CrashCountdownActivity : Activity() {
     when (countdown.phase) {
       CrashCountdownPhase.COUNTING -> renderCounting(countdown, seconds)
       CrashCountdownPhase.SENT ->
-        if (deliveries?.values?.any { it != null } == true) renderSent(countdown, deliveries) else renderWaiting(countdown)
+        if (deliveries?.values?.any { it != null } == true) renderSent(deliveries) else renderWaiting(countdown)
       CrashCountdownPhase.TEST_FINISHED -> renderTestFinished()
       else -> finish()
     }
@@ -166,7 +166,7 @@ class CrashCountdownActivity : Activity() {
     }
     sheet.addView(row, spaced(12))
     if (!countdown.test) {
-      sheet.addView(button(getString(R.string.openbeacon_crash_text_someone), SHEET, INK, outlined = true) { textSomeone(countdown) }, spaced(12))
+      sheet.addView(button(getString(R.string.openbeacon_crash_text_someone), SHEET, INK, outlined = true) { CrashCountdownController.textSomeone(this, this) }, spaced(12))
     }
     sheet.addView(text(getString(R.string.openbeacon_crash_may_help, number), 16f, INK), spaced(20))
     root.addView(sheet, fill())
@@ -192,16 +192,13 @@ class CrashCountdownActivity : Activity() {
     sheet.addView(text(getString(R.string.openbeacon_crash_calls_without_signal), 14f, INK).apply { gravity = Gravity.CENTER }, spaced(6))
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     row.addView(button(getString(R.string.openbeacon_crash_im_ok), TONAL, INK) { CrashCountdownController.imOk(this) }, weighted(0))
-    row.addView(button(getString(R.string.openbeacon_crash_text_someone), TONAL, INK) { textSomeone(countdown) }, weighted(dp(12)))
+    row.addView(button(getString(R.string.openbeacon_crash_text_someone), TONAL, INK) { CrashCountdownController.textSomeone(this, this) }, weighted(dp(12)))
     sheet.addView(row, spaced(12))
     sheet.addView(text(getString(R.string.openbeacon_crash_may_help, number), 16f, INK), spaced(20))
     root.addView(sheet, fill())
   }
 
-  private fun renderSent(
-    countdown: CrashCountdown,
-    deliveries: Map<String, Long?>,
-  ) {
+  private fun renderSent(deliveries: Map<String, Long?>) {
     val number = CrashCountdownController.emergencyNumber(this)
     val time = DateFormat.getTimeFormat(this)
     val sharingUntil = TrackingRuntime.crashSharingUntil(this)
@@ -228,7 +225,7 @@ class CrashCountdownActivity : Activity() {
     sheet.addView(text(getString(R.string.openbeacon_crash_ok_tell_caption, capitalise(groups)), 14f, INK).apply { gravity = Gravity.CENTER }, spaced(6))
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     row.addView(button(getString(R.string.openbeacon_crash_call, number), TONAL, INK) { CrashCountdownController.openDialer(this, this) }, weighted(0))
-    row.addView(button(getString(R.string.openbeacon_crash_text_someone), TONAL, INK) { textSomeone(countdown) }, weighted(dp(12)))
+    row.addView(button(getString(R.string.openbeacon_crash_text_someone), TONAL, INK) { CrashCountdownController.textSomeone(this, this) }, weighted(dp(12)))
     sheet.addView(row, spaced(12))
     sheet.addView(text(getString(R.string.openbeacon_crash_may_help, number), 16f, INK), spaced(20))
     root.addView(sheet, fill())
@@ -263,21 +260,6 @@ class CrashCountdownActivity : Activity() {
       spaced(24),
     )
     root.addView(column, fill())
-  }
-
-  private fun textSomeone(countdown: CrashCountdown) {
-    val suspicion = countdown.suspicion
-    val where =
-      if (suspicion.latitude.isFinite()) {
-        String.format(Locale.ROOT, "https://www.openstreetmap.org/?mlat=%.5f&mlon=%.5f#map=17/%.5f/%.5f", suspicion.latitude, suspicion.longitude, suspicion.latitude, suspicion.longitude)
-      } else {
-        ""
-      }
-    CrashCountdownController.openTextMessage(
-      this,
-      this,
-      getString(R.string.openbeacon_crash_sms, DateFormat.getTimeFormat(this).format(Date(suspicion.timeMillis)), where).trim(),
-    )
   }
 
   private fun header(top: Boolean) =
@@ -397,6 +379,7 @@ class CrashCountdownActivity : Activity() {
     private const val ROSE = 0xFFF2B8B5.toInt()
     private const val TEST_GREY = 0xFF4B5961.toInt()
     private const val GIVE_UP_MILLIS = 2 * 60 * 60_000L
+    private const val SCREEN = "activity"
 
     fun intent(context: Context) = Intent(context, CrashCountdownActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
   }

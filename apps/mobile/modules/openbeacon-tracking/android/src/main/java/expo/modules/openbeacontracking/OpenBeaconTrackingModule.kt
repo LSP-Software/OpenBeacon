@@ -30,9 +30,21 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class OpenBeaconTrackingModule : Module() {
+  private val crashCountdownListener = { sendEvent("onCrashCountdown") }
+
   override fun definition() =
     ModuleDefinition {
       Name("OpenBeaconTracking")
+
+      Events("onCrashCountdown")
+
+      OnStartObserving("onCrashCountdown") {
+        CrashCountdownController.addListener(crashCountdownListener)
+      }
+
+      OnStopObserving("onCrashCountdown") {
+        CrashCountdownController.removeListener(crashCountdownListener)
+      }
 
       OnCreate {
         Notices.removeOldChannels(requireContext())
@@ -360,6 +372,33 @@ class OpenBeaconTrackingModule : Module() {
 
       Function("startCrashTest") {
         CrashCountdownController.startTest(requireContext())
+      }
+
+      Function("crashCountdown") {
+        val context = requireContext()
+        CrashCountdownController.resume(context)
+        CrashCountdownController.snapshot(context)
+      }
+
+      AsyncFunction("answerCrashCountdown") { answer: String ->
+        val context = requireContext()
+        val activity = appContext.currentActivity
+        when (answer) {
+          "imOk" -> CrashCountdownController.imOk(context)
+          "sendNow" -> CrashCountdownController.sendNow(context)
+          "close" -> CrashCountdownController.close(context)
+          "call" -> CrashCountdownController.openDialer(activity, context)
+          "text" -> CrashCountdownController.textSomeone(activity, context)
+          else -> throw IllegalArgumentException("Unknown crash countdown answer $answer.")
+        }
+      }.runOnQueue(Queues.MAIN)
+
+      Function("setCrashCountdownShown") { shown: Boolean ->
+        CrashCountdownController.screenShown(requireContext(), "app", shown)
+      }
+
+      Function("canShowCrashCountdownNotices") {
+        CrashCountdownController.canShowNotices(requireContext())
       }
 
       AsyncFunction("listDriveIds") { owner: String ->

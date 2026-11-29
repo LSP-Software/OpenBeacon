@@ -1,6 +1,7 @@
 import { isSharingPaused } from "@openbeacon/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
+  BellOffIcon,
   CarIcon,
   FlaskConicalIcon,
   InfoIcon,
@@ -25,6 +26,7 @@ import {
   setCrashAlerts,
   tryCrashCountdown,
   useCrashAlerts,
+  useCrashCountdownNotices,
 } from "../../lib/crashAlerts.ts";
 import { setDriveDetection, useDriveDetection } from "../../lib/driveDetection.ts";
 import { setTellGroup, useQuietDriveGroups } from "../../lib/driveSettings.ts";
@@ -36,6 +38,7 @@ const DriveDetectionScreen = () => {
   const on = useDriveDetection();
   const crashAlerts = useCrashAlerts();
   const quietGroups = useQuietDriveGroups();
+  const crashCountdownNotices = useCrashCountdownNotices();
   const { data: session } = authClient.useSession();
   const change = (next: boolean) => void setDriveDetection(next, session?.user.id);
   const groups = useQuery(trpc.groupMembership.list.queryOptions());
@@ -157,6 +160,25 @@ const DriveDetectionScreen = () => {
               );
             })}
           </ListSection>
+        ) : null}
+
+        {crashOn && crashCountdownNotices.canShow === false ? (
+          <View className="gap-2 rounded-2xl border border-warning-border bg-warning p-4">
+            <View className="flex-row gap-3">
+              <Icon as={BellOffIcon} size={20} className="mt-0.5 text-warning-text" />
+              <Text className="flex-1 text-warning-text">
+                {`Crash countdown notifications are off. If this ${noun} suspects a crash, the alarm sounds, but you can only tap I’m OK by opening OpenBeacon. If you don’t, your groups get a Crash alert after 60 s.`}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              disabled={crashCountdownNotices.turningOn}
+              onPress={crashCountdownNotices.turnOn}
+              className="pl-8"
+            >
+              <Text className="font-semibold text-warning-text">Turn on notifications</Text>
+            </Pressable>
+          </View>
         ) : null}
 
         {slowServer && crashOn ? (

@@ -22,6 +22,13 @@ data class CrashCountdown(
   fun tick(nowMillis: Long): CrashCountdown =
     if (phase == CrashCountdownPhase.COUNTING && nowMillis >= endsAtMillis) finish() else this
 
+  fun restoredAt(nowMillis: Long): CrashCountdown =
+    if (phase != CrashCountdownPhase.COUNTING || nowMillis >= suspicion.timeMillis + CrashAlertOutbox.GIVE_UP_MILLIS) {
+      tick(nowMillis)
+    } else {
+      copy(startedMillis = maxOf(startedMillis, nowMillis + RESTORED_MILLIS - (endsAtMillis - startedMillis)))
+    }
+
   fun sendNow(): CrashCountdown = if (phase == CrashCountdownPhase.COUNTING) finish() else this
 
   fun imOk(): CrashCountdown =
@@ -48,6 +55,7 @@ data class CrashCountdown(
   companion object {
     const val REAL_MILLIS = 60_000L
     const val TEST_MILLIS = 10_000L
+    const val RESTORED_MILLIS = 30_000L
     private const val FORMAT = "crash-countdown-1"
 
     fun start(

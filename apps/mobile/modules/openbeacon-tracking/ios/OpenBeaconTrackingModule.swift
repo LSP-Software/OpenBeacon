@@ -269,6 +269,20 @@ public class OpenBeaconTrackingModule: Module {
     Function("startCrashTest") {
     }
 
+    Function("crashCountdown") { () -> [String: Any]? in
+      nil
+    }
+
+    AsyncFunction("answerCrashCountdown") { (_: String) in
+    }
+
+    Function("setCrashCountdownShown") { (_: Bool) in
+    }
+
+    Function("canShowCrashCountdownNotices") { () -> Bool in
+      true
+    }
+
     AsyncFunction("listDriveIds") { (_: String) -> [String] in
       []
     }

@@ -34,6 +34,9 @@ mock.module("../components/ApiCompatibilityGate.tsx", () => ({
 mock.module("../components/AppLockScreen.tsx", () => ({
   AppLockScreen: () => React.createElement("app-lock-screen"),
 }));
+mock.module("../components/CrashCountdownScreen.tsx", () => ({
+  CrashCountdownScreen: () => null,
+}));
 mock.module("../lib/appLock.ts", () => ({ useAppLock: () => ({ locked: false, away: false }) }));
 mock.module("../components/ui/Alert.tsx", () => ({
   AlertHost: () => React.createElement("alert-host"),

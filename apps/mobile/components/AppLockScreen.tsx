@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { AccessibilityInfo, BackHandler, Modal, ScrollView, View } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Modal, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Alert } from "../lib/alert.ts";
 import { startAppLock, unlockApp, useAppLock } from "../lib/appLock.ts";
+import { useCrashCountdown } from "../lib/crashCountdown.ts";
 import { BeaconIcon } from "./BeaconIcon.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Text } from "./ui/Text.tsx";
@@ -14,7 +15,10 @@ export const AppLockScreen = () => {
   const inFlight = useRef(false);
   const [lockedOut, setLockedOut] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const prompting = locked && !away;
+  const crashCountdownWasShown = useRef(false);
+  const crashCountdown = useCrashCountdown();
+  const crashCountdownShown = crashCountdown.state !== null && !crashCountdown.hidden;
+  const prompting = locked && !away && !crashCountdownShown;
 
   useEffect(() => {
     startAppLock();
@@ -48,7 +52,17 @@ export const AppLockScreen = () => {
     promptToUnlock(promptRequest);
   }, [promptRequest]);
 
-  if (!locked && !away) return null;
+  const promptAfterCrashCountdown = useEffectEvent((shown: boolean) => {
+    const wasShown = crashCountdownWasShown.current;
+    crashCountdownWasShown.current = shown;
+    if (wasShown && !shown && AppState.currentState === "active") promptToUnlock(promptRequest);
+  });
+
+  useEffect(() => {
+    promptAfterCrashCountdown(crashCountdownShown);
+  }, [crashCountdownShown]);
+
+  if ((!locked && !away) || crashCountdownShown) return null;
 
   return (
     <View className="absolute inset-0 bg-background">

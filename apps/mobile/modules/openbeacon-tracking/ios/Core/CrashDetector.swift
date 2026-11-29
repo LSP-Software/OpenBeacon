@@ -22,6 +22,7 @@ final class CrashDetector {
   private struct SeenFix {
     var fix: DriveFix
     var inDrive: Bool
+    var accurate: Bool
   }
 
   private enum Outcome {
@@ -41,20 +42,26 @@ final class CrashDetector {
   }
 
   func onFix(_ fix: DriveFix, inDrive: Bool) -> CrashSuspicion? {
-    guard let accuracy = fix.accuracy, accuracy <= DriveDetector.maxAccuracyMeters, fix.speed != nil else { return nil }
+    guard fix.speed != nil else { return nil }
     if let last = fixes.last, fix.timeMillis <= last.fix.timeMillis { return nil }
-    fixes.append(SeenFix(fix: fix, inDrive: inDrive))
+    let accurate = fix.accuracy.map { $0 <= DriveDetector.maxAccuracyMeters } ?? false
+    fixes.append(SeenFix(fix: fix, inDrive: inDrive, accurate: accurate))
     fixes.removeAll { fix.timeMillis - $0.fix.timeMillis > Self.keepFixesMillis }
-    return evaluate()
+    return evaluate(timeMillis: fix.timeMillis)
   }
 
   func onMotion(timeMillis: Int64, magnitude: Double) -> CrashSuspicion? {
-    guard magnitude >= Self.spikeMagnitude, timeMillis >= quietUntilMillis else { return nil }
+    guard magnitude >= Self.spikeMagnitude, timeMillis >= quietUntilMillis else { return onTime(nowMillis: timeMillis) }
     guard !spikes.contains(where: { abs($0 - timeMillis) <= Self.settleMillis }) else { return nil }
     spikes.append(timeMillis)
     spikes.sort()
     if spikes.count > Self.maxPendingSpikes { spikes.removeFirst() }
-    return evaluate()
+    return evaluate(timeMillis: timeMillis)
+  }
+
+  func onTime(nowMillis: Int64) -> CrashSuspicion? {
+    guard let first = spikes.first, nowMillis >= first + Self.giveUpMillis else { return nil }
+    return evaluate(timeMillis: nowMillis)
   }
 
   func reset() {
@@ -63,10 +70,11 @@ final class CrashDetector {
     quietUntilMillis = Int64.min
   }
 
-  private func evaluate() -> CrashSuspicion? {
+  private func evaluate(timeMillis: Int64) -> CrashSuspicion? {
     guard let latest = fixes.last?.fix.timeMillis else { return nil }
-    for spike in spikes where latest >= spike {
-      switch judge(spike: spike, latest: latest) {
+    let now = max(latest, timeMillis)
+    for spike in spikes where latest >= spike || now >= spike + Self.giveUpMillis {
+      switch judge(spike: spike, now: now) {
       case .wait:
         continue
       case .drop:
@@ -84,18 +92,15 @@ final class CrashDetector {
     return nil
   }
 
-  private func judge(spike: Int64, latest: Int64) -> Outcome {
+  private func judge(spike: Int64, now: Int64) -> Outcome {
     if spike < quietUntilMillis { return .drop }
-    guard let gate = fixes.last(where: { $0.fix.timeMillis <= spike }) else { return .drop }
+    guard let gate = fixes.last(where: { $0.accurate && $0.fix.timeMillis <= spike }) else { return .drop }
     let maxAge = gate.fix.batterySaver ? Self.batterySaverGateAgeMillis : Self.gateAgeMillis
     guard gate.inDrive, (gate.fix.speed ?? 0) >= Self.gateSpeed, spike - gate.fix.timeMillis <= maxAge else { return .drop }
-    let after = fixes.filter { $0.fix.timeMillis > spike + Self.settleMillis }
+    let after = fixes.filter { $0.fix.timeMillis > spike + Self.settleMillis && $0.fix.timeMillis <= spike + Self.giveUpMillis }
     if after.contains(where: { ($0.fix.speed ?? 0) >= Self.stillSpeed }) { return .drop }
-    guard let confirming = after.first(where: { $0.fix.timeMillis >= spike + Self.stillMillis }) else {
-      return latest > spike + Self.giveUpMillis ? .drop : .wait
-    }
-    if confirming.fix.timeMillis > spike + Self.giveUpMillis { return .drop }
-    let spot = after[0].fix
+    if !after.contains(where: { $0.fix.timeMillis >= spike + Self.stillMillis }) && now < spike + Self.giveUpMillis { return .wait }
+    let spot = after.first(where: { $0.accurate })?.fix ?? gate.fix
     return .crash(CrashSuspicion(timeMillis: spike, latitude: spot.latitude, longitude: spot.longitude, speedBefore: gate.fix.speed ?? 0))
   }
 }

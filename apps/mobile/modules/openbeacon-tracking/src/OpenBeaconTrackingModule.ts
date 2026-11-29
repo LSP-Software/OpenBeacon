@@ -80,6 +80,21 @@ export type QueuedCrashAlert = {
   ciphertext: string;
 };
 
+export type CrashCountdownState = {
+  phase: "counting" | "sent" | "testFinished";
+  test: boolean;
+  endsAt: number;
+  crashAt: number;
+  place: string | null;
+  speedBefore: string | null;
+  groups: string;
+  groupCount: number;
+  alertGroups: string[];
+  deliveries: { group: string; sentAt: number | null }[] | null;
+  sharingUntil: number | null;
+  emergencyNumber: string;
+};
+
 export type PlaceSearchAddress = {
   addressLine: string | null;
   houseNumber: string | null;
@@ -117,6 +132,7 @@ export type NoticeSlot = "compatibility" | "locationPermission" | "signedOut" | 
 
 declare class OpenBeaconTrackingModule extends NativeModule<{
   onSync: (event: { reason: "upload" | "sharing" | "parked" }) => void;
+  onCrashCountdown: () => void;
 }> {
   setSharingState(
     owner: string,
@@ -165,6 +181,10 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
   setDriveDistanceUnit(unit: "mi" | "km"): void;
   setCrashAlertContext(groups: Record<string, string>, speedUnit: "mph" | "kmh"): void;
   startCrashTest(): void;
+  crashCountdown(): CrashCountdownState | null;
+  answerCrashCountdown(answer: "imOk" | "sendNow" | "close" | "call" | "text"): Promise<void>;
+  setCrashCountdownShown(shown: boolean): void;
+  canShowCrashCountdownNotices(): boolean;
   listDriveIds(owner: string): Promise<string[]>;
   readDriveRecord(owner: string, driveId: string): Promise<number[] | null>;
   deleteDrives(owner: string, driveIds: string[]): Promise<void>;

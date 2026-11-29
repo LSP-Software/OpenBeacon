@@ -32,7 +32,9 @@ import expo.modules.openbeacontracking.drives.CrashCountdownPhase
 import expo.modules.openbeacontracking.drives.CrashSuspicion
 import expo.modules.openbeacontracking.drives.EmergencyNumbers
 import expo.modules.openbeacontracking.keys.KeystoreSealer
+import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
 import org.json.JSONObject
 
 object CrashCountdownController {
@@ -48,7 +50,7 @@ object CrashCountdownController {
   private val MPH_COUNTRIES = setOf("GB", "US", "LR", "MM", "PR", "VI", "GU", "AS", "MP", "BS", "BZ", "KY", "VG", "TC", "AG", "DM", "GD", "KN", "LC", "VC", "MS", "AI", "FK", "SH", "IM", "JE", "GG", "WS")
 
   private val handler = Handler(Looper.getMainLooper())
-  private val listeners = mutableSetOf<() -> Unit>()
+  private val listeners = CopyOnWriteArraySet<() -> Unit>()
   private var ringtone: Ringtone? = null
   private var vibrator: Vibrator? = null
   private lateinit var appContext: Context
@@ -63,7 +65,7 @@ object CrashCountdownController {
     private set
   private var placeFor: Long? = null
   private var alertId: String? = null
-  private var screenVisible = false
+  private val visibleScreens = mutableSetOf<String>()
   private var shownNotice = CrashNotice.NONE
 
   private val sentChecker =
@@ -157,8 +159,8 @@ object CrashCountdownController {
       }
       is RestoredCrashCountdown.Readable -> {
         alertId = restored.alertId
-        val ticked = restored.countdown.tick(System.currentTimeMillis())
-        if (ticked.phase == restored.countdown.phase) update(ticked, previous = null) else update(ticked, previous = restored.countdown)
+        val next = restored.countdown.restoredAt(System.currentTimeMillis())
+        if (next.phase == restored.countdown.phase) update(next, previous = null) else update(next, previous = restored.countdown)
       }
     }
   }
@@ -222,16 +224,76 @@ object CrashCountdownController {
 
   fun screenShown(
     context: Context,
+    screen: String,
     visible: Boolean,
   ) = onMain(context) {
-    screenVisible = visible
+    if (visible) visibleScreens += screen else visibleScreens -= screen
     refreshNotice()
+  }
+
+  fun canShowNotices(context: Context): Boolean {
+    val manager = NotificationManagerCompat.from(context)
+    return manager.areNotificationsEnabled() &&
+      listOf(CHANNEL_ID, QUIET_CHANNEL_ID).none { manager.getNotificationChannelCompat(it)?.importance == NotificationManagerCompat.IMPORTANCE_NONE }
+  }
+
+  fun snapshot(context: Context): Map<String, Any?>? {
+    val countdown = current ?: return null
+    val phase =
+      when (countdown.phase) {
+        CrashCountdownPhase.COUNTING -> "counting"
+        CrashCountdownPhase.SENT -> "sent"
+        CrashCountdownPhase.TEST_FINISHED -> "testFinished"
+        else -> return null
+      }
+    val suspicion = countdown.suspicion
+    val (groups, groupCount) = groupsLabel(context)
+    return mapOf(
+      "phase" to phase,
+      "test" to countdown.test,
+      "endsAt" to countdown.endsAtMillis.toDouble(),
+      "crashAt" to suspicion.timeMillis.toDouble(),
+      "place" to
+        if (suspicion.latitude.isFinite()) {
+          placeName ?: String.format(Locale.getDefault(), "%.5f, %.5f", suspicion.latitude, suspicion.longitude)
+        } else {
+          null
+        },
+      "speedBefore" to if (suspicion.speedBefore.isFinite()) formatSpeed(context, suspicion.speedBefore) else null,
+      "groups" to groups,
+      "groupCount" to groupCount,
+      "alertGroups" to alertGroupNames(context),
+      "deliveries" to
+        deliveries(context)?.map { (groupId, sentAt) ->
+          mapOf("group" to (groupName(context, groupId) ?: context.getString(R.string.openbeacon_crash_your_groups)), "sentAt" to sentAt?.toDouble())
+        },
+      "sharingUntil" to TrackingRuntime.crashSharingUntil(context)?.toDouble(),
+      "emergencyNumber" to emergencyNumber(context),
+    )
+  }
+
+  fun textSomeone(
+    activity: android.app.Activity?,
+    context: Context,
+  ) {
+    val suspicion = current?.suspicion ?: return
+    val where =
+      if (suspicion.latitude.isFinite()) {
+        String.format(Locale.ROOT, "https://www.openstreetmap.org/?mlat=%.5f&mlon=%.5f#map=17/%.5f/%.5f", suspicion.latitude, suspicion.longitude, suspicion.latitude, suspicion.longitude)
+      } else {
+        ""
+      }
+    openTextMessage(
+      activity,
+      context,
+      context.getString(R.string.openbeacon_crash_sms, android.text.format.DateFormat.getTimeFormat(context).format(Date(suspicion.timeMillis)), where).trim(),
+    )
   }
 
   private fun refreshNotice() {
     val countdown = current
     val deliveries = alertId?.let { TrackingRuntime.crashAlertOutbox(appContext).deliveries(it) }
-    val notice = CrashNoticePolicy.of(countdown, screenVisible, alertQueued = deliveries != null, anyDelivered = deliveries?.values?.any { it != null } == true)
+    val notice = CrashNoticePolicy.of(countdown, visibleScreens.isNotEmpty(), alertQueued = deliveries != null, anyDelivered = deliveries?.values?.any { it != null } == true)
     if (notice == CrashNotice.NONE || notice != shownNotice) NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
     shownNotice = notice
     when (notice) {

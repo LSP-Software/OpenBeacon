@@ -58,12 +58,51 @@ class CrashCountdownTest {
   }
 
   @Test
-  fun aCountdownThatOutlivedTheAppSendsWhenRestored() {
+  fun aSavedCountdownComesBackTheSame() {
     val saved = CrashCountdown.start(suspicion, test = false, nowMillis = start)
-    val restored = CrashCountdown.restore(saved.save())
 
-    assertEquals(saved, restored)
-    assertEquals(CrashCountdownPhase.SENT, restored!!.tick(start + 5 * 60_000).phase)
+    assertEquals(saved, CrashCountdown.restore(saved.save()))
     assertEquals(null, CrashCountdown.restore("{"))
+  }
+
+  @Test
+  fun aCountdownThatOutlivedTheAppRestartsWithThirtySecondsWhenRestored() {
+    val restoredAt = start + 5 * 60_000
+    val restored = CrashCountdown.start(suspicion, test = false, nowMillis = start).restoredAt(restoredAt)
+
+    assertEquals(CrashCountdownPhase.COUNTING, restored.phase)
+    assertEquals(30, restored.secondsLeft(restoredAt))
+    assertEquals(CrashCountdownPhase.COUNTING, restored.tick(restoredAt + 29_999).phase)
+    assertEquals(CrashCountdownPhase.SENT, restored.tick(restoredAt + 30_000).phase)
+    assertEquals(CrashCountdownPhase.CANCELLED, restored.imOk().phase)
+  }
+
+  @Test
+  fun aRestoredCountdownWithLessThanThirtySecondsLeftGetsThirty() {
+    val restored = CrashCountdown.start(suspicion, test = false, nowMillis = start).restoredAt(start + 50_000)
+
+    assertEquals(30, restored.secondsLeft(start + 50_000))
+  }
+
+  @Test
+  fun aRestoredCountdownWithMoreThanThirtySecondsLeftKeepsItsTime() {
+    val saved = CrashCountdown.start(suspicion, test = false, nowMillis = start)
+
+    assertEquals(saved, saved.restoredAt(start + 20_000))
+    assertEquals(40, saved.restoredAt(start + 20_000).secondsLeft(start + 20_000))
+  }
+
+  @Test
+  fun aRestoredAlertThatWasSentStaysSent() {
+    val sent = CrashCountdown.start(suspicion, test = false, nowMillis = start).sendNow()
+
+    assertEquals(sent, sent.restoredAt(start + 5 * 60_000))
+  }
+
+  @Test
+  fun aCountdownRestoredTwoHoursAfterTheCrashGivesUpInsteadOfRestarting() {
+    val restoredAt = suspicion.timeMillis + CrashAlertOutbox.GIVE_UP_MILLIS
+
+    assertEquals(CrashCountdownPhase.SENT, CrashCountdown.start(suspicion, test = false, nowMillis = start).restoredAt(restoredAt).phase)
   }
 }

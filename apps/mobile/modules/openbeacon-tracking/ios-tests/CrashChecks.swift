@@ -28,11 +28,14 @@ func runCrashChecks(casesPath: String, check: (Bool, String) -> Void) throws {
             latitude: latitude,
             longitude: longitude,
             speed: speed,
-            accuracy: 5,
+            accuracy: (move["accuracy"] as? NSNumber)?.doubleValue ?? 5,
             batterySaver: move["batterySaver"] as? Bool ?? false
           )
           if let suspicion = detector.onFix(fix, inDrive: move["drive"] as? Bool ?? true) { suspicions.append(suspicion) }
         }
+      } else if let wait = step["wait"] as? [String: NSNumber] {
+        time += millis(wait["after"]!)
+        if let suspicion = detector.onTime(nowMillis: time) { suspicions.append(suspicion) }
       } else if let jolt = step["jolt"] as? [String: NSNumber] {
         let at = jolt["at"].map { startTime + millis($0) } ?? time + millis(jolt["after"]!)
         if let suspicion = detector.onMotion(timeMillis: at, magnitude: jolt["g"]!.doubleValue * 9.80665) { suspicions.append(suspicion) }

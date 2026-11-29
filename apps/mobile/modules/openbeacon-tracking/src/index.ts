@@ -1,6 +1,7 @@
 export {
   type CiphertextQueueEviction,
   type CiphertextQueueItem,
+  type CrashCountdownState,
   default,
   type NoticeKind,
   type NoticeSlot,

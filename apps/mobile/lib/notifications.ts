@@ -122,9 +122,7 @@ export const requestNotificationPermissions = async (): Promise<
   return (await areNotificationsEnabled()) ? "granted" : "blocked";
 };
 
-export const turnOnNotifications = async () => {
-  const permission = await tryCatch(requestNotificationPermissions());
-  if (permission.data !== "blocked") return;
+export const openAppNotificationSettings = async () => {
   if (Platform.OS === "ios") {
     await tryCatch(Linking.openSettings());
     return;
@@ -135,6 +133,11 @@ export const turnOnNotifications = async () => {
     ]),
   );
   if (opened.error) await tryCatch(Linking.openSettings());
+};
+
+export const turnOnNotifications = async () => {
+  const permission = await tryCatch(requestNotificationPermissions());
+  if (permission.data === "blocked") await openAppNotificationSettings();
 };
 
 export const useNotificationSettings = () => {

@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import expo.modules.openbeacontracking.TrackingRuntime
+import expo.modules.openbeacontracking.drives.CrashDetector
 import kotlin.math.sqrt
 
 object CrashSensor {
@@ -30,12 +31,22 @@ object CrashSensor {
     val sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
     val appContext = context.applicationContext
     val started = HandlerThread("openbeacon-crash-sensor").also { it.start() }
+    val handler = Handler(started.looper)
+    val noFixAfterJolt =
+      Runnable {
+        TrackingRuntime.crashDetector.onTime(System.currentTimeMillis())?.let { CrashCountdownController.start(appContext, it, test = false) }
+      }
     val next =
       object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
           val (x, y, z) = Triple(event.values[0], event.values[1], event.values[2])
           val wallMillis = System.currentTimeMillis() - (SystemClock.elapsedRealtimeNanos() - event.timestamp) / 1_000_000
-          TrackingRuntime.crashDetector.onMotion(wallMillis, sqrt((x * x + y * y + z * z).toDouble()))?.let {
+          val magnitude = sqrt((x * x + y * y + z * z).toDouble())
+          if (magnitude >= CrashDetector.SPIKE_MAGNITUDE) {
+            handler.removeCallbacks(noFixAfterJolt)
+            handler.postDelayed(noFixAfterJolt, CrashDetector.GIVE_UP_MILLIS + 1_000L)
+          }
+          TrackingRuntime.crashDetector.onMotion(wallMillis, magnitude)?.let {
             CrashCountdownController.start(appContext, it, test = false)
           }
         }
@@ -45,7 +56,7 @@ object CrashSensor {
           accuracy: Int,
         ) = Unit
       }
-    manager.registerListener(next, sensor, SensorManager.SENSOR_DELAY_GAME, BATCH_MICROS, Handler(started.looper))
+    manager.registerListener(next, sensor, SensorManager.SENSOR_DELAY_GAME, BATCH_MICROS, handler)
     thread = started
     listener = next
   }

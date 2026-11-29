@@ -15,6 +15,7 @@ class CrashDetector(
   private data class SeenFix(
     val fix: DriveFix,
     val inDrive: Boolean,
+    val accurate: Boolean,
   )
 
   private val fixes = ArrayDeque<SeenFix>()
@@ -26,12 +27,12 @@ class CrashDetector(
     fix: DriveFix,
     inDrive: Boolean,
   ): CrashSuspicion? {
-    val accuracy = fix.accuracy
-    if (accuracy == null || accuracy > DriveDetector.MAX_ACCURACY_METERS || fix.speed == null) return null
+    if (fix.speed == null) return null
     if (fixes.isNotEmpty() && fix.timeMillis <= fixes.last().fix.timeMillis) return null
-    fixes.addLast(SeenFix(fix, inDrive))
+    val accuracy = fix.accuracy
+    fixes.addLast(SeenFix(fix, inDrive, accurate = accuracy != null && accuracy <= DriveDetector.MAX_ACCURACY_METERS))
     while (fix.timeMillis - fixes.first().fix.timeMillis > KEEP_FIXES_MILLIS) fixes.removeFirst()
-    return evaluate()
+    return evaluate(fix.timeMillis)
   }
 
   @Synchronized
@@ -39,12 +40,18 @@ class CrashDetector(
     timeMillis: Long,
     magnitude: Double,
   ): CrashSuspicion? {
-    if (magnitude < SPIKE_MAGNITUDE || timeMillis < quietUntilMillis) return null
+    if (magnitude < SPIKE_MAGNITUDE || timeMillis < quietUntilMillis) return onTime(timeMillis)
     if (spikes.any { abs(it - timeMillis) <= SETTLE_MILLIS }) return null
     spikes += timeMillis
     spikes.sort()
     if (spikes.size > MAX_PENDING_SPIKES) spikes.removeAt(0)
-    return evaluate()
+    return evaluate(timeMillis)
+  }
+
+  @Synchronized
+  fun onTime(nowMillis: Long): CrashSuspicion? {
+    val first = spikes.firstOrNull() ?: return null
+    return if (nowMillis >= first + GIVE_UP_MILLIS) evaluate(nowMillis) else null
   }
 
   @Synchronized
@@ -54,11 +61,12 @@ class CrashDetector(
     quietUntilMillis = Long.MIN_VALUE
   }
 
-  private fun evaluate(): CrashSuspicion? {
+  private fun evaluate(timeMillis: Long): CrashSuspicion? {
     val latest = fixes.lastOrNull()?.fix?.timeMillis ?: return null
+    val now = maxOf(latest, timeMillis)
     for (spike in spikes.toList()) {
-      if (latest < spike) continue
-      val outcome = judge(spike, latest)
+      if (latest < spike && now < spike + GIVE_UP_MILLIS) continue
+      val outcome = judge(spike, now)
       if (outcome == Outcome.WAIT) continue
       spikes.remove(spike)
       if (outcome is Outcome.Crash && !isAlertOpen()) {
@@ -82,18 +90,16 @@ class CrashDetector(
 
   private fun judge(
     spike: Long,
-    latest: Long,
+    now: Long,
   ): Outcome {
     if (spike < quietUntilMillis) return Outcome.DROP
-    val gate = fixes.lastOrNull { it.fix.timeMillis <= spike } ?: return Outcome.DROP
+    val gate = fixes.lastOrNull { it.accurate && it.fix.timeMillis <= spike } ?: return Outcome.DROP
     val maxAge = if (gate.fix.batterySaver) BATTERY_SAVER_GATE_AGE_MILLIS else GATE_AGE_MILLIS
     if (!gate.inDrive || (gate.fix.speed ?: 0.0) < GATE_SPEED || spike - gate.fix.timeMillis > maxAge) return Outcome.DROP
-    val after = fixes.filter { it.fix.timeMillis > spike + SETTLE_MILLIS }
+    val after = fixes.filter { it.fix.timeMillis > spike + SETTLE_MILLIS && it.fix.timeMillis <= spike + GIVE_UP_MILLIS }
     if (after.any { (it.fix.speed ?: 0.0) >= STILL_SPEED }) return Outcome.DROP
-    val confirming = after.firstOrNull { it.fix.timeMillis >= spike + STILL_MILLIS }
-    if (confirming == null) return if (latest > spike + GIVE_UP_MILLIS) Outcome.DROP else Outcome.WAIT
-    if (confirming.fix.timeMillis > spike + GIVE_UP_MILLIS) return Outcome.DROP
-    val spot = after.first().fix
+    if (after.none { it.fix.timeMillis >= spike + STILL_MILLIS } && now < spike + GIVE_UP_MILLIS) return Outcome.WAIT
+    val spot = after.firstOrNull { it.accurate }?.fix ?: gate.fix
     return Outcome.Crash(
       CrashSuspicion(timeMillis = spike, latitude = spot.latitude, longitude = spot.longitude, speedBefore = gate.fix.speed ?: 0.0),
     )

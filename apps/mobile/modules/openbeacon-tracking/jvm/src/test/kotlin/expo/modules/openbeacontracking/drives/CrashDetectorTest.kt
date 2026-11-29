@@ -45,11 +45,14 @@ class CrashDetectorTest {
               latitude = latitude,
               longitude = longitude,
               speed = speed,
-              accuracy = 5.0,
+              accuracy = move.optDouble("accuracy", 5.0),
               batterySaver = move.optBoolean("batterySaver", false),
             )
           detector.onFix(fix, inDrive = move.optBoolean("drive", true))?.let { suspicions += it }
         }
+      } else if (step.has("wait")) {
+        time += (step.getJSONObject("wait").getDouble("after") * 1_000).roundToLong()
+        detector.onTime(time)?.let { suspicions += it }
       } else {
         val jolt = step.getJSONObject("jolt")
         val at =

@@ -1,9 +1,17 @@
 import { tryCatch } from "@openbeacon/shared";
+import { useCallback, useEffect, useState } from "react";
 import { Linking, Platform } from "react-native";
+import { useAppForeground } from "../hooks/useAppForeground.ts";
 import OpenBeaconTracking from "../modules/openbeacon-tracking/index.ts";
 import { Alert } from "./alert.ts";
 import { createNativeSetting } from "./nativeSetting.ts";
+import {
+  areNotificationsEnabled,
+  openAppNotificationSettings,
+  turnOnNotifications,
+} from "./notifications.ts";
 import type { SpeedUnit } from "./units.ts";
+import { useSingleFlight } from "./useSingleFlight.ts";
 
 const crashAlertsOn = createNativeSetting(
   () => OpenBeaconTracking.isCrashAlertsOn() !== false,
@@ -56,4 +64,34 @@ export const joinGroupNames = (names: string[]) =>
 export const openPhoneSafetySettings = async () => {
   const opened = await tryCatch(Linking.sendIntent("android.settings.SAFETY_CENTER"));
   if (opened.error) await tryCatch(Linking.openSettings());
+};
+
+const canShowCrashCountdownNotices = async () =>
+  Platform.OS === "android" ? OpenBeaconTracking.canShowCrashCountdownNotices() : true;
+
+export const useCrashCountdownNotices = () => {
+  const [canShow, setCanShow] = useState<boolean | null>(null);
+  const turningOn = useSingleFlight<"turnOn">();
+
+  const refresh = useCallback(async () => {
+    const result = await tryCatch(canShowCrashCountdownNotices());
+    if (!result.error) setCanShow(result.data);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  useAppForeground(() => void refresh());
+
+  const turnOn = () =>
+    turningOn.run("turnOn", async () => {
+      await turnOnNotifications();
+      const crashCountdown = await tryCatch(canShowCrashCountdownNotices());
+      if (crashCountdown.data === false && (await areNotificationsEnabled())) {
+        await openAppNotificationSettings();
+      }
+      await refresh();
+    });
+
+  return { canShow, turnOn, turningOn: turningOn.isPending };
 };
