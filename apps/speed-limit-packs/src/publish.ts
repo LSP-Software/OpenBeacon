@@ -7,6 +7,7 @@ import {
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { type SpeedLimitPackManifest, speedLimitPackManifestSchema } from "@openbeacon/map-tiles";
 import { tryCatch } from "@openbeacon/shared";
@@ -310,6 +311,9 @@ const checkBucketAccess = async () => {
   const gone = await tryCatch(client.send(new HeadObjectCommand({ Bucket: bucket, Key: key })));
   if (!gone.error) {
     throw new Error(`${key} is still in the bucket after deleting it`);
+  }
+  if (!(gone.error instanceof S3ServiceException) || gone.error.$metadata.httpStatusCode !== 404) {
+    throw new Error(`Could not confirm ${key} was deleted: ${gone.error.message}`);
   }
   console.log(`Wrote, read, listed and deleted ${key} in ${bucket}`);
 };
