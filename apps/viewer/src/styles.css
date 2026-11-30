@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/red-hat-display";
+
+@theme {
+  --breakpoint-wide: 720px;
+  --font-sans: "Figtree Variable", sans-serif;
+  --font-display: "Red Hat Display Variable", sans-serif;
+  --color-background: #fff8f8;
+  --color-card: #ffffff;
+  --color-foreground: #22191b;
+  --color-secondary-text: #534347;
+  --color-tertiary-text: #65555a;
+  --color-border: #ebdde0;
+  --color-container: #f8eaed;
+  --color-primary-text: #b5174f;
+  --color-action: #e6005c;
+  --color-success: #157a4c;
+  --color-warning-text: #8a5a00;
+  --color-destructive-text: #c2290a;
+  --shadow-lift: 0 0 0 1px rgb(34 25 27 / 0.08), 0 2px 6px rgb(34 25 27 / 0.14);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-background: #191113;
+  --color-card: #2b2023;
+  --color-foreground: #efdfe1;
+  --color-secondary-text: #d7c1c5;
+  --color-tertiary-text: #bba7ab;
+  --color-border: #3c3235;
+  --color-container: #261d1f;
+  --color-primary-text: #ffb1c6;
+  --color-success: #5fd39b;
+  --color-warning-text: #f2d98c;
+  --color-destructive-text: #ff8a70;
+  --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 8px rgb(0 0 0 / 0.5);
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-background font-sans text-[15px] leading-[1.4] text-foreground;
+}

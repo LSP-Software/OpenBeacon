@@ -129,6 +129,7 @@ const collect = async ({
         ciphertext: string;
         currentHistoryKeyVersion: number | null;
         deviceId: string;
+        deviceName: string;
         devicePublicKey: string;
         enc: string;
         expiresAt: string;
@@ -282,6 +283,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     expect(collected.body).toMatchObject({
       currentHistoryKeyVersion: 1,
       deviceId: account.phone.deviceId,
+      deviceName: "Sam’s Pixel",
       devicePublicKey: account.phone.keys.publicKey,
       historyKeys: [{ publicKey: account.historyKey.publicKey, version: 1 }],
       userId: account.userId,

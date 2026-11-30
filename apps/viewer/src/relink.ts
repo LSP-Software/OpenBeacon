@@ -1,0 +1,22 @@
+import { TRPCClientError } from "@trpc/client";
+
+export class EpochKeyUnreadableError extends Error {
+  constructor(groupId: string) {
+    super(`This web viewer can't open the latest key for group ${groupId}.`);
+  }
+}
+
+export const isPastExpiry = (expiresAt: string, now = new Date()) =>
+  new Date(expiresAt).getTime() <= now.getTime();
+
+export const needsRelink = (error: unknown) => {
+  if (error instanceof EpochKeyUnreadableError) return true;
+  if (!(error instanceof TRPCClientError)) return false;
+  const data: unknown = error.data;
+  if (typeof data !== "object" || data === null) return false;
+  return (
+    ("reason" in data && data.reason === "VIEWER_RELINK_NEEDED") ||
+    ("code" in data && data.code === "UNAUTHORIZED") ||
+    ("httpStatus" in data && data.httpStatus === 401)
+  );
+};

@@ -1,0 +1,48 @@
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { CloseIcon } from "./icons.tsx";
+
+export const Panel = ({
+  children,
+  side,
+  title,
+  wide,
+}: {
+  children?: React.ReactNode;
+  side: "left" | "right";
+  title: string;
+  wide?: boolean;
+}) => {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) void navigate({ to: "/" });
+    };
+    addEventListener("keydown", closeOnEscape);
+    return () => removeEventListener("keydown", closeOnEscape);
+  }, [navigate]);
+
+  return (
+    <section
+      aria-label={title}
+      className={`fixed inset-0 z-10 flex flex-col overflow-auto bg-background wide:absolute wide:inset-auto wide:top-[72px] wide:overflow-hidden wide:rounded-xl wide:bg-card wide:shadow-lift ${
+        side === "left"
+          ? `wide:bottom-[72px] wide:left-4 ${wide ? "wide:w-[400px]" : "wide:w-[340px]"}`
+          : "wide:right-4 wide:max-h-[calc(100dvh-88px)] wide:w-[360px] wide:overflow-auto"
+      }`}
+    >
+      <header className="flex flex-none items-center justify-between border-b border-border py-2 pr-2 pl-4 wide:border-b-0">
+        <h1 className="font-display text-xl font-semibold">{title}</h1>
+        <Link
+          to="/"
+          aria-label="Close"
+          className="flex size-9 items-center justify-center rounded-lg text-secondary-text"
+        >
+          <CloseIcon />
+        </Link>
+      </header>
+      {children}
+    </section>
+  );
+};

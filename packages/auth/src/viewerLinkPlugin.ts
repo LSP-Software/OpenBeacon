@@ -91,6 +91,7 @@ export const viewerLinkPlugin = (securityAlerts: SecurityAlerts | null) =>
             ciphertext: link.ciphertext,
             currentHistoryKeyVersion: historyKeys.at(-1)?.version ?? null,
             deviceId: device.id,
+            deviceName: device.name,
             devicePublicKey: device.publicKey,
             enc: link.enc,
             expiresAt: session.expiresAt,

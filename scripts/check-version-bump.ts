@@ -11,6 +11,7 @@ const clientPaths = [
 ];
 const serverPaths = ["apps/backend/", "apps/scheduled-jobs/", "apps/map-tiles/", "packages/"];
 const serverFiles = ["Dockerfile", "bunfig.toml"];
+const viewerPath = "apps/viewer/";
 const sharedFiles = ["bun.lock", "packages/database/prisma/schema.prisma"];
 const migrationsPath = "packages/database/prisma/migrations/";
 
@@ -266,6 +267,13 @@ export const findMissingVersionBumps = ({
   ) {
     problems.push(
       `Server code changed: raise serverVersion in ${serverVersionPath} above ${base.server}.`,
+    );
+  } else if (
+    shipped.some((file) => file.startsWith(viewerPath)) &&
+    !isSemverGreater(head.server, base.server)
+  ) {
+    problems.push(
+      `Web viewer changed: it ships with the server, so raise serverVersion in ${serverVersionPath} above ${base.server}.`,
     );
   }
 

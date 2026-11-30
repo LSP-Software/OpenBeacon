@@ -59,7 +59,8 @@ console.log(result.data);
 13. Every PR that changes shipped code must bump the matching version. Test files and Markdown don't count.
     a. Client (`apps/mobile`, `packages/client-core`, `packages/encryption`, `packages/schemas`, `packages/shared`): raise `expo.version` in `apps/mobile/app.json` and increment both `ios.buildNumber` and `android.versionCode`.
     b. Server (`apps/backend`, `apps/scheduled-jobs`, `apps/map-tiles`, and `packages/*` except `tsconfig`): raise `serverVersion` in `apps/backend/src/version.ts`.
-    c. Use patch for fixes, minor for features or database migrations. CI enforces this; check locally with `bun scripts/check-version-bump.ts origin/main`.
+    c. Web viewer (`apps/viewer`): it ships with the server, so raise `serverVersion` in `apps/backend/src/version.ts`.
+    d. Use patch for fixes, minor for features or database migrations. CI enforces this; check locally with `bun scripts/check-version-bump.ts origin/main`.
 14. API compatibility levels live in `packages/shared/src/apiCompatibilityLevel.ts`. Change them only when:
     a. The app calls something older servers don't have: raise `apiCompatibilityLevel` and set `minServerApiCompatibilityLevel` to it.
     b. You remove or narrow something supported apps use: raise `apiCompatibilityLevel` and set `minClientApiCompatibilityLevel` to it.

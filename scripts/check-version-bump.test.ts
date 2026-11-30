@@ -127,6 +127,32 @@ describe("findMissingVersionBumps", () => {
     ).toEqual([]);
   });
 
+  test("requires the server version when the web viewer changes", () => {
+    expect(
+      findMissingVersionBumps({
+        changedFiles: ["apps/viewer/src/keyStore.ts", "apps/viewer/package.json"],
+        base,
+        head: base,
+      }),
+    ).toEqual([
+      "Web viewer changed: it ships with the server, so raise serverVersion in apps/backend/src/version.ts above 0.1.5.",
+    ]);
+    expect(
+      findMissingVersionBumps({
+        changedFiles: ["apps/viewer/src/keyStore.ts"],
+        base,
+        head: { ...base, server: bumped.server },
+      }),
+    ).toEqual([]);
+    expect(
+      findMissingVersionBumps({
+        changedFiles: ["apps/viewer/src/keyStore.test.ts", "apps/viewer/README.md"],
+        base,
+        head: base,
+      }),
+    ).toEqual([]);
+  });
+
   test("requires an app version when the shared client package changes", () => {
     expect(
       findMissingVersionBumps({
