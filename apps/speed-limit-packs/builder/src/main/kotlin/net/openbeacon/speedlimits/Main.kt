@@ -148,7 +148,7 @@ private fun buildContinent(continent: String, build: Int, out: File, work: File)
 internal class HttpFailure(val status: Int, message: String) : IOException(message)
 
 internal fun <T> withRetries(
-  attempts: Int = 3,
+  attempts: Int = 5,
   firstDelay: Duration = Duration.ofMinutes(1),
   sleep: (Duration) -> Unit = { Thread.sleep(it.toMillis()) },
   call: () -> T,

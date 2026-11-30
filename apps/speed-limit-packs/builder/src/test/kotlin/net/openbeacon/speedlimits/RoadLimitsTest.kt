@@ -150,4 +150,18 @@ class RoadLimitsTest {
       )
     }
   }
+
+  @Test
+  fun aConditionalLimitWithNoConditionIsIgnoredInsteadOfFailingTheBuild() {
+    for (highway in listOf("residential", "primary", "motorway")) {
+      assertEquals(
+        limits(resolve("DE", "highway" to highway)),
+        limits(resolve("DE", "highway" to highway, "maxspeed:conditional" to "50")),
+      )
+    }
+    assertEquals(
+      limits(resolve("GB", "highway" to "motorway")),
+      limits(resolve("GB", "highway" to "motorway", "maxspeed:hgv:conditional" to "60 mph")),
+    )
+  }
 }

@@ -58,7 +58,11 @@ class DefaultSpeeds(
   private val roadTypesByCountryCode: Map<String, List<RoadType>>,
 ) {
   fun limitFor(countryCode: String, tags: Map<String, String>): Limit {
-    val result = legalDefaultSpeeds.getSpeedLimits(countryCode, tags) ?: return unknownLimit
+    // osm-legal-default-speeds 1.5 removes a ":conditional" entry twice when its value has no "@" condition and throws
+    val result =
+      runCatching { legalDefaultSpeeds.getSpeedLimits(countryCode, tags) }
+        .recoverCatching { legalDefaultSpeeds.getSpeedLimits(countryCode, tags.filterKeys { !it.endsWith(":conditional") }) }
+        .getOrNull() ?: return unknownLimit
 
     if (
       result.certitude != Certitude.Exact &&
