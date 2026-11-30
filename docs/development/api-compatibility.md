@@ -145,3 +145,13 @@ Level 16 adds Drives, Speed limit packs, Drive alerts and Crash alerts (OPE-396 
 - **Tracking point flags.** Tracking point v2 keeps its 23 bytes but its flags byte gains three bits beside the stay flag: Drive detection is off (2), Crash alerts are off (4) and Drive alerts are off for this Group (8). From this level the app ignores flag bits it doesn't know instead of rejecting the point.
 
 The server minimum is 16 because older servers don't have the new procedures, fields and notification types. The client minimum is 16 because older apps reject a tracking point with flag bits they don't know, so they couldn't read the points of anyone on the new app. Apps on level 16 and later ignore unknown flag bits, so a later flag needs no client minimum raise.
+
+Level 17 adds Web viewers (OPE-410 to OPE-414), which merge as one change with the app and the viewer:
+
+- **Viewer link.** `viewerLink.upload` takes the `linkId`, `collectTokenHash`, `enc` and `ciphertext` of a Viewer link from a session on an Active device, stores them for 5 minutes and returns `expiresAt`. A `linkId` that was already uploaded is refused with `CONFLICT`. The browser polls `POST /api/auth/viewer-link/collect` with `linkId` and `collectToken`, which answers `{ linked: false }` until the link is there and then, once only, returns the handover, the phone's device ID and public key, the account ID and the published History public keys, and sets the Viewer session cookie for 30 days.
+- **Viewer sessions.** A `Session` of kind `VIEWER` acts as the linking phone's device and can only call the read procedures listed in `packages/api/src/lib/viewerSessions.ts`. Every other procedure is refused with `FORBIDDEN`, and every better-auth route except `/sign-out` refuses its cookie. Once it has ended, by its device being removed or a Recovery reset, it gets `UNAUTHORIZED` with `VIEWER_RELINK_NEEDED`.
+- **Account › Devices.** `viewerLink.list` returns the account's live Web viewers (`id`, `browser`, `linkedAt`, `lastUsedAt` and `linkedBy` with the phone's `name` and `isCurrent`), and `viewerLink.signOut({ sessionId })` deletes one.
+- **Alerts.** `accountNotices.sync` can return the new `WEB_VIEWER_LINKED` type. Older apps skip notice types they don't know.
+- **CORS.** When `VIEWER_ORIGIN` is set, `/api/*` answers that origin's requests and preflights.
+
+The server minimum is 17 because the app calls `viewerLink`, which older servers don't have. The client minimum stays 16 because older apps never call it and skip the new notice type.
