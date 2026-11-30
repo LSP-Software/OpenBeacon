@@ -283,9 +283,43 @@ const publishManifest = async ({ build, files }: { build: string; files: string[
   }
 };
 
+const checkBucketAccess = async () => {
+  const { bucket, client } = createClient();
+  const key = `access-check-${crypto.randomUUID()}.txt`;
+  const body = `Speed limit packs access check ${new Date().toISOString()}`;
+
+  await client.send(
+    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: "text/plain" }),
+  );
+  const read = await tryCatch(
+    client
+      .send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+      .then((response) => response.Body?.transformToString()),
+  );
+  const listed = await tryCatch(
+    client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: key })),
+  );
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+
+  if (read.error || read.data !== body) {
+    throw new Error(`Could not read back ${key}: ${read.error?.message ?? "wrong contents"}`);
+  }
+  if (listed.error || !listed.data.Contents?.some((item) => item.Key === key)) {
+    throw new Error(`Could not list ${key}: ${listed.error?.message ?? "not in the listing"}`);
+  }
+  const gone = await tryCatch(client.send(new HeadObjectCommand({ Bucket: bucket, Key: key })));
+  if (!gone.error) {
+    throw new Error(`${key} is still in the bucket after deleting it`);
+  }
+  console.log(`Wrote, read, listed and deleted ${key} in ${bucket}`);
+};
+
 const run = async () => {
   const [command, ...rest] = process.argv.slice(2);
 
+  if (command === "check") {
+    return checkBucketAccess();
+  }
   if (command === "upload" && rest[0]) {
     return uploadPacks(rest[0]);
   }
@@ -294,7 +328,7 @@ const run = async () => {
   }
 
   throw new Error(
-    "Usage: publish.ts upload <out-dir> | publish.ts manifest --build <yyyymmdd> <regions.json>...",
+    "Usage: publish.ts check | publish.ts upload <out-dir> | publish.ts manifest --build <yyyymmdd> <regions.json>...",
   );
 };
 
