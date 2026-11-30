@@ -74,6 +74,19 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Pending device c
         purpose: "activation" as const,
       })),
     });
+    await prisma.viewerLink.createMany({
+      data: [
+        { name: "expired", expiresAt: new Date(clock.now.getTime() - 60_000) },
+        { name: "live", expiresAt: new Date(clock.now.getTime() + 60_000) },
+      ].map(({ expiresAt, name }) => ({
+        ciphertext: "sealed",
+        collectTokenHash: "hash",
+        deviceId: `${prefix}-oldActive`,
+        enc: "enc",
+        expiresAt,
+        id: `${prefix}-${name}-viewer-link`,
+      })),
+    });
   });
 
   afterAll(async () => {
@@ -119,5 +132,13 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Pending device c
       select: { id: true },
     });
     expect(challenges.map(({ id }) => id)).toEqual([`${prefix}-live-challenge`]);
+  });
+
+  test("deletes expired Viewer links and keeps live ones", async () => {
+    const links = await prisma.viewerLink.findMany({
+      where: { deviceId: `${prefix}-oldActive` },
+      select: { id: true },
+    });
+    expect(links.map(({ id }) => id)).toEqual([`${prefix}-live-viewer-link`]);
   });
 });

@@ -1,5 +1,4 @@
 import {
-  getHistoryPublicKey,
   openDeviceLinkHandover,
   parseDeviceLinkCode,
   sealDeviceLinkHandover,
@@ -9,7 +8,8 @@ import { trpcClient } from "./api.ts";
 import { KEY_NOT_SAVED_MESSAGE } from "./createHistoryKey.ts";
 import { markThisDeviceActive } from "./deviceActivation.ts";
 import { ensureDeviceKeyRegistration } from "./deviceKeys.ts";
-import { getStoredHistoryKey, storeHistoryKey } from "./historyKeys.ts";
+import { readHeldHistoryKeys } from "./heldHistoryKeys.ts";
+import { storeHistoryKey } from "./historyKeys.ts";
 import { deleteSavedDeviceLink } from "./savedDeviceLink.ts";
 import { secretOwner } from "./secretStorage.ts";
 import { thisDeviceNoun } from "./thisDeviceNoun.ts";
@@ -35,21 +35,8 @@ export const approveDeviceLink = async ({
   psk,
 }: Awaited<ReturnType<typeof lookUpDeviceLink>>) => {
   const approver = await ensureDeviceKeyRegistration();
-  const status = await trpcClient.accountRecovery.status.query();
-  const historyKeys = (
-    await Promise.all(
-      status.historyKeys.map(async ({ publicKey, version }) => {
-        const privateKey = await getStoredHistoryKey({ userId: approver.userId, version });
-        return privateKey && getHistoryPublicKey(privateKey) === publicKey
-          ? [{ privateKey, version }]
-          : [];
-      }),
-    )
-  ).flat();
-  const currentVersion = status.currentHistoryKey?.version;
-  if (!historyKeys.some(({ version }) => version === currentVersion)) {
-    throw new Error(APPROVER_MISSING_HISTORY_KEY_MESSAGE);
-  }
+  const { hasCurrent, historyKeys } = await readHeldHistoryKeys(approver.userId);
+  if (!hasCurrent) throw new Error(APPROVER_MISSING_HISTORY_KEY_MESSAGE);
   const sealed = sealDeviceLinkHandover({
     approverPrivateKey: approver.privateKey,
     historyKeys,

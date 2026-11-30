@@ -32,3 +32,15 @@ export const approveDeviceLinkSchema = z.object({
   enc: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
   ciphertext: z.base64().min(1).max(200_000),
 });
+
+export const uploadViewerLinkSchema = z.object({
+  linkId: z.uuid().toLowerCase(),
+  collectTokenHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  enc: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+  ciphertext: z.base64().min(1).max(200_000),
+});
+
+export const collectViewerLinkSchema = z.object({
+  linkId: z.uuid().toLowerCase(),
+  collectToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});

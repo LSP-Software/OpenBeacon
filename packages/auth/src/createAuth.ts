@@ -26,6 +26,11 @@ import {
 import { getPublicUrl } from "./publicUrl.ts";
 import type { SecurityAlerts } from "./securityAlerts.ts";
 import { checkSignInCode } from "./signInCodeGate.ts";
+import {
+  viewerLinkCollectPath,
+  viewerLinkPlugin,
+  viewerSessionLifetimeMs,
+} from "./viewerLinkPlugin.ts";
 
 export const clientIpHeader = "x-openbeacon-client-ip";
 
@@ -54,6 +59,7 @@ export const createAuth = ({
       expo(),
       emailCodePlugin(emailCodes),
       googleSignInChallengePlugin(google?.challenges ?? null),
+      viewerLinkPlugin(securityAlerts),
     ],
     disabledPaths: [
       "/send-verification-email",
@@ -80,7 +86,7 @@ export const createAuth = ({
     ],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (ctx.request && ctx.path !== "/sign-out") {
+        if (ctx.request && ctx.path !== "/sign-out" && ctx.path !== viewerLinkCollectPath) {
           const token = await ctx.getSignedCookie(
             ctx.context.authCookies.sessionToken.name,
             ctx.context.secret,
@@ -188,7 +194,7 @@ export const createAuth = ({
                 ...session,
                 createdAt,
                 ...(session["kind"] === SessionKind.VIEWER
-                  ? { expiresAt: new Date(createdAt.getTime() + 30 * 24 * 60 * 60_000) }
+                  ? { expiresAt: new Date(createdAt.getTime() + viewerSessionLifetimeMs) }
                   : {}),
               },
             };

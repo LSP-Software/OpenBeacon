@@ -64,6 +64,7 @@ export type SecurityAlert =
       type: "new-sign-in";
       device: { model: string | null; platform: z.infer<typeof devicePlatformSchema> | null };
     }
+  | { type: "viewer-linked"; browser: string | null; linkedBy: AlertDevice }
   | { type: "deletion-scheduled"; deletionDate: Date }
   | { type: "alerts-turned-off"; alerts: TurnedOffNotification[] };
 
@@ -74,6 +75,7 @@ export type TurnedOffNotification = {
 
 export const securityAlertSettings = {
   "new-sign-in": "NEW_SIGN_IN",
+  "viewer-linked": "NEW_SIGN_IN",
   "password-changed": "PASSWORD_CHANGED",
   "password-reset": "PASSWORD_CHANGED",
   "recovery-phrase-changed": "RECOVERY_PHRASE_CHANGED",

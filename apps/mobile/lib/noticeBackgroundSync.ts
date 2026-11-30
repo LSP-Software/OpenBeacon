@@ -38,6 +38,14 @@ export const describeAccountNotice = (notice: AccountNotices["notices"][number])
         body: `${notice.device?.model ?? notice.device?.name ?? "A new phone or tablet"} signed in to your account. If this wasn’t you, remove it in Devices.`,
         link: accountLink("devices"),
       };
+    case "WEB_VIEWER_LINKED":
+      return {
+        title: "New sign-in",
+        body: `${notice.device?.name ?? "One of your phones"} linked a web viewer${
+          notice.device?.model ? ` in ${notice.device.model}` : ""
+        }. If this wasn’t you, sign it out in Devices.`,
+        link: accountLink("devices"),
+      };
     case "PASSWORD_CHANGED":
       return {
         title: "Password changed",

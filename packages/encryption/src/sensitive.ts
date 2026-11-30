@@ -65,3 +65,9 @@ export class ImageKeyMaterial extends SensitiveBytes {
     super(bytes, "image key");
   }
 }
+
+export class ViewerLinkPrivateKeyMaterial extends SensitiveBytes {
+  constructor(bytes: Uint8Array) {
+    super(bytes, "viewer link private key");
+  }
+}

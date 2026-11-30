@@ -20,10 +20,24 @@ describe("health endpoint", () => {
       status: "ok",
       version: serverVersion,
       serverName: "Family server",
+      viewerUrl: "http://localhost:3000/viewer",
       apiCompatibilityLevel,
       minClientApiCompatibilityLevel,
       message: "Update from the Play Store.",
     });
+  });
+
+  test("gives phones the viewer address, or the server's own domain plus /viewer", async () => {
+    const { viewerUrl } = await import("./health.ts");
+    expect(
+      viewerUrl({
+        betterAuthUrl: "https://api.openbeacon.net",
+        viewerOrigin: "https://viewer.openbeacon.net",
+      }),
+    ).toBe("https://viewer.openbeacon.net");
+    expect(
+      viewerUrl({ betterAuthUrl: "https://beacon.example:8443/api", viewerOrigin: undefined }),
+    ).toBe("https://beacon.example:8443/viewer");
   });
 
   test("adds the announcements that are showing now and leaves the key out when there are none", async () => {

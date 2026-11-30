@@ -1,0 +1,478 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { auth, createSecurityAlerts } from "@openbeacon/auth";
+import { createAuth } from "@openbeacon/auth/createAuth.ts";
+import { createViewerSession } from "@openbeacon/auth/testing";
+import { createIntegrationTestCache } from "@openbeacon/cache/integration";
+import { prisma } from "@openbeacon/database";
+import type { SecurityAlert } from "@openbeacon/email";
+import {
+  createDeviceKeyPair,
+  createHistoryKeyPair,
+  createViewerLinkRequest,
+  encodeBase64,
+  hashViewerCollectToken,
+  openViewerLinkHandover,
+  parseViewerLinkCode,
+  sealViewerLinkHandover,
+} from "@openbeacon/encryption";
+import { deviceIdHeader } from "@openbeacon/shared";
+import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
+import { appRouter } from "../root.ts";
+import { createTRPCContext } from "../trpc.ts";
+
+const prefix = `viewer-link-${crypto.randomUUID()}`;
+const password = "testing-password-123";
+const cache = createIntegrationTestCache(() => 0);
+const authUrl = "http://localhost:3000/api/auth";
+const server = "http://localhost:3000";
+const chromeOnWindows =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const sent: { userId: string; alert: SecurityAlert }[] = [];
+const tasks: Promise<unknown>[] = [];
+const securityAlerts = createSecurityAlerts({
+  db: prisma,
+  sendSecurityAlertEmail: async ({ userId, alert }) => {
+    sent.push({ userId, alert });
+  },
+  runInBackground: (task) => tasks.push(task),
+});
+const viewerAuth = createAuth({ emailCodes: null, securityAlerts, rateLimits: cache.rateLimits });
+const settle = async () => {
+  while (tasks.length) await Promise.all(tasks.splice(0));
+};
+
+const call = async ({
+  path,
+  cookie,
+  deviceId,
+  input,
+}: {
+  path: string;
+  cookie: string;
+  deviceId?: string;
+  input?: unknown;
+}) => {
+  const procedure = appRouter._def.procedures[path as keyof typeof appRouter._def.procedures];
+  const query = procedure._def.type === "query";
+  const url = new URL(`http://localhost/api/trpc/${path}`);
+  const body = JSON.stringify({ json: input ?? null });
+  if (query) url.searchParams.set("input", body);
+  const req = new Request(url, {
+    method: query ? "GET" : "POST",
+    headers: {
+      cookie,
+      "content-type": "application/json",
+      ...(deviceId ? { [deviceIdHeader]: deviceId } : {}),
+    },
+    ...(query ? {} : { body }),
+  });
+  const response = await fetchRequestHandler({
+    endpoint: "/api/trpc",
+    req,
+    router: appRouter,
+    createContext: () =>
+      createTRPCContext({
+        cache,
+        db: prisma,
+        headers: req.headers,
+        serverVersion: "test",
+        serverName: "test",
+        selfHosted: true,
+      }),
+  });
+  const json = (await response.json()) as {
+    error?: { json: { message: string; data: { code: string } } };
+  };
+  return {
+    status: response.status,
+    error: json.error
+      ? { code: json.error.json.data.code, message: json.error.json.message }
+      : null,
+  };
+};
+
+const collect = async ({
+  collectToken,
+  cookie,
+  linkId,
+}: {
+  collectToken: string;
+  cookie?: string;
+  linkId: string;
+}) => {
+  const response = await viewerAuth.handler(
+    new Request(`${authUrl}/viewer-link/collect`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: server,
+        "user-agent": chromeOnWindows,
+        ...(cookie ? { cookie } : {}),
+      },
+      body: JSON.stringify({ collectToken, linkId }),
+    }),
+  );
+  const body = (await response.json()) as
+    | { linked: false }
+    | {
+        linked: true;
+        ciphertext: string;
+        currentHistoryKeyVersion: number | null;
+        deviceId: string;
+        devicePublicKey: string;
+        enc: string;
+        expiresAt: string;
+        historyKeys: { publicKey: string; version: number }[];
+        userId: string;
+      };
+  await settle();
+  return { body, setCookie: response.headers.get("set-cookie"), status: response.status };
+};
+
+let accountCounter = 0;
+const createPhone = async ({
+  userId,
+  name,
+  activated = true,
+}: {
+  userId: string;
+  name: string;
+  activated?: boolean;
+}) => {
+  accountCounter += 1;
+  const email = (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).email;
+  const { headers } = await auth.api.signInEmail({
+    body: { email, password },
+    returnHeaders: true,
+  });
+  const cookie = headers.get("set-cookie")?.split(";")[0] ?? "";
+  const session = await prisma.session.findFirstOrThrow({
+    orderBy: { createdAt: "desc" },
+    where: { userId },
+  });
+  const keys = createDeviceKeyPair();
+  const device = await prisma.userDevice.create({
+    data: {
+      activatedAt: activated ? new Date() : null,
+      icon: "phone",
+      id: `${prefix}-${accountCounter}-phone`,
+      model: "Pixel 9",
+      name,
+      platform: "android",
+      publicKey: keys.publicKey,
+      publicKeyAlgorithm: "X25519",
+      userId,
+    },
+  });
+  await prisma.session.update({ where: { id: session.id }, data: { deviceId: device.id } });
+  return { cookie, deviceId: device.id, keys, sessionId: session.id };
+};
+
+const createAccount = async () => {
+  accountCounter += 1;
+  const email = `${prefix}-${accountCounter}@example.test`;
+  const { user } = await auth.api.signUpEmail({ body: { email, password, name: "Link Test" } });
+  const historyKey = createHistoryKeyPair();
+  await prisma.accountHistoryKey.create({
+    data: {
+      algorithm: historyKey.algorithm,
+      id: crypto.randomUUID(),
+      publicKey: historyKey.publicKey,
+      userId: user.id,
+      version: 1,
+    },
+  });
+  const phone = await createPhone({ userId: user.id, name: "Sam’s Pixel" });
+  return { historyKey, phone, userId: user.id };
+};
+
+const sealFor = (
+  account: Awaited<ReturnType<typeof createAccount>>,
+  request: ReturnType<typeof createViewerLinkRequest>,
+) => {
+  const scanned = parseViewerLinkCode(request.code);
+  if (!scanned) throw new Error("The code didn't parse.");
+  return {
+    collectTokenHash: scanned.collectTokenHash,
+    linkId: scanned.linkId,
+    ...sealViewerLinkHandover({
+      deviceId: account.phone.deviceId,
+      devicePrivateKey: account.phone.keys.privateKey,
+      historyKeys: [{ privateKey: account.historyKey.privateKey, version: 1 }],
+      linkId: scanned.linkId,
+      secret: scanned.secret,
+      userId: account.userId,
+      viewerPublicKey: scanned.publicKey,
+    }),
+  };
+};
+
+const upload = (
+  account: Awaited<ReturnType<typeof createAccount>>,
+  request: ReturnType<typeof createViewerLinkRequest>,
+  phone: { cookie: string; deviceId: string } = account.phone,
+) =>
+  call({
+    path: "viewerLink.upload",
+    cookie: phone.cookie,
+    deviceId: phone.deviceId,
+    input: sealFor(account, request),
+  });
+
+const viewerSessions = (userId: string) =>
+  prisma.session.findMany({ where: { userId, kind: "VIEWER" } });
+
+beforeEach(() => {
+  sent.length = 0;
+});
+
+afterAll(async () => {
+  if (process.env["OPENBEACON_INTEGRATION"] !== "1") return;
+  await prisma.user.deleteMany({ where: { email: { startsWith: prefix } } });
+  await prisma.$disconnect();
+});
+
+describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", () => {
+  test("creates a 30-day Viewer session tied to the phone's device and hands over its keys", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    expect((await upload(account, request)).error).toBeNull();
+
+    const collected = await collect(request);
+
+    if (!collected.body.linked) throw new Error("The link wasn't collected.");
+    const [session, ...others] = await viewerSessions(account.userId);
+    expect(others).toEqual([]);
+    expect(session).toMatchObject({
+      deviceId: account.phone.deviceId,
+      kind: "VIEWER",
+      userAgent: chromeOnWindows,
+    });
+    expect((session?.expiresAt.getTime() ?? 0) - (session?.createdAt.getTime() ?? 0)).toBe(
+      30 * 24 * 60 * 60_000,
+    );
+    expect(collected.setCookie).toContain("Max-Age=2592000");
+    expect(collected.body).toMatchObject({
+      currentHistoryKeyVersion: 1,
+      deviceId: account.phone.deviceId,
+      devicePublicKey: account.phone.keys.publicKey,
+      historyKeys: [{ publicKey: account.historyKey.publicKey, version: 1 }],
+      userId: account.userId,
+    });
+    const opened = openViewerLinkHandover({
+      currentHistoryKeyVersion: collected.body.currentHistoryKeyVersion ?? 0,
+      deviceId: collected.body.deviceId,
+      devicePublicKey: collected.body.devicePublicKey,
+      linkId: request.linkId,
+      publishedHistoryKeys: collected.body.historyKeys,
+      sealed: collected.body,
+      secret: request.secret,
+      userId: collected.body.userId,
+      viewerPrivateKey: request.privateKey,
+    });
+    expect(encodeBase64(opened.devicePrivateKey.expose())).toBe(
+      encodeBase64(account.phone.keys.privateKey.expose()),
+    );
+
+    const cookie = collected.setCookie?.split(";")[0] ?? "";
+    expect(
+      (await call({ path: "groupMembership.list", cookie, deviceId: account.phone.deviceId }))
+        .error,
+    ).toBeNull();
+    expect(
+      (await call({ path: "viewerLink.upload", cookie, input: sealFor(account, request) })).error,
+    ).toMatchObject({ code: "FORBIDDEN", message: "A web viewer can only read." });
+  });
+
+  test("hands the session over only once", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    expect((await collect(request)).body.linked).toBe(true);
+    const second = await collect(request);
+
+    expect(second.body).toEqual({ linked: false });
+    expect(second.setCookie).toBeNull();
+    expect(await viewerSessions(account.userId)).toHaveLength(1);
+    expect(await prisma.viewerLink.findUnique({ where: { id: request.linkId } })).toBeNull();
+  });
+
+  test("refuses a wrong collect token and keeps the link for the right one", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    for (const collectToken of [
+      createViewerLinkRequest({ server }).collectToken,
+      hashViewerCollectToken(request.collectToken),
+    ]) {
+      const wrong = await collect({ collectToken, linkId: request.linkId });
+      expect(wrong.body).toEqual({ linked: false });
+      expect(wrong.setCookie).toBeNull();
+    }
+    expect(await viewerSessions(account.userId)).toEqual([]);
+
+    expect((await collect(request)).body.linked).toBe(true);
+  });
+
+  test("says nothing is linked before the phone uploads", async () => {
+    const request = createViewerLinkRequest({ server });
+
+    expect(await collect(request)).toMatchObject({ body: { linked: false }, setCookie: null });
+  });
+
+  test("refuses to collect a link once it has expired", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+    const link = await prisma.viewerLink.findUniqueOrThrow({ where: { id: request.linkId } });
+    const [clock] = await prisma.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`;
+    expect(link.expiresAt.getTime() - (clock?.now.getTime() ?? 0)).toBeGreaterThan(4 * 60_000);
+    expect(link.expiresAt.getTime() - (clock?.now.getTime() ?? 0)).toBeLessThanOrEqual(5 * 60_000);
+    await prisma.viewerLink.update({
+      where: { id: request.linkId },
+      data: { expiresAt: new Date((clock?.now.getTime() ?? 0) - 1000) },
+    });
+
+    expect(await collect(request)).toMatchObject({ body: { linked: false }, setCookie: null });
+    expect(await viewerSessions(account.userId)).toEqual([]);
+  });
+
+  test("refuses an upload from a Pending or removed phone", async () => {
+    const account = await createAccount();
+    const pending = await createPhone({
+      userId: account.userId,
+      name: "New phone",
+      activated: false,
+    });
+    const pendingRequest = createViewerLinkRequest({ server });
+
+    expect((await upload(account, pendingRequest, pending)).error).toMatchObject({
+      code: "FORBIDDEN",
+    });
+
+    const removed = await createPhone({ userId: account.userId, name: "Old phone" });
+    await prisma.userDevice.update({
+      where: { id: removed.deviceId },
+      data: { revokedAt: new Date() },
+    });
+    const removedRequest = createViewerLinkRequest({ server });
+    expect((await upload(account, removedRequest, removed)).error).not.toBeNull();
+
+    expect(
+      await prisma.viewerLink.findMany({
+        where: { id: { in: [pendingRequest.linkId, removedRequest.linkId] } },
+      }),
+    ).toEqual([]);
+  });
+
+  test("refuses to collect once the phone that uploaded it has been removed", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+    await prisma.userDevice.update({
+      where: { id: account.phone.deviceId },
+      data: { revokedAt: new Date() },
+    });
+
+    expect(await collect(request)).toMatchObject({ body: { linked: false }, setCookie: null });
+    expect(await viewerSessions(account.userId)).toEqual([]);
+  });
+
+  test("refuses a second upload for the same link", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    expect((await upload(account, request)).error).toMatchObject({ code: "CONFLICT" });
+  });
+
+  test("never stores the keys in the clear, the secret or the collect token", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    const stored = JSON.stringify(
+      await prisma.viewerLink.findUniqueOrThrow({ where: { id: request.linkId } }),
+    );
+    const forms = (bytes: Uint8Array) => [
+      Buffer.from(bytes).toString("base64"),
+      Buffer.from(bytes).toString("base64url"),
+      Buffer.from(bytes).toString("hex"),
+    ];
+    for (const secret of [
+      request.secret,
+      Buffer.from(request.collectToken, "base64url"),
+      account.phone.keys.privateKey.expose(),
+      account.historyKey.privateKey.expose(),
+    ]) {
+      for (const form of forms(secret)) expect(stored).not.toContain(form);
+    }
+    expect(stored).toContain(hashViewerCollectToken(request.collectToken));
+  });
+
+  test("sends a New sign-in alert naming the browser and the phone, following its switch", async () => {
+    const account = await createAccount();
+    const otherPhone = await createPhone({ userId: account.userId, name: "Sam’s tablet" });
+    const link = async () => {
+      const request = createViewerLinkRequest({ server });
+      await upload(account, request);
+      await collect(request);
+    };
+    const notices = () =>
+      prisma.accountNotice.findMany({
+        where: { userId: account.userId, type: "WEB_VIEWER_LINKED" },
+        select: { deviceModel: true, deviceName: true, excludeDeviceId: true },
+      });
+
+    await link();
+
+    expect(sent).toEqual([
+      {
+        userId: account.userId,
+        alert: {
+          type: "viewer-linked",
+          browser: "Chrome on Windows",
+          linkedBy: { model: "Pixel 9", name: "Sam’s Pixel", platform: "android" },
+        },
+      },
+    ]);
+    expect(await notices()).toEqual([
+      {
+        deviceModel: "Chrome on Windows",
+        deviceName: "Sam’s Pixel",
+        excludeDeviceId: account.phone.deviceId,
+      },
+    ]);
+    expect(otherPhone.deviceId).not.toBe(account.phone.deviceId);
+
+    await prisma.notificationSetting.create({
+      data: { userId: account.userId, type: "NEW_SIGN_IN", email: false, phone: false },
+    });
+    sent.length = 0;
+    await link();
+
+    expect(sent).toEqual([]);
+    expect(await notices()).toHaveLength(1);
+    expect(await viewerSessions(account.userId)).toHaveLength(2);
+  });
+
+  test("lets a signed-out web viewer link again and drops its old session", async () => {
+    const account = await createAccount();
+    const old = await createViewerSession({
+      userId: account.userId,
+      deviceId: account.phone.deviceId,
+    });
+    await prisma.session.update({ where: { id: old.id }, data: { deviceId: null } });
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    const collected = await collect({ ...request, cookie: old.cookie });
+
+    expect(collected.body.linked).toBe(true);
+    const sessions = await viewerSessions(account.userId);
+    expect(sessions.map(({ id }) => id)).not.toContain(old.id);
+    expect(sessions).toHaveLength(1);
+  });
+});

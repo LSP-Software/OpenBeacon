@@ -104,6 +104,7 @@ enum AccountNoticeType {
   ALERTS_TURNED_OFF
   SIGN_IN_CODES_TURNED_ON
   SIGN_IN_CODES_TURNED_OFF
+  WEB_VIEWER_LINKED
 }
 
 model AccountNotice {
@@ -496,8 +497,22 @@ model UserDevice {
   placeTransitions       PlaceTransition[]
   placeSharing           PlaceSharing[]
   pushToken              PushToken?
+  viewerLinks            ViewerLink[]
 
   @@index([userId])
+}
+
+model ViewerLink {
+  id               String     @id
+  deviceId         String
+  device           UserDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  collectTokenHash String
+  enc              String
+  ciphertext       String
+  expiresAt        DateTime
+
+  @@index([deviceId])
+  @@index([expiresAt])
 }
 
 model PushToken {

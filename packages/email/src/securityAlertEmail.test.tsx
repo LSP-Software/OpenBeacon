@@ -33,6 +33,11 @@ const uncapped: SecurityAlert[] = [
 ];
 const capped: SecurityAlert[] = [
   { type: "new-sign-in", device: { model: "Pixel 8", platform: "android" } },
+  {
+    type: "viewer-linked",
+    browser: "Chrome on Windows",
+    linkedBy: { name: "Pixel 8", model: "Pixel 8", platform: "android" },
+  },
   { type: "deletion-scheduled", deletionDate: new Date("2026-07-16T13:32:00Z") },
 ];
 
@@ -122,6 +127,30 @@ describe("renderSecurityAlertEmail", () => {
     expect(unknown.text).toContain("New sign-in on a phone or tablet.");
     expect(unknown.text).not.toContain("Device\n");
     expect(unknown.text).not.toContain("a device");
+  });
+
+  test("a web viewer alert names the browser and the phone that linked it", async () => {
+    const email = await render({
+      type: "viewer-linked",
+      browser: "Chrome on Windows",
+      linkedBy: { name: "Sam’s Pixel", model: "Pixel 8", platform: "android" },
+    });
+    expect(email.subject).toBe("New sign-in to your OpenBeacon account");
+    expect(email.text).toContain(
+      "New sign-in\n\nSam’s Pixel linked a web viewer in Chrome on Windows. It can see everything that phone can see, including history, for 30 days.",
+    );
+    expect(email.text).toContain("Web viewer\nChrome on Windows\n");
+    expect(email.text).toContain("Linked by\nSam’s Pixel (Pixel 8, Android)\n");
+    expect(email.text).toContain(
+      "If this wasn’t you\n\nIn the OpenBeacon app, open Account → Devices and sign out the web viewer.",
+    );
+    const unknownBrowser = await render({
+      type: "viewer-linked",
+      browser: null,
+      linkedBy: { name: "Sam’s Pixel", model: null, platform: null },
+    });
+    expect(unknownBrowser.text).toContain("Sam’s Pixel linked a web viewer. It can see");
+    expect(unknownBrowser.text).not.toContain("Web viewer\n");
   });
 
   test("a deletion alert gives the deletion date and says signing in cancels it", async () => {

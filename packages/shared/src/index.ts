@@ -31,3 +31,4 @@ export {
 } from "./historyShare.ts";
 export type { HistoryShare } from "./historyShare.ts";
 export { googleSignInNonce } from "./googleSignInNonce.ts";
+export { describeBrowser } from "./describeBrowser.ts";

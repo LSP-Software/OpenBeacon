@@ -196,7 +196,7 @@ test("without email, every type has one switch and nothing mentions email", asyn
   expect(switches.map(({ accessibilityLabel }) => accessibilityLabel)).toContain("New sign-in");
   expect(text).not.toContain("Email");
   expect(text).not.toContain("sends an email");
-  expect(text).toContain("When a new phone or tablet signs in to your account.");
+  expect(text).toContain("When a new phone, tablet or web viewer signs in to your account.");
 });
 
 test("a setting a newer server added is left out instead of breaking the screen", async () => {

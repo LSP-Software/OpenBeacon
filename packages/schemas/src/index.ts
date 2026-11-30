@@ -10,11 +10,13 @@ export {
 } from "./schemas/account/locationSharing.ts";
 import {
   approveDeviceLinkSchema,
+  collectViewerLinkSchema,
   deviceIconSchema,
   deviceLinkIdSchema,
   deviceNameSchema,
   removeDeviceSchema,
   updateDeviceSchema,
+  uploadViewerLinkSchema,
 } from "./schemas/account/devices.ts";
 import { accountNoticesSyncSchema } from "./schemas/account/accountNotices.ts";
 import { changePasswordSchema } from "./schemas/account/changePassword.ts";
@@ -198,5 +200,7 @@ export {
   updatePlaceSchema,
   wrappedEpochKeySchema,
   approveDeviceLinkSchema,
+  collectViewerLinkSchema,
   deviceLinkIdSchema,
+  uploadViewerLinkSchema,
 };

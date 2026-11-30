@@ -100,3 +100,9 @@ export const decodeBase64 = (value: string) => {
 
   return output;
 };
+
+export const encodeBase64Url = (bytes: Uint8Array) =>
+  encodeBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+export const decodeBase64Url = (value: string) =>
+  decodeBase64(value.replace(/-/g, "+").replace(/_/g, "/"));

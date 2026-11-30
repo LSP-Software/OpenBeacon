@@ -1,5 +1,5 @@
 import z from "zod";
-import { decodeBase64, encodeBase64 } from "./base64.ts";
+import { decodeBase64, decodeBase64Url, encodeBase64, encodeBase64Url } from "./base64.ts";
 import { openAuthPsk, sealAuthPsk } from "./hpke.ts";
 import { getHistoryPublicKey } from "./recovery.ts";
 import { type DevicePrivateKeyMaterial, HistoryPrivateKeyMaterial } from "./sensitive.ts";
@@ -35,12 +35,6 @@ const getInfo = ({
   newDeviceId: string;
   userId: string;
 }) => textEncoder.encode(JSON.stringify([DEVICE_LINK_CONTEXT, userId, linkId, newDeviceId]));
-
-const encodeBase64Url = (bytes: Uint8Array) =>
-  encodeBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
-const decodeBase64Url = (value: string) =>
-  decodeBase64(value.replace(/-/g, "+").replace(/_/g, "/"));
 
 const ensureKeyLength = (bytes: Uint8Array) => {
   if (bytes.length !== KEY_LENGTH) throw new Error("Invalid device link key length.");

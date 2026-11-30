@@ -120,6 +120,20 @@ const alertCopy = (
         } and tap Remove device. ${secureAccountAdvice(hasPassword)}`,
       };
     }
+    case "viewer-linked":
+      return {
+        subject: "New sign-in to your OpenBeacon account",
+        title: "New sign-in",
+        happened: `${alert.linkedBy.name} linked a web viewer${
+          alert.browser ? ` in ${alert.browser}` : ""
+        }. It can see everything that phone can see, including history, for 30 days.`,
+        details: [
+          ...(alert.browser ? [{ label: "Web viewer", value: alert.browser }] : []),
+          { label: "Linked by", value: describeDevice(alert.linkedBy) },
+          { label: "Linked at", value: happenedAt },
+        ],
+        ifNotYou: `In the OpenBeacon app, open Account → Devices and sign out the web viewer. ${secureAccountAdvice(hasPassword)}`,
+      };
     case "device-removed":
       return {
         subject: "A device was removed from your OpenBeacon account",
@@ -202,7 +216,10 @@ export const renderSecurityAlertEmail = async ({
     hasPassword,
   );
   const canTurnOff = securityAlertSettings[alert.type] !== null;
-  const cappable = alert.type === "new-sign-in" || alert.type === "deletion-scheduled";
+  const cappable =
+    alert.type === "new-sign-in" ||
+    alert.type === "viewer-linked" ||
+    alert.type === "deletion-scheduled";
   const rendered = await renderEmailLayout({
     serverName,
     title,

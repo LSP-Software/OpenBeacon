@@ -55,6 +55,15 @@ test("treats a missing, blank or over-long CLIENT_UPDATE_MESSAGE as unset withou
   expect(schema.parse(" Update from the Play Store. ")).toBe("Update from the Play Store.");
 });
 
+test("keeps only the origin of VIEWER_ORIGIN and treats blank as unset", () => {
+  const schema = envSchema.VIEWER_ORIGIN;
+  expect(schema.parse(undefined)).toBeUndefined();
+  expect(schema.parse("")).toBeUndefined();
+  expect(schema.parse("https://Viewer.OpenBeacon.net/")).toBe("https://viewer.openbeacon.net");
+  expect(schema.parse("https://viewer.example:8443/path")).toBe("https://viewer.example:8443");
+  expect(() => schema.parse("ftp://viewer.example")).toThrow();
+});
+
 test("listens on an IPv4 or IPv6 address", () => {
   const schema = envSchema.OPENBEACON_API_HOSTNAME;
   expect(schema.parse(undefined)).toBe("0.0.0.0");

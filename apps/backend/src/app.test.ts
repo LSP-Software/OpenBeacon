@@ -79,6 +79,7 @@ describe("app", () => {
         "status",
         "version",
         "serverName",
+        "viewerUrl",
         "apiCompatibilityLevel",
         "minClientApiCompatibilityLevel",
       ].sort(),

@@ -68,7 +68,7 @@ Error reasons are API surface; never repurpose one. A new condition gets a new r
 
 The handshake itself can never change, or apps and servers from either side of the change couldn't talk about compatibility at all. Tests pin each of these:
 
-- `GET /health` returns `apiCompatibilityLevel` and `minClientApiCompatibilityLevel` alongside `status`, `version` and `serverName`, plus an optional `message` and an optional `announcements` list. Self-hosters must expose `/health` as well as `/api/*`.
+- `GET /health` returns `apiCompatibilityLevel` and `minClientApiCompatibilityLevel` alongside `status`, `version`, `serverName` and `viewerUrl` (the Web viewer address phones show when linking one), plus an optional `message` and an optional `announcements` list. Self-hosters must expose `/health` as well as `/api/*`.
 - Every request to `/api/*` sends `x-openbeacon-api-compatibility-level`. The server treats a missing or unreadable value as 0. `GET /api/auth/google-deletion-callback` needs no level, because a browser opens it and can't send the header.
 - Every `/api/*` response carries `x-openbeacon-api-compatibility-level` and `x-openbeacon-min-client-api-compatibility-level`.
 - An app below the minimum gets a 426 with `{ "code": "CLIENT_TOO_OLD", "minClientApiCompatibilityLevel": number, "message"?: string }`, except on `GET /api/auth/get-session` and `POST /api/auth/sign-out`. Those two always answer, from level 14 on, so an app that is too old keeps its session and can sign out for real. Nothing else is exempt: pausing, leaving a group and deleting the account need the update.

@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./backgroundWork.ts": "./src/backgroundWork.ts",
+    "./createAuth.ts": "./src/createAuth.ts",
     "./fcm.ts": "./src/fcm.ts",
     "./push.ts": "./src/push.ts",
     "./securityAlerts.ts": "./src/securityAlerts.ts",
