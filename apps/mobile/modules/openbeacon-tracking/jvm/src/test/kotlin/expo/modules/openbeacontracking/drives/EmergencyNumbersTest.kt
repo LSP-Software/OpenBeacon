@@ -10,6 +10,18 @@ class EmergencyNumbersTest {
     assertEquals("911", EmergencyNumbers.forCountry("US"))
     assertEquals("000", EmergencyNumbers.forCountry("au"))
     assertEquals("112", EmergencyNumbers.forCountry("fr"))
+    assertEquals("999", EmergencyNumbers.forCountry("ie"))
+    assertEquals("998", EmergencyNumbers.forCountry("AE"))
+    assertEquals("1669", EmergencyNumbers.forCountry("th"))
+    assertEquals("1990", EmergencyNumbers.forCountry("LK"))
+    assertEquals("811", EmergencyNumbers.forCountry("tt"))
+  }
+
+  @Test
+  fun usesTheEuWideNumberWhere112IsTheLocalOne() {
+    assertEquals("112", EmergencyNumbers.forCountry("de"))
+    assertEquals("112", EmergencyNumbers.forCountry("IN"))
+    assertEquals("112", EmergencyNumbers.forCountry("tr"))
   }
 
   @Test
