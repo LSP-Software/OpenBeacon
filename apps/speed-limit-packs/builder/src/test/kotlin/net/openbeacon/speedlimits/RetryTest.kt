@@ -35,7 +35,7 @@ class RetryTest {
   }
 
   @Test
-  fun theLastFailureIsThrownAfterThreeAttempts() {
+  fun theLastFailureIsThrownAfterFiveAttemptsSpreadOverFifteenMinutes() {
     var calls = 0
 
     val error =
@@ -46,9 +46,9 @@ class RetryTest {
         }
       }
 
-    assertEquals(3, calls)
-    assertEquals("attempt 3", error.message)
-    assertEquals(2, sleeps.size)
+    assertEquals(5, calls)
+    assertEquals("attempt 5", error.message)
+    assertEquals(listOf(1L, 2L, 4L, 8L).map(Duration::ofMinutes), sleeps)
   }
 
   @Test
