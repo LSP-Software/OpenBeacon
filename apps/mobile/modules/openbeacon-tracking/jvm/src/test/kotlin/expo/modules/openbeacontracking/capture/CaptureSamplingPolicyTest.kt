@@ -419,6 +419,34 @@ class CaptureSamplingPolicyTest {
     assertEquals(120_000L, decision.uploadIntervalMs)
   }
 
+  @Test
+  fun anOpenDriveKeepsBatchedSecondFixesWhileACrashAlertSharesAndOtherwiseCrashSharingTakesAFixEveryTenSeconds() {
+    val evaluate = { fastDriveFixes: Boolean, crashSharing: Boolean ->
+      CaptureSamplingPolicy.evaluate(
+        battery = battery(level = 80),
+        speedMetersPerSecond = 0.0,
+        accuracyMeters = 5.0,
+        distanceFromLastQueuedMeters = 0.0,
+        timeSinceLastQueuedMs = 1_000L,
+        fastDriveFixes = fastDriveFixes,
+        crashSharing = crashSharing,
+      )
+    }
+    val driving = evaluate(true, false)
+    val drivingAfterCrash = evaluate(true, true)
+    val stoppedAfterCrash = evaluate(false, true)
+
+    assertEquals(CaptureSamplingPolicy.DRIVE_INTERVAL_MS, driving.intervalMs)
+    assertEquals(CaptureSamplingPolicy.DRIVE_BATCH_MS, CaptureSamplingPolicy.maxUpdateDelayMs(driving.intervalMs))
+    assertEquals(CaptureSamplingPolicy.DRIVE_INTERVAL_MS, drivingAfterCrash.intervalMs)
+    assertEquals(true, drivingAfterCrash.shouldQueue)
+    assertEquals(stoppedAfterCrash.uploadIntervalMs, drivingAfterCrash.uploadIntervalMs)
+    assertEquals(10_000L, stoppedAfterCrash.intervalMs)
+    assertEquals(10_000L, CaptureSamplingPolicy.maxUpdateDelayMs(stoppedAfterCrash.intervalMs))
+    assertEquals(true, stoppedAfterCrash.shouldQueue)
+    assertEquals(5_000L, stoppedAfterCrash.uploadIntervalMs)
+  }
+
   private fun battery(
     level: Int,
     charging: Boolean = false,

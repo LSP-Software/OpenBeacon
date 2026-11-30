@@ -12,6 +12,8 @@ import {
 import { queryClient, type RouterOutputs, trpc, trpcClient } from "./api.ts";
 import { getBaseUrl } from "./currentServer.ts";
 import { getRegisteredDeviceKey } from "./deviceKeys.ts";
+import { applyCrashAlerts } from "./crashAlertSync.ts";
+import { applyDriveAlerts } from "./driveAlertSync.ts";
 import { catchUpGroupImageKeys } from "./imageKeyCatchUp.ts";
 import { imageKeyCatchUpWaitMs } from "./imageKeyCatchUpBackoff.ts";
 import { showNotices } from "./noticeBackgroundSync.ts";
@@ -34,6 +36,8 @@ export type PlaceUpdates = {
   placeAlerts?: RouterOutputs["groupTracking"]["uploadBatch"]["placeAlerts"];
   imageKeysNeedCatchUp?: RouterOutputs["groupTracking"]["uploadBatch"]["imageKeysNeedCatchUp"];
   notices?: RouterOutputs["groupTracking"]["uploadBatch"]["notices"];
+  crashAlerts?: RouterOutputs["groupTracking"]["uploadBatch"]["crashAlerts"];
+  driveAlerts?: RouterOutputs["groupTracking"]["uploadBatch"]["driveAlerts"];
 };
 
 type Groups = () => Promise<RouterOutputs["groupMembership"]["list"]>;
@@ -159,14 +163,13 @@ export const syncGroupPlaces = async ({
       placeOwner(userId),
       device.deviceId,
       groupId,
-      sharing.enabled
-        ? ready.map(({ geometry, id }) => ({
-            placeId: id,
-            latitude: geometry.latitude,
-            longitude: geometry.longitude,
-            radiusMeters: geometry.radiusMeters,
-          }))
-        : [],
+      ready.map(({ geometry, id }) => ({
+        placeId: id,
+        latitude: geometry.latitude,
+        longitude: geometry.longitude,
+        radiusMeters: geometry.radiusMeters,
+        sharesTransitions: sharing.enabled,
+      })),
     );
     if (!applied) return false;
   }
@@ -349,6 +352,12 @@ export const applyPlaceUpdates = async ({
     );
     if (!shown.error && isRoundCurrent(round))
       storage.set(storageKey(userId, "alertsCursor"), updates.placeAlerts.cursor);
+  }
+  if (updates.crashAlerts) {
+    await tryCatch(applyCrashAlerts({ crashAlerts: updates.crashAlerts, groups, round }));
+  }
+  if (updates.driveAlerts) {
+    await tryCatch(applyDriveAlerts({ driveAlerts: updates.driveAlerts, groups, round }));
   }
   if (updates.notices) {
     await tryCatch(showNotices({ notices: updates.notices, groups, round }));

@@ -27,6 +27,7 @@ const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 const query = { data: undefined, isError: false };
 let recoveryData: { recoveryKey: object | null; currentHistoryKey: null } | undefined;
 const notificationSettings: { enabled: boolean | null } = { enabled: true };
+const crashSettings: { on: boolean; canShow: boolean | null } = { on: true, canShow: true };
 let settings: { label: string; onPress?: () => void }[] = [];
 mock.module("@react-navigation/native", () => ({ useIsFocused: () => true }));
 mock.module("expo-router", () => ({
@@ -50,6 +51,7 @@ mock.module("lucide-react-native", () =>
       "BellIcon",
       "BellOffIcon",
       "BookOpenIcon",
+      "CarIcon",
       "ChevronRightIcon",
       "EyeIcon",
       "GaugeIcon",
@@ -128,6 +130,7 @@ mock.module("../hooks/useUnits.ts", () => ({
 mock.module("../hooks/useHistoryShare.ts", () => ({ useHistoryShare: () => ({ setting: null }) }));
 mock.module("../lib/appLock.ts", () => ({ useAppLock: () => ({ enabled: false }) }));
 mock.module("../lib/lowPowerMode.ts", () => ({ useLowPowerMode: () => false }));
+mock.module("../lib/driveDetection.ts", () => ({ useDriveDetection: () => true }));
 mock.module("../lib/versions.ts", () => ({ appVersion: "1.0.0" }));
 mock.module("../providers/ThemeProvider.tsx", () => ({
   useTheme: () => ({ appThemePreference: "system" }),
@@ -166,6 +169,14 @@ mock.module("../lib/locationPermissions.ts", () => ({
 mock.module("../lib/notifications.ts", () => ({
   useNotificationSettings: () => ({
     enabled: notificationSettings.enabled,
+    turnOn: async () => {},
+    turningOn: false,
+  }),
+}));
+mock.module("../lib/crashAlerts.ts", () => ({
+  useCrashAlerts: () => crashSettings.on,
+  useCrashCountdownNotices: () => ({
+    canShow: crashSettings.canShow,
     turnOn: async () => {},
     turningOn: false,
   }),
@@ -216,8 +227,12 @@ const renderScreen = async () => {
 const showsNotificationsCard = (screen: Root) =>
   JSON.stringify(screen.container.children).includes("Notifications are off");
 
+const crashWarning = "you can only tap I’m OK by opening OpenBeacon";
+
 beforeEach(() => {
   notificationSettings.enabled = true;
+  crashSettings.on = true;
+  crashSettings.canShow = true;
   recoveryData = undefined;
   settings = [];
   alerts.length = 0;
@@ -370,4 +385,33 @@ test("plain sign-out never asks about a recovery phrase", async () => {
 
   expect(alerts.map(({ title }) => title)).toEqual(["Sign out?"]);
   expect(removeCalls()).toEqual([false]);
+});
+
+test("with Crash alerts on and notifications off, the notifications card says I’m OK needs the app", async () => {
+  notificationSettings.enabled = false;
+  crashSettings.canShow = false;
+  const screen = JSON.stringify((await renderScreen()).container.children);
+
+  expect(screen).toContain("Notifications are off");
+  expect(screen).toContain(crashWarning);
+  expect(screen).not.toContain("Crash countdown notifications are off");
+});
+
+test("with only the crash countdown notifications blocked, a card of its own says so", async () => {
+  crashSettings.canShow = false;
+  const screen = JSON.stringify((await renderScreen()).container.children);
+
+  expect(screen).not.toContain("Notifications are off");
+  expect(screen).toContain("Crash countdown notifications are off");
+  expect(screen).toContain(crashWarning);
+});
+
+test("nothing warns about the crash countdown when Crash alerts are off", async () => {
+  notificationSettings.enabled = false;
+  crashSettings.on = false;
+  crashSettings.canShow = false;
+  const screen = JSON.stringify((await renderScreen()).container.children);
+
+  expect(screen).toContain("Notifications are off");
+  expect(screen).not.toContain(crashWarning);
 });

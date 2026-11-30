@@ -17,20 +17,37 @@ import expo.modules.openbeacontracking.capture.BootRestartPolicy
 import expo.modules.openbeacontracking.capture.SharingResumeWorker
 import expo.modules.openbeacontracking.capture.TrackingCaptureService
 import expo.modules.openbeacontracking.keys.CachedEpochKeyStore
-import expo.modules.openbeacontracking.keys.EpochKeyStore
+import expo.modules.openbeacontracking.keys.EpochKeyHistory
 import expo.modules.openbeacontracking.keys.SecureEpochKeyStore
+import expo.modules.openbeacontracking.keys.SecureTimedEpochKeyStore
 import expo.modules.openbeacontracking.places.PlaceDetection
 import expo.modules.openbeacontracking.places.PlaceTransitionDatabase
 import expo.modules.openbeacontracking.places.RoomPlaceTransitionQueue
 import expo.modules.openbeacontracking.places.SecurePlaceStore
+import expo.modules.openbeacontracking.crash.CrashCountdownController
+import expo.modules.openbeacontracking.crash.CrashSensor
+import expo.modules.openbeacontracking.crash.PrefsCrashAlertStore
+import expo.modules.openbeacontracking.drives.CrashAlertOutbox
+import expo.modules.openbeacontracking.drives.CrashDetector
+import expo.modules.openbeacontracking.drives.DriveQueueDatabase
+import expo.modules.openbeacontracking.drives.DriveRecordedNotice
+import expo.modules.openbeacontracking.drives.DriveRecorder
+import expo.modules.openbeacontracking.drives.SecureDriveLog
+import expo.modules.openbeacontracking.drives.SecureDriveRecordStore
+import expo.modules.openbeacontracking.drives.RoomDriveQueue
+import expo.modules.openbeacontracking.drives.SpeedLimitPackStore
+import expo.modules.openbeacontracking.drives.SpeedLimitPackWorker
+import expo.modules.openbeacontracking.drives.SpeedingFinder
+import java.io.File
 import expo.modules.openbeacontracking.queue.CiphertextQueueDatabase
 import expo.modules.openbeacontracking.queue.RoomCiphertextQueue
+import java.util.TimeZone
 
 object TrackingRuntime {
   val captureLock = Any()
   val captureCommands = CaptureCommandState()
   @Volatile
-  private var epochKeyStore: EpochKeyStore? = null
+  private var epochKeyStore: EpochKeyHistory? = null
 
   @Volatile
   private var ciphertextQueue: RoomCiphertextQueue? = null
@@ -39,16 +56,33 @@ object TrackingRuntime {
   private var placeDetection: PlaceDetection? = null
 
   @Volatile
+  private var driveQueue: RoomDriveQueue? = null
+
+  @Volatile
+  private var driveRecorder: DriveRecorder? = null
+
+  @Volatile
+  private var speedLimitPackStore: SpeedLimitPackStore? = null
+
+  @Volatile
+  private var crashAlertOutbox: CrashAlertOutbox? = null
+
+  @Volatile
   var isCaptureRunning: Boolean = false
 
-  fun epochKeyStore(context: Context): EpochKeyStore {
+  val crashDetector = CrashDetector { CrashCountdownController.isAlertOpen() }
+
+  fun epochKeyStore(context: Context): EpochKeyHistory {
     epochKeyStore?.let {
       return it
     }
 
     return synchronized(this) {
       epochKeyStore
-        ?: CachedEpochKeyStore(SecureEpochKeyStore(context.applicationContext)).also { epochKeyStore = it }
+        ?: EpochKeyHistory(
+          CachedEpochKeyStore(SecureEpochKeyStore(context.applicationContext)),
+          SecureTimedEpochKeyStore(context.applicationContext),
+        ).also { epochKeyStore = it }
     }
   }
 
@@ -61,6 +95,112 @@ object TrackingRuntime {
       ciphertextQueue
         ?: RoomCiphertextQueue(CiphertextQueueDatabase.getInstance(context.applicationContext)).also { ciphertextQueue = it }
     }
+  }
+
+  fun driveQueue(context: Context): RoomDriveQueue {
+    driveQueue?.let {
+      return it
+    }
+
+    return synchronized(this) {
+      driveQueue ?: RoomDriveQueue(DriveQueueDatabase.getInstance(context.applicationContext)).also { driveQueue = it }
+    }
+  }
+
+  fun driveRecorder(context: Context): DriveRecorder {
+    driveRecorder?.let {
+      return it
+    }
+
+    return synchronized(this) {
+      driveRecorder
+        ?: DriveRecorder(
+          log = SecureDriveLog(context.applicationContext),
+          records = SecureDriveRecordStore(context.applicationContext),
+          queue = driveQueue(context),
+          epochKeys = { epochKeyStore(context).list() },
+          epochKeysAt = { epochKeyStore(context).keysAt(it) },
+          historyShare = { historyShare(context) },
+          utcOffsetMinutes = { TimeZone.getDefault().getOffset(it) / 60_000 },
+          findSpeeding = { fixes -> speedLimitPackStore(context).withPacks { SpeedingFinder.find(fixes, it) } },
+          tellGroup = { groupId -> tellsGroup(context, groupId) },
+          onFinished = { record, groupIds -> DriveRecordedNotice.show(context.applicationContext, record, groupIds) },
+        ).also { driveRecorder = it }
+    }
+  }
+
+  fun speedLimitPackStore(context: Context): SpeedLimitPackStore {
+    speedLimitPackStore?.let {
+      return it
+    }
+
+    return synchronized(this) {
+      speedLimitPackStore
+        ?: SpeedLimitPackStore(File(context.applicationContext.noBackupFilesDir, "speed_limit_packs")).also {
+          speedLimitPackStore = it
+        }
+    }
+  }
+
+  fun deleteSpeedLimitPacks(context: Context) {
+    SpeedLimitPackWorker.cancel(context)
+    speedLimitPackStore(context).clear()
+  }
+
+  fun isDriveDetectionOn(context: Context): Boolean =
+    context.getSharedPreferences("openbeacon_tracking_capture", Context.MODE_PRIVATE).getBoolean("driveDetection", true)
+
+  fun setDriveDetection(
+    context: Context,
+    on: Boolean,
+  ) {
+    check(context.getSharedPreferences("openbeacon_tracking_capture", Context.MODE_PRIVATE).edit().putBoolean("driveDetection", on).commit())
+    if (!on) {
+      driveRecorder(context).discard()
+      deleteSpeedLimitPacks(context)
+      stopCrashWatch(context)
+    }
+    TrackingCaptureService.showNoticeNow(context)
+  }
+
+  fun isCrashAlertsOn(context: Context): Boolean =
+    context.getSharedPreferences("openbeacon_tracking_capture", Context.MODE_PRIVATE).getBoolean("crashAlerts", true)
+
+  fun areCrashAlertsActive(context: Context): Boolean = isDriveDetectionOn(context) && isCrashAlertsOn(context)
+
+  fun setCrashAlerts(
+    context: Context,
+    on: Boolean,
+  ) {
+    check(context.getSharedPreferences("openbeacon_tracking_capture", Context.MODE_PRIVATE).edit().putBoolean("crashAlerts", on).commit())
+    if (!on) stopCrashWatch(context)
+  }
+
+  fun crashAlertOutbox(context: Context): CrashAlertOutbox =
+    crashAlertOutbox ?: synchronized(this) {
+      crashAlertOutbox ?: CrashAlertOutbox(PrefsCrashAlertStore(context.applicationContext)).also { crashAlertOutbox = it }
+    }
+
+  fun crashSharingUntil(context: Context): Long? =
+    context.getSharedPreferences("openbeacon_crash_alerts", Context.MODE_PRIVATE).getLong("sharingUntil", 0L).takeIf { it > 0L }
+
+  fun isCrashSharing(
+    context: Context,
+    nowMillis: Long,
+  ): Boolean = CrashAlertOutbox.isSharing(crashSharingUntil(context), nowMillis)
+
+  fun setCrashSharingUntil(
+    context: Context,
+    untilMillis: Long?,
+  ) {
+    context.getSharedPreferences("openbeacon_crash_alerts", Context.MODE_PRIVATE).edit().putLong("sharingUntil", untilMillis ?: 0L).apply()
+    TrackingCaptureService.refreshNow(context)
+  }
+
+  fun stopCrashWatch(context: Context) {
+    CrashSensor.stop(context)
+    crashDetector.reset()
+    CrashCountdownController.cancelIfCounting(context)
   }
 
   fun placeDetection(context: Context): PlaceDetection {
@@ -87,6 +227,9 @@ object TrackingRuntime {
       bootId = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1).takeIf { it >= 0 }?.toString(),
       sharingState = { sharingState(context) },
       historyShare = { historyShare(context) },
+      driveDetectionOff = { !isDriveDetectionOn(context) },
+      crashAlertsOff = { !areCrashAlertsActive(context) },
+      driveAlertsOff = { groupId -> !tellsGroup(context, groupId) },
       loadAllowance = { group ->
         val parts = context.getSharedPreferences("openbeacon_tracking_history_allowance", Context.MODE_PRIVATE)
           .getString(org.json.JSONArray(group).toString(), null)
@@ -130,6 +273,41 @@ object TrackingRuntime {
       .putLong("$scope.after", state.resumeAfter)
       .putString("$scope.confirmed", state.confirmedRevision(replacing = previous))
       .commit())
+  }
+
+  private fun quietGroupKey(
+    owner: String,
+    groupId: String,
+  ) = org.json.JSONArray(listOf(owner, groupId)).toString()
+
+  fun tellsGroup(
+    context: Context,
+    groupId: String,
+  ): Boolean {
+    val owner = queueOwner(context) ?: return true
+    return quietGroupKey(owner, groupId) !in
+      context.getSharedPreferences("openbeacon_drive_alerts", Context.MODE_PRIVATE).getStringSet("quietGroups", emptySet()).orEmpty()
+  }
+
+  fun quietGroups(context: Context): List<String> {
+    val owner = queueOwner(context) ?: return emptyList()
+    return context
+      .getSharedPreferences("openbeacon_drive_alerts", Context.MODE_PRIVATE)
+      .getStringSet("quietGroups", emptySet())
+      .orEmpty()
+      .mapNotNull { key -> org.json.JSONArray(key).takeIf { it.optString(0) == owner }?.optString(1) }
+  }
+
+  fun setTellGroup(
+    context: Context,
+    groupId: String,
+    tell: Boolean,
+  ) {
+    val owner = queueOwner(context) ?: throw IllegalStateException("No signed-in owner.")
+    val preferences = context.getSharedPreferences("openbeacon_drive_alerts", Context.MODE_PRIVATE)
+    val current = preferences.getStringSet("quietGroups", emptySet()).orEmpty()
+    val key = quietGroupKey(owner, groupId)
+    check(preferences.edit().putStringSet("quietGroups", if (tell) current - key else current + key).commit())
   }
 
   fun historyShare(context: Context): CaptureHistoryShare {
@@ -207,6 +385,10 @@ object TrackingRuntime {
         context.stopService(Intent(context, TrackingCaptureService::class.java))
         epochKeyStore(context).revoke(null)
         placeDetection(context).removeGroups(null)
+        driveQueue(context).deleteByOwner(null)
+        driveRecorder(context).clearRecords()
+        crashAlertOutbox(context).clear()
+        setCrashSharingUntil(context, null)
       }
       if (previousOwner != null && previousOwner != owner) clearHistoryAllowance(context, previousOwner)
       if (previousOwner != owner || previousDeviceId != deviceId) {

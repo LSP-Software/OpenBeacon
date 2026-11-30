@@ -28,9 +28,9 @@
 
 OpenBeacon is a family location sharing app that lets the people you choose see where each other are. Locations are encrypted on the phone, so the server that passes them on can't read them. It's an open-source, self-hostable alternative to Life360 and other family locator apps.
 
-- **Encrypted on your phone.** Locations, battery levels and pictures are encrypted before they leave the phone. The server stores them but can't read them, whether it's ours or yours.
+- **Encrypted on your phone.** Locations, battery levels, drives, crash alerts and pictures are encrypted before they leave the phone. The server stores them but can't read them, whether it's ours or yours.
 - **Use our server or run your own.** The hosted server and the self-hosted server are the same code.
-- **Honest about the limits.** Names, email addresses, group membership, place names and when people arrive at and leave places aren't end-to-end encrypted. Where places are stays encrypted. The server can also tell when someone has a picture, roughly how big it is and when it changes. On our hosted server, Google's push service wakes phones when there's something new. Google sees a token for each phone, when it's woken and whether the wake-up was a request for a fresh location, never any names, places or messages. Self-hosted servers don't use it. The docs list [exactly what a server can see](https://docs.openbeacon.net/docs/privacy-security/what-the-server-can-see) and the [known limits](https://docs.openbeacon.net/docs/privacy-security/known-limits).
+- **Honest about the limits.** Names, email addresses, group membership, place names and when people arrive at and leave places aren't end-to-end encrypted. Where places are stays encrypted. The server can also tell when someone has a picture, roughly how big it is and when it changes, and when a drive is recorded, marked as a passenger drive or deleted, but never how far, how fast or where. It can tell when someone's phone sends a crash alert and when they say they're OK. Storage logs show which speed limit regions a phone downloaded. On our hosted server, Google's push service wakes phones when there's something new. Google sees a token for each phone, when it's woken and whether the wake-up was a request for a fresh location, never any names, places, drives or messages. Self-hosted servers don't use it. The docs list [exactly what a server can see](https://docs.openbeacon.net/docs/privacy-security/what-the-server-can-see) and the [known limits](https://docs.openbeacon.net/docs/privacy-security/known-limits).
 
 OpenBeacon is available on **Android 8.0 and newer**. An iPhone app is on the [roadmap](https://docs.openbeacon.net/docs/use-openbeacon/roadmap).
 
@@ -52,7 +52,9 @@ OpenBeacon is available on **Android 8.0 and newer**. An iPhone app is on the [r
 - Use OpenBeacon on more than one phone or tablet, and link a new one by scanning a code
 - Optional 12-word recovery phrase to restore your history on a new phone
 - Works offline: locations are stored encrypted and sent when you reconnect
-- Notifications when people arrive at or leave places, join or leave a group, or when your account's security changes. Security alerts can come by email too, and you can turn each one off
+- Drives: your phone notices when you drive and records the distance, speed and how you drove. Your groups can see each drive and a weekly report. You can turn it off, mark a drive as a passenger drive or delete it
+- Crash alerts: after a suspected crash and a 60-second countdown, the phone alerts its groups. OpenBeacon never contacts emergency services
+- Notifications when people arrive at or leave places, finish a drive, join or leave a group, or when your account's security changes. Security alerts can come by email too, and you can turn each one off
 
 See the [user guide](https://docs.openbeacon.net/docs/use-openbeacon/welcome-to-openbeacon) for everything the app does.
 

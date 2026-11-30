@@ -9,6 +9,7 @@ import { decodeTrackingPoint, encodeTrackingPoint, TRACKING_POINT_LENGTH } from 
 const vectors = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "tracking-point-v2.json"), "utf8"),
 ) as {
+  decodeIgnoringUnknownFlags: { decoded: TrackingPoint; hex: string; name: string }[];
   decodeReject: { hex: string; name: string }[];
   encode: { decoded: TrackingPoint; hex: string; name: string; point: TrackingPoint }[];
   encodeReject: { name: string; point: TrackingPoint }[];
@@ -50,6 +51,12 @@ describe("tracking point vectors", () => {
   test("refuses to encode each rejected point", () => {
     for (const testCase of vectors.encodeReject) {
       expect(() => encodeTrackingPoint(testCase.point)).toThrow("Invalid tracking point.");
+    }
+  });
+
+  test("ignores flag bits it doesn't know", () => {
+    for (const testCase of vectors.decodeIgnoringUnknownFlags) {
+      expect(decodeTrackingPoint(hexToBytes(testCase.hex))).toEqual(testCase.decoded);
     }
   });
 

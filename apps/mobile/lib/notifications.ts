@@ -122,9 +122,7 @@ export const requestNotificationPermissions = async (): Promise<
   return (await areNotificationsEnabled()) ? "granted" : "blocked";
 };
 
-export const turnOnNotifications = async () => {
-  const permission = await tryCatch(requestNotificationPermissions());
-  if (permission.data !== "blocked") return;
+export const openAppNotificationSettings = async () => {
   if (Platform.OS === "ios") {
     await tryCatch(Linking.openSettings());
     return;
@@ -135,6 +133,11 @@ export const turnOnNotifications = async () => {
     ]),
   );
   if (opened.error) await tryCatch(Linking.openSettings());
+};
+
+export const turnOnNotifications = async () => {
+  const permission = await tryCatch(requestNotificationPermissions());
+  if (permission.data === "blocked") await openAppNotificationSettings();
 };
 
 export const useNotificationSettings = () => {
@@ -158,4 +161,25 @@ export const useNotificationSettings = () => {
     });
 
   return { enabled, turnOn, turningOn: turningOn.isPending };
+};
+
+export const useCrashAlertSound = () => {
+  const [duringDoNotDisturb, setDuringDoNotDisturb] = useState<boolean | null>(null);
+  const refresh = useCallback(async () => {
+    if (Platform.OS !== "android") return;
+    const trackingModule = await loadTrackingModule();
+    const result = await tryCatch(
+      Promise.resolve().then(() => trackingModule?.crashAlertsSoundDuringDoNotDisturb() ?? null),
+    );
+    if (!result.error) setDuringDoNotDisturb(result.data);
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  useAppForeground(() => void refresh());
+  const openSettings = async () => {
+    const trackingModule = await loadTrackingModule();
+    await tryCatch(Promise.resolve().then(() => trackingModule?.openCrashAlertSoundSettings()));
+  };
+  return { duringDoNotDisturb, openSettings: () => void openSettings() };
 };

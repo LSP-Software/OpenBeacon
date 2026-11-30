@@ -65,10 +65,11 @@ public class OpenBeaconTrackingModule: Module {
       }
       try TrackingRuntime.epochKeys.revoke(groups)
       try TrackingRuntime.places.removeGroups(groups)
+      if let groups { try TrackingDatabase.shared().deleteQueuedDrives(groupIds: groups) }
     }
 
     AsyncFunction("setGroupPlaces") { (owner: String, deviceId: String, groupId: String, places: [[String: Any]]) -> Bool in
-      let parsed = try places.map { place in
+      let parsed = try places.filter { ($0["sharesTransitions"] as? Bool) ?? true }.map { place in
         PlaceGeofence(
           groupId: groupId,
           placeId: try Self.string(place, "placeId"),
@@ -106,6 +107,25 @@ public class OpenBeaconTrackingModule: Module {
 
     AsyncFunction("deletePlaceTransitions") { (clientIds: [String]) in
       try TrackingRuntime.places.acknowledge(clientIds: clientIds)
+    }
+
+    AsyncFunction("listQueuedDrives") { (owner: String) -> [[String: Any]] in
+      try TrackingDatabase.shared().listQueuedDrives(owner: owner, limit: 200).map {
+        [
+          "id": Double($0.id),
+          "groupId": $0.groupId,
+          "driveId": $0.driveId,
+          "epochId": $0.epochId,
+          "senderDeviceId": $0.senderDeviceId,
+          "startHour": Double($0.startHour),
+          "nonce": $0.nonce,
+          "ciphertext": $0.ciphertext,
+        ]
+      }
+    }
+
+    AsyncFunction("deleteQueuedDrives") { (ids: [Double]) in
+      try TrackingDatabase.shared().deleteQueuedDrives(ids: ids.map { Int64($0) })
     }
 
     Function("isPlaceSearchAvailable") { () -> Bool in
@@ -183,6 +203,119 @@ public class OpenBeaconTrackingModule: Module {
 
     Function("setLowPowerMode") { (enabled: Bool) in
       TrackingRuntime.setLowPowerMode(enabled)
+    }
+
+    Function("isDriveDetectionOn") {
+      TrackingRuntime.isDriveDetectionOn()
+    }
+
+    Function("setDriveDetection") { (on: Bool) in
+      TrackingRuntime.setDriveDetection(on)
+    }
+
+    Function("emergencyNumber") { () -> String? in
+      nil
+    }
+
+    Function("isCrashAlertsOn") {
+      TrackingRuntime.isCrashAlertsOn()
+    }
+
+    Function("setCrashAlerts") { (on: Bool) in
+      TrackingRuntime.setCrashAlerts(on)
+    }
+
+    Function("quietDriveGroups") { () -> [String] in
+      []
+    }
+
+    Function("setTellGroup") { (_: String, _: Bool) in
+    }
+
+    Function("isDriveRecordedNoticeOn") {
+      true
+    }
+
+    Function("setDriveRecordedNotice") { (_: Bool) in
+    }
+
+    Function("setDriveDistanceUnit") { (_: String) in
+    }
+
+    Function("setCrashAlertContext") { (_: [String: String], _: String) in
+    }
+
+    AsyncFunction("listQueuedCrashAlerts") { () -> [[String: Any]] in
+      []
+    }
+
+    AsyncFunction("markCrashAlertsSent") { (_: [[String: String]], _: Double) in
+    }
+
+    AsyncFunction("dropCrashAlerts") { (_: [[String: String]]) in
+    }
+
+    Function("showCrashAlertNotice") { (_: String, _: String, _: String, _: String, _: String) -> Bool in
+      false
+    }
+
+    Function("crashAlertsSoundDuringDoNotDisturb") { () -> Bool? in
+      nil
+    }
+
+    Function("openCrashAlertSoundSettings") {
+    }
+
+    Function("startCrashTest") {
+    }
+
+    Function("crashCountdown") { () -> [String: Any]? in
+      nil
+    }
+
+    AsyncFunction("answerCrashCountdown") { (_: String) in
+    }
+
+    Function("setCrashCountdownShown") { (_: Bool) in
+    }
+
+    Function("canShowCrashCountdownNotices") { () -> Bool in
+      true
+    }
+
+    AsyncFunction("listDriveIds") { (_: String) -> [String] in
+      []
+    }
+
+    AsyncFunction("readDriveRecord") { (_: String, _: String) -> [Int]? in
+      nil
+    }
+
+    AsyncFunction("deleteDrives") { (_: String, _: [String]) in
+    }
+
+    AsyncFunction("clearDriveRecords") {
+    }
+
+    Function("isDriveRecording") {
+      false
+    }
+
+    AsyncFunction("speedLimitPacks") { () -> [String: Any?] in
+      ["currentRegion": nil, "packs": [[String: Any]]()]
+    }
+
+    AsyncFunction("noteSpeedLimitRegion") { (_: String) in
+    }
+
+    Function("isOnUnmeteredNetwork") {
+      false
+    }
+
+    Function("downloadSpeedLimitPack") { (_: [String: Any]) in
+    }
+
+    AsyncFunction("deleteSpeedLimitPacks") {
     }
 
     Function("areNotificationsEnabled") {

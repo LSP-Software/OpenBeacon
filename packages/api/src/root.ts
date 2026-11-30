@@ -5,6 +5,8 @@ import { accountRouter } from "./router/accountRouter.ts";
 import { authRouter } from "./router/authRouter.ts";
 import { deviceLinkRouter } from "./router/deviceLinkRouter.ts";
 import { deviceRouter } from "./router/deviceRouter.ts";
+import { crashAlertsRouter } from "./router/crashAlertsRouter.ts";
+import { drivesRouter } from "./router/drivesRouter.ts";
 import { emailAlertsRouter } from "./router/emailAlertsRouter.ts";
 import { feedbackRouter } from "./router/feedbackRouter.ts";
 import { groupImageKeysRouter } from "./router/group/groupImageKeysRouter.ts";
@@ -16,6 +18,7 @@ import { groupMembershipRouter } from "./router/group/groupMembershipRouter.ts";
 import { groupPlacesRouter } from "./router/group/groupPlacesRouter.ts";
 import { groupSettingsRouter } from "./router/group/groupSettingsRouter.ts";
 import { groupTrackingRouter } from "./router/group/groupTrackingRouter.ts";
+import { driveAlertsRouter } from "./router/group/driveAlertsRouter.ts";
 import { placeAlertsRouter } from "./router/group/placeAlertsRouter.ts";
 import { placeSharingRouter } from "./router/group/placeSharingRouter.ts";
 import { placeTransitionsRouter } from "./router/group/placeTransitionsRouter.ts";
@@ -41,6 +44,9 @@ export const appRouter = createTRPCRouter({
   auth: authRouter,
   device: deviceRouter,
   deviceLink: deviceLinkRouter,
+  crashAlerts: crashAlertsRouter,
+  driveAlerts: driveAlertsRouter,
+  drives: drivesRouter,
   emailAlerts: emailAlertsRouter,
   feedback: feedbackRouter,
   maps: mapsRouter,

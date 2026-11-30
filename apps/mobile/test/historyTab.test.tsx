@@ -22,8 +22,18 @@ mock.module("@tanstack/react-query", () => ({
 }));
 mock.module("@react-navigation/native", () => ({ useIsFocused: () => true }));
 mock.module("react-native", () => createReactNativeTestModule());
+mock.module("../lib/crashAlertSync.ts", () => ({
+  crashWords: (name: (userId: string) => string) => ({ name, speed: () => "", time: () => "" }),
+  useGroupCrashAlerts: () => [],
+}));
 mock.module("nativewind", () => ({ cssInterop: () => {} }));
 mock.module("lucide-react-native", () => ({
+  CarIcon: () => null,
+  CircleCheckIcon: () => null,
+  ClockIcon: () => null,
+  GaugeIcon: () => null,
+  RouteIcon: () => null,
+  SirenIcon: () => null,
   ImageIcon: icon("Image"),
   LogInIcon: icon("LogIn"),
   LogOutIcon: icon("LogOut"),
@@ -55,6 +65,15 @@ mock.module("../components/ui/Button.tsx", () => ({
 }));
 mock.module("../components/ui/Text.tsx", () => ({
   Text: ({ children }: { children: React.ReactNode }) => children,
+}));
+mock.module("expo-router", () => ({
+  Link: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+}));
+mock.module("../hooks/useGroupDrives.ts", () => ({
+  useGroupDrives: () => ({ query: { data: undefined } }),
+}));
+mock.module("../hooks/useUnits.ts", () => ({
+  useUnits: () => ({ distance: "mi", speed: "mph" }),
 }));
 mock.module("../hooks/useMemberNames.ts", () => ({
   useMemberNameList: () => () => [],

@@ -1,6 +1,7 @@
 export {
   type CiphertextQueueEviction,
   type CiphertextQueueItem,
+  type CrashCountdownState,
   default,
   type NoticeKind,
   type NoticeSlot,
@@ -10,5 +11,7 @@ export {
   type PlaceSearchOutcome,
   type ProvisionedEpochKeyInfo,
   type ProvisionedEpochKeyInput,
+  type QueuedCrashAlert,
+  type QueuedDrive,
   type QueuedPlaceTransition,
 } from "./src/index.ts";

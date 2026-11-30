@@ -66,7 +66,7 @@ export const SegmentedControl = <T,>({
                   activeContainerColor: palette.secondary,
                   activeContentColor: palette["secondary-foreground"],
                   activeBorderColor: palette["border-strong"],
-                  inactiveContainerColor: "#00000000",
+                  inactiveContainerColor: palette.card,
                   inactiveContentColor: palette.foreground,
                   inactiveBorderColor: palette["border-strong"],
                 }}

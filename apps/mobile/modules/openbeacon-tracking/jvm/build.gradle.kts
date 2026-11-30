@@ -34,9 +34,11 @@ sourceSets {
       exclude("**/SharingResumeWorker.kt")
       exclude("**/BatteryReader.kt")
       exclude("**/Notices.kt")
+      exclude("**/DriveRecordedNotice.kt")
       exclude("**/PlaceSearch.kt")
       exclude("**/AppUpdate.kt")
       exclude("**/SecureEpochKeyStore.kt")
+      exclude("**/SecureTimedEpochKeyStore.kt")
       exclude("**/Base64Codec.kt")
       exclude("**/CiphertextQueueEntity.kt")
       exclude("**/CiphertextQueueDao.kt")
@@ -49,6 +51,15 @@ sourceSets {
       exclude("**/PlaceTransitionDao.kt")
       exclude("**/PlaceTransitionDatabase.kt")
       exclude("**/RoomPlaceTransitionQueue.kt")
+      exclude("**/DriveQueueEntity.kt")
+      exclude("**/DriveQueueDao.kt")
+      exclude("**/DriveQueueDatabase.kt")
+      exclude("**/RoomDriveQueue.kt")
+      exclude("**/SecureDriveLog.kt")
+      exclude("**/SecureDriveRecordStore.kt")
+      exclude("**/SpeedLimitPackWorker.kt")
+      exclude("**/DriveSensors.kt")
+      exclude("**/crash/**")
     }
   }
   test {
@@ -56,6 +67,19 @@ sourceSets {
       srcDir("../../../../../packages/encryption/src/testVectors")
       include("group-payload-interop-v1.json")
       include("tracking-point-v2.json")
+      include("drive-record-v1.json")
+      include("crash-alert-v1.json")
+    }
+    resources {
+      srcDir("../test-cases")
+      include("drive-detection-v1.json")
+      include("speeding-v1.json")
+      include("driving-events-v1.json")
+      include("crash-detection-v1.json")
+    }
+    resources {
+      srcDir("../../../../speed-limit-packs/testVectors")
+      include("speed-limit-pack-v1.json")
     }
   }
 }

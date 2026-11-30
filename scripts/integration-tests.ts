@@ -106,3 +106,8 @@ export const readEnvFile = async (envFile: string): Promise<Record<string, strin
     ),
   );
 };
+
+export const integrationEnv = (
+  fileEnv: Record<string, string>,
+  shellEnv: Record<string, string | undefined>,
+): Record<string, string | undefined> => ({ ...fileEnv, ...shellEnv });

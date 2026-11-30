@@ -1,0 +1,82 @@
+import { Prisma, type PrismaClient } from "@openbeacon/database";
+import { encodeBase64, XCHACHA20_NONCE_LENGTH } from "@openbeacon/encryption";
+import { effectiveNotificationSetting } from "@openbeacon/schemas";
+import { HISTORY_RETENTION_MS, historyFirstHourSql } from "./historyShare.ts";
+import { readAlertCatchUp } from "./alertCatchUp.ts";
+
+const HOUR_MS = 3_600_000;
+
+export const driveAlertMutedSql = (muterUserIdSql: Prisma.Sql) => Prisma.sql`EXISTS (
+  SELECT 1 FROM "DriveAlertMute" AS "mute"
+  WHERE "mute"."groupId" = "drive"."groupId"
+    AND "mute"."muterUserId" = ${muterUserIdSql}
+    AND ("mute"."mutedUserId" IS NULL OR "mute"."mutedUserId" = "drive"."senderUserId")
+)`;
+
+export const readDriveAlertsSince = async ({
+  cursor,
+  db,
+  userId,
+}: {
+  cursor: string | null;
+  db: PrismaClient;
+  userId: string;
+}) => {
+  const { rows, cursor: next } = await readAlertCatchUp({
+    cursor,
+    db,
+    lookbackMs: 30 * 60_000,
+    read: async ({ now, since, limit }) => {
+      const setting = await db.notificationSetting.findUnique({
+        where: { userId_type: { userId, type: "DRIVES" } },
+        select: { email: true, phone: true },
+      });
+      if (!effectiveNotificationSetting("DRIVES", setting ?? undefined).phone) return [];
+      const nowHour = Math.floor(now.getTime() / HOUR_MS);
+      const windowHour = nowHour - HISTORY_RETENTION_MS / HOUR_MS;
+      return db.$queryRaw<
+        Array<{
+          driveId: string;
+          epochId: string;
+          groupId: string;
+          payload: Uint8Array;
+          receivedAt: Date;
+          senderDeviceId: string;
+          senderUserId: string;
+          startHour: number;
+        }>
+      >(Prisma.sql`
+        SELECT "drive"."driveId", "drive"."epochId", "drive"."groupId", "drive"."payload",
+          "drive"."receivedAt", "drive"."senderDeviceId", "drive"."senderUserId", "drive"."startHour"
+        FROM "DriveCopy" AS "drive"
+        JOIN "GroupMember" AS "viewer"
+          ON "viewer"."groupId" = "drive"."groupId" AND "viewer"."userId" = ${userId}
+        JOIN "GroupEpoch" AS "epoch" ON "epoch"."id" = "drive"."epochId"
+        JOIN "GroupMember" AS "member"
+          ON "member"."groupId" = "drive"."groupId" AND "member"."userId" = "drive"."senderUserId"
+        JOIN "User" AS "account" ON "account"."id" = "drive"."senderUserId"
+        JOIN "UserDevice" AS "device"
+          ON "device"."id" = "drive"."senderDeviceId" AND "device"."userId" = "drive"."senderUserId"
+        WHERE "drive"."senderUserId" <> ${userId}
+          AND "drive"."receivedAt" >= ${since}
+          AND "drive"."receivedAt" >= "viewer"."createdAt"
+          AND "epoch"."epochNumber" >= "viewer"."joinedEpochNumber"
+          AND "epoch"."epochNumber" >= "member"."joinedEpochNumber"
+          AND "device"."revokedAt" IS NULL AND "device"."activatedAt" IS NOT NULL
+          AND "drive"."startHour" >= ${windowHour}
+          AND "drive"."startHour" >= ${historyFirstHourSql(nowHour, windowHour)}
+          AND NOT ${driveAlertMutedSql(Prisma.sql`${userId}`)}
+        ORDER BY "drive"."receivedAt", "drive"."groupId", "drive"."driveId"
+        LIMIT ${limit}
+      `);
+    },
+  });
+  return {
+    alerts: rows.map(({ payload, ...row }) => ({
+      ...row,
+      nonce: encodeBase64(payload.subarray(0, XCHACHA20_NONCE_LENGTH)),
+      ciphertext: encodeBase64(payload.subarray(XCHACHA20_NONCE_LENGTH)),
+    })),
+    cursor: next,
+  };
+};

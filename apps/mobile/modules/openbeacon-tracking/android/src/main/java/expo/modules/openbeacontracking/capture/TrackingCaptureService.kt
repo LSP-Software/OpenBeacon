@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -37,9 +38,15 @@ import expo.modules.openbeacontracking.NoticeSlot
 import expo.modules.openbeacontracking.Notices
 import expo.modules.openbeacontracking.R
 import expo.modules.openbeacontracking.TrackingRuntime
+import expo.modules.openbeacontracking.crash.CrashCountdownController
+import expo.modules.openbeacontracking.crash.CrashCountdownReceiver
+import expo.modules.openbeacontracking.crash.CrashSensor
+import expo.modules.openbeacontracking.drives.DriveFix
+import expo.modules.openbeacontracking.drives.DriveSensors
 import expo.modules.openbeacontracking.queue.CiphertextQueueRow
 import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +59,7 @@ class TrackingCaptureService : Service() {
   private val captureScope =
     CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
   private val captureStateLock = TrackingRuntime.captureLock
+  private val driveSensors by lazy { DriveSensors(this, TrackingRuntime.driveRecorder(this)) }
 
   private var currentIntervalMs = DEFAULT_INTERVAL_MS
   private var lastQueued: LastQueuedFix? = null
@@ -83,6 +91,15 @@ class TrackingCaptureService : Service() {
     packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
       PendingIntent.getActivity(this, NOTIFICATION_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
+  }
+
+  private val openDriveDetectionIntent by lazy {
+    PendingIntent.getActivity(
+      this,
+      NOTIFICATION_ID + 1,
+      Intent(Intent.ACTION_VIEW, Uri.parse(DRIVE_DETECTION_LINK)).setPackage(packageName),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
   }
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -225,6 +242,8 @@ class TrackingCaptureService : Service() {
       Notices.dismiss(this, NoticeSlot.SHARING_CHANGED)
       currentIntervalMs = intervalMs
       watchConnectivity()
+      captureScope.launch { finishStaleDrive() }
+      CrashCountdownController.resume(this)
       updateSharing()
     } catch (error: SecurityException) {
       Log.e(TAG, "Failed to start location capture.", error)
@@ -266,7 +285,7 @@ class TrackingCaptureService : Service() {
       LocationRequest
         .Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMs)
         .setMinUpdateIntervalMillis(intervalMs)
-        .setMaxUpdateDelayMillis(intervalMs)
+        .setMaxUpdateDelayMillis(CaptureSamplingPolicy.maxUpdateDelayMs(intervalMs))
         .build()
 
     locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
@@ -274,7 +293,10 @@ class TrackingCaptureService : Service() {
     val callback = object : LocationCallback() {
       override fun onLocationResult(result: LocationResult) {
         val location = result.lastLocation ?: return
+        val locations = result.locations
         captureScope.launch {
+          recordDrive(locations, generation)
+          updateDriveSensors(generation)
           enqueueEncryptedFix(location, generation)
           if (isOnline()) requestUploadIfDue(generation)
         }
@@ -378,19 +400,21 @@ class TrackingCaptureService : Service() {
   }
 
   private fun stopCapture() {
-    networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
-    networkCallback = null
-    sharingHandler.removeCallbacks(resumeSharing)
-    getSystemService(AlarmManager::class.java)?.cancel(resumeSharingIntent)
-    locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
-    locationCallback = null
     synchronized(captureStateLock) {
       TrackingRuntime.isCaptureRunning = false
+      locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
+      locationCallback = null
       lastQueued = null
       refreshState.clear()
       locateCancellation?.cancel()
       locateCancellation = null
     }
+    interruptDrive()
+    driveSensors.update(false)
+    networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
+    networkCallback = null
+    sharingHandler.removeCallbacks(resumeSharing)
+    getSystemService(AlarmManager::class.java)?.cancel(resumeSharingIntent)
     stopForeground(STOP_FOREGROUND_REMOVE)
   }
 
@@ -409,6 +433,8 @@ class TrackingCaptureService : Service() {
         locationCallback?.let { fusedLocationClient.removeLocationUpdates(it) }
         locationCallback = null
       }
+      interruptDrive()
+      driveSensors.update(false)
       val nextCheck = minOf(sharing.pausedUntil ?: Long.MAX_VALUE, System.currentTimeMillis() + 300_000L)
       getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextCheck, resumeSharingIntent)
       sharing.pausedUntil?.let {
@@ -489,9 +515,12 @@ class TrackingCaptureService : Service() {
         forcedRefresh = refreshGeneration != null,
         lowPowerMode = TrackingRuntime.isLowPowerMode(this),
         confirmingPlace = isConfirmingPlace(location.time),
+        crashSharing = TrackingRuntime.isCrashSharing(this, nowMs),
+        fastDriveFixes = TrackingRuntime.isDriveDetectionOn(this) && TrackingRuntime.driveRecorder(this).wantsFastFixes,
       )
 
-    val nextIntervalMs = decision.intervalMs.coerceAtLeast(MIN_INTERVAL_MS)
+    val nextIntervalMs =
+      if (decision.intervalMs == CaptureSamplingPolicy.DRIVE_INTERVAL_MS) decision.intervalMs else decision.intervalMs.coerceAtLeast(MIN_INTERVAL_MS)
     if (nextIntervalMs != intervalMs) {
       try {
         synchronized(captureStateLock) {
@@ -581,12 +610,115 @@ class TrackingCaptureService : Service() {
           accuracyMeters = location.accuracy.toDouble().takeIf { location.hasAccuracy() },
           timestampMillis = location.time,
           speedMetersPerSecond = location.speed.toDouble().takeIf { location.hasSpeed() },
+          onArrive = { captureScope.launch { endDriveAtPlace() } },
         ) > 0
       }
     } catch (error: Exception) {
       Log.e(TAG, "Failed to check places.", error)
       false
     }
+
+  private fun recordDrive(locations: List<Location>, generation: Long) {
+    if (!TrackingRuntime.isDriveDetectionOn(this)) return
+    val owner = TrackingRuntime.queueOwner(this) ?: return
+    val captureCurrent = synchronized(captureStateLock) { TrackingRuntime.isCaptureRunning && TrackingRuntime.captureCommands.isCurrent(generation) }
+    if (!captureCurrent || TrackingRuntime.sharingState(this).isPaused(System.currentTimeMillis())) return
+    val recorder = TrackingRuntime.driveRecorder(this)
+    val wasRecording = recorder.recording
+    try {
+      if (TrackingRuntime.epochKeyStore(this).list().isEmpty()) {
+        recorder.interrupt(owner)
+      } else {
+        val batterySaver = CaptureSamplingPolicy.isBatterySaver(BatteryReader.read(this))
+        val nowMillis = System.currentTimeMillis()
+        val nowElapsedNanos = SystemClock.elapsedRealtimeNanos()
+        val fixes =
+          locations
+            .filter { it.elapsedRealtimeNanos > minimumFixElapsedRealtimeNanos }
+            .sortedBy { it.elapsedRealtimeNanos }
+            .map { location ->
+              DriveFix(
+                timeMillis = nowMillis - (nowElapsedNanos - location.elapsedRealtimeNanos) / 1_000_000L,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                speed = location.speed.toDouble().takeIf { location.hasSpeed() },
+                accuracy = location.accuracy.toDouble().takeIf { location.hasAccuracy() },
+                batterySaver = batterySaver,
+              )
+            }
+        recorder.onFixes(owner, fixes)
+        watchForCrash(fixes, wasRecording || recorder.recording, recorder.recording, generation)
+      }
+    } catch (error: Exception) {
+      Log.e(TAG, "Failed to record a drive.", error)
+    }
+    if (recorder.recording != wasRecording) showNotice()
+  }
+
+  private fun updateDriveSensors(generation: Long) {
+    val watching =
+      TrackingRuntime.isDriveDetectionOn(this) &&
+        !TrackingRuntime.sharingState(this).isPaused(System.currentTimeMillis()) &&
+        TrackingRuntime.driveRecorder(this).wantsSensors
+    synchronized(captureStateLock) {
+      driveSensors.update(watching && isCapturing(generation))
+    }
+  }
+
+  private fun watchForCrash(
+    fixes: List<DriveFix>,
+    inDrive: Boolean,
+    recording: Boolean,
+    generation: Long,
+  ) {
+    if (!TrackingRuntime.areCrashAlertsActive(this)) {
+      CrashSensor.stop(this)
+      return
+    }
+    fixes.forEach { fix ->
+      TrackingRuntime.crashDetector.onFix(fix, inDrive)?.let { CrashCountdownController.start(this, it, test = false) }
+    }
+    synchronized(captureStateLock) {
+      if (isCapturing(generation)) CrashSensor.watch(this, recording)
+    }
+  }
+
+  private fun isCapturing(generation: Long): Boolean =
+    TrackingRuntime.isCaptureRunning && TrackingRuntime.captureCommands.isCurrent(generation) && locationCallback != null
+
+  private fun endDriveAtPlace() {
+    if (!TrackingRuntime.isDriveDetectionOn(this)) return
+    val owner = TrackingRuntime.queueOwner(this) ?: return
+    val recorder = TrackingRuntime.driveRecorder(this)
+    if (!recorder.recording) return
+    try {
+      recorder.onPlaceArrive(owner)
+    } catch (error: Exception) {
+      Log.e(TAG, "Failed to end a drive at a place.", error)
+    }
+    showNotice()
+  }
+
+  private fun interruptDrive() {
+    CrashSensor.stop(this)
+    val owner = TrackingRuntime.queueOwner(this) ?: return
+    val recorder = TrackingRuntime.driveRecorder(this)
+    if (!recorder.recording) return
+    try {
+      recorder.interrupt(owner)
+    } catch (error: Exception) {
+      Log.e(TAG, "Failed to end a drive.", error)
+    }
+  }
+
+  private fun finishStaleDrive() {
+    val owner = TrackingRuntime.queueOwner(this) ?: return
+    try {
+      TrackingRuntime.driveRecorder(this).tick(owner, System.currentTimeMillis())
+    } catch (error: Exception) {
+      Log.e(TAG, "Failed to finish a drive.", error)
+    }
+  }
 
   private fun isConfirmingPlace(nowMillis: Long): Boolean =
     try {
@@ -646,9 +778,17 @@ class TrackingCaptureService : Service() {
   private fun buildNotification(): Notification {
     val sharing = TrackingRuntime.sharingState(this)
     val paused = sharing.isPaused(System.currentTimeMillis())
+    val recordingDrive = !paused && TrackingRuntime.isDriveDetectionOn(this) && TrackingRuntime.driveRecorder(this).recording
     val pausedUntil = sharing.pausedUntil
+    val crashSharingUntil = TrackingRuntime.crashSharingUntil(this)?.takeIf { !paused && it > System.currentTimeMillis() }
     val body =
       when {
+        crashSharingUntil != null ->
+          getString(
+            R.string.openbeacon_crash_sharing_body,
+            DateFormat.getTimeFormat(this).format(Date(crashSharingUntil)),
+            CrashCountdownController.groupsLabel(this).first.replaceFirstChar { it.titlecase(Locale.getDefault()) },
+          )
         !paused -> getString(R.string.openbeacon_tracking_notification_body)
         pausedUntil == null -> getString(R.string.openbeacon_tracking_notification_paused_body)
         isOnDay(pausedUntil, 0) ->
@@ -664,19 +804,32 @@ class TrackingCaptureService : Service() {
       }
     return NotificationCompat
       .Builder(this, CHANNEL_ID)
-      .setContentTitle(getString(if (paused) R.string.openbeacon_tracking_notification_paused_title else R.string.openbeacon_tracking_notification_title))
+      .setContentTitle(
+        getString(
+          when {
+            paused -> R.string.openbeacon_tracking_notification_paused_title
+            crashSharingUntil != null -> R.string.openbeacon_crash_sharing_title
+            recordingDrive -> R.string.openbeacon_tracking_notification_drive_title
+            else -> R.string.openbeacon_tracking_notification_title
+          },
+        ),
+      )
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
       .setSmallIcon(R.drawable.openbeacon_notification_icon)
       .setColor(ContextCompat.getColor(this, R.color.openbeacon_notification_color))
-      .setContentIntent(openAppIntent)
+      .setContentIntent(if (recordingDrive) openDriveDetectionIntent else openAppIntent)
       .setDeleteIntent(showNoticeIntent)
       .setShowWhen(false)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .build()
+      .apply {
+        if (crashSharingUntil != null) {
+          addAction(0, getString(R.string.openbeacon_crash_im_ok), CrashCountdownReceiver.intent(this@TrackingCaptureService, CrashCountdownReceiver.ACTION_IM_OK))
+        }
+      }.build()
   }
 
   private fun isOnDay(
@@ -707,6 +860,7 @@ class TrackingCaptureService : Service() {
     const val EXTRA_LOCATE = "locate"
     const val DEFAULT_INTERVAL_MS = CaptureSamplingPolicy.DEFAULT_INTERVAL_MS
     const val MIN_INTERVAL_MS = 5_000L
+    private const val DRIVE_DETECTION_LINK = "openbeacon:///account/drive-detection"
     private const val TAG = "TrackingCapture"
     const val CHANNEL_ID = "openbeacon_tracking_capture"
     private const val NOTIFICATION_ID = 7260
@@ -719,6 +873,25 @@ class TrackingCaptureService : Service() {
         NotificationManagerCompat.from(context).areNotificationsEnabled() &&
           NotificationManagerCompat.from(context).getNotificationChannelCompat(CHANNEL_ID)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
       return canShow && manager.activeNotifications.none { it.id == NOTIFICATION_ID }
+    }
+
+    fun showNoticeNow(context: Context) {
+      if (!TrackingRuntime.isCaptureRunning) return
+      try {
+        context.startService(Intent(context, TrackingCaptureService::class.java).apply { action = ACTION_SHOW_NOTICE })
+      } catch (error: IllegalStateException) {
+        Log.w(TAG, "Android didn't allow the sharing notice to be updated.", error)
+      }
+    }
+
+    fun refreshNow(context: Context) {
+      if (!TrackingRuntime.isCaptureRunning) return
+      try {
+        context.startService(Intent(context, TrackingCaptureService::class.java).apply { action = ACTION_REFRESH })
+        context.startService(Intent(context, TrackingCaptureService::class.java).apply { action = ACTION_SHOW_NOTICE })
+      } catch (error: IllegalStateException) {
+        Log.w(TAG, "Android didn't allow location sharing to change in the background.", error)
+      }
     }
 
     fun showNoticeIfMissing(context: Context) {

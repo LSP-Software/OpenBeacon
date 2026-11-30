@@ -24,6 +24,9 @@ class CapturePipeline(
   private val sharingState: () -> SharingCaptureState = { SharingCaptureState() },
   private val historyShare: () -> CaptureHistoryShare = { CaptureHistoryShare() },
   private val historySettings: HistoryFilterSettings = HistoryFilterSettings(),
+  private val driveDetectionOff: () -> Boolean = { false },
+  private val crashAlertsOff: () -> Boolean = { false },
+  private val driveAlertsOff: (String) -> Boolean = { false },
   private val loadAllowance: (List<String>) -> HistoryAllowance? = { null },
   private val saveAllowance: (List<String>, HistoryAllowance) -> Unit = { _, _ -> },
   private val onRowFailure: (String, Exception) -> Unit = { _, _ -> },
@@ -96,6 +99,8 @@ class CapturePipeline(
       }
     }
     if (planned.isEmpty()) return 0
+    val drivesOff = driveDetectionOff()
+    val crashOff = crashAlertsOff()
 
     var currentFixEncoded = false
     val rows =
@@ -111,6 +116,9 @@ class CapturePipeline(
             speedMetersPerSecond = point.speedMetersPerSecond,
             batteryLevel = point.batteryLevel,
             batteryCharging = point.batteryCharging,
+            driveDetectionOff = drivesOff,
+            crashAlertsOff = crashOff,
+            driveAlertsOff = driveAlertsOff(key.groupId),
           ) ?: return@mapNotNull null
         try {
           val encrypted =

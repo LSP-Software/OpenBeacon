@@ -10,7 +10,7 @@ import {
   ScanIcon,
   UsersIcon,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, BackHandler, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLiveSpeedLabel } from "../../hooks/useLiveSpeedLabel.ts";
@@ -26,6 +26,7 @@ import { cn } from "../../lib/cn.ts";
 import type { MapGroupOption, MapMemberDevice, MapPeople } from "../../lib/mapPeopleTypes.ts";
 import {
   type MapPlace,
+  metersBetween,
   peopleAtPlace,
   placeCirclePolygon,
   zoomToFitPlace,
@@ -46,6 +47,7 @@ import { LiveMapSpeedChipAnnotation } from "./LiveMapSpeedChipAnnotation.tsx";
 import { LiveMapPersonSheet } from "./LiveMapPersonSheet.tsx";
 import { LiveMapPlaceSheet } from "./LiveMapPlaceSheet.tsx";
 import { PlaceAnnotation } from "./PlaceAnnotation.tsx";
+import { CrashSpotAnnotation } from "./CrashSpotAnnotation.tsx";
 import { LiveMapStackAnnotation } from "./LiveMapStackAnnotation.tsx";
 import { LiveMapStackSheet } from "./LiveMapStackSheet.tsx";
 import { useLiveMapEdgeMarkers } from "./useLiveMapEdgeMarkers.ts";
@@ -53,16 +55,20 @@ import { useLiveMapCamera } from "./useLiveMapCamera.ts";
 import { useLiveMapPinGroups } from "./useLiveMapPinGroups.ts";
 import { useLiveMapPinGlides } from "./useLiveMapPinGlides.ts";
 import { useNativeMapStyle } from "./useNativeMapStyle.ts";
+import { type CrashIncident, crashFocusSpot } from "../../lib/crashAlertInbox.ts";
 
 export const NativeMap = ({
   awaitingLiveSelfFix = false,
   bottomInset = 0,
+  crash = null,
   devices = [],
+  focusCrashUserId = null,
   focusPlaceId = null,
   groupOptions = null,
   locationsLoading = false,
   markers = [],
   now = 0,
+  onFocusCrashHandled,
   onFocusPlaceHandled,
   onPeopleTrayOpenChange,
   onDeletePlace,
@@ -77,12 +83,15 @@ export const NativeMap = ({
 }: {
   awaitingLiveSelfFix?: boolean;
   bottomInset?: number;
+  crash?: CrashIncident | null;
   devices?: readonly (MapMemberDevice & { paused: boolean; unreadable: boolean })[];
+  focusCrashUserId?: string | null;
   focusPlaceId?: string | null;
   groupOptions?: readonly MapGroupOption[] | null;
   locationsLoading?: boolean;
   markers?: readonly LiveMapMarker[];
   now?: number;
+  onFocusCrashHandled?: () => void;
   onFocusPlaceHandled?: () => void;
   onPeopleTrayOpenChange?: (open: boolean) => void;
   onDeletePlace?: (place: MapPlace, onDeleted: () => void) => void;
@@ -322,6 +331,38 @@ export const NativeMap = ({
     const pinDeviceId = personPinDeviceId({ markers, people, pinMarkers, userId: missingUserId });
     if (pinDeviceId) goToDevice(pinDeviceId);
   }, [goToDevice, markers, missingPerson, missingUserId, people, pinMarkers]);
+
+  const crashFocusDeviceIdRef = useRef<string | null>(null);
+  const personSheetHeightRef = useRef<number | null>(null);
+
+  const focusCrashAbovePersonSheet = useEffectEvent(() => {
+    const deviceId = crashFocusDeviceIdRef.current;
+    const sheetHeight = personSheetHeightRef.current;
+    if (!deviceId || deviceId !== selectedMarker?.deviceId || sheetHeight === null) return;
+    crashFocusDeviceIdRef.current = null;
+    goToDevice(deviceId, {
+      spot: crash ? crashFocusSpot(crash, selectedMarker) : null,
+      paddingBottom: sheetHeight + 24,
+    });
+  });
+
+  useEffect(() => {
+    if (!focusCrashUserId || !mapStyle) return;
+    const marker = markers.find((item) => item.userId === focusCrashUserId && !item.isSelf);
+    if (!marker) return;
+    onFocusCrashHandled?.();
+    if (crashFocusDeviceIdRef.current === marker.deviceId) return;
+    crashFocusDeviceIdRef.current = marker.deviceId;
+    if (selectedDeviceId === marker.deviceId) focusCrashAbovePersonSheet();
+    else onSelectDeviceId?.(marker.deviceId);
+  }, [
+    focusCrashUserId,
+    mapStyle,
+    markers,
+    onFocusCrashHandled,
+    onSelectDeviceId,
+    selectedDeviceId,
+  ]);
 
   useEffect(() => {
     if (!focusPlaceId) {
@@ -578,6 +619,14 @@ export const NativeMap = ({
                 paint={{ "line-color": colors.primary, "line-width": 2 }}
               />
             </GeoJSONSource>
+          ) : null}
+          {crash && selectedMarker && !selectedMarker.isSelf ? (
+            <CrashSpotAnnotation
+              besidePin={metersBetween(crash.crash, selectedMarker) < 50}
+              latitude={crash.crash.latitude}
+              longitude={crash.crash.longitude}
+              name={selectedMarker.name}
+            />
           ) : null}
           {places.map((place) => (
             <PlaceAnnotation
@@ -847,6 +896,7 @@ export const NativeMap = ({
           <LiveMapPersonSheet
             key={selectedMarker.userId}
             battery={selectedMarker.battery}
+            crash={crash}
             destination={
               selectedMarker.timestamp === null
                 ? undefined
@@ -868,6 +918,11 @@ export const NativeMap = ({
                   }))
                 : undefined
             }
+            driveAlerts={
+              personTimelineGroupId && Platform.OS === "android"
+                ? { groupId: personTimelineGroupId, userId: selectedMarker.userId }
+                : undefined
+            }
             image={selectedMarker.image}
             initials={selectedMarker.initials}
             isSelf={selectedMarker.isSelf}
@@ -884,6 +939,8 @@ export const NativeMap = ({
             unreadableGroup={selectedMarker.unreadableGroup}
             onHeightChange={(height) => {
               edge.onSheetHeightChange(height);
+              personSheetHeightRef.current = height;
+              focusCrashAbovePersonSheet();
             }}
             onDismiss={clearSelection}
             onRequestUpdate={

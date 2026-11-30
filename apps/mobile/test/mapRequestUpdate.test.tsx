@@ -15,7 +15,10 @@ mock.module("react-native", () => ({
   View: Passthrough,
 }));
 mock.module("expo-router", () => ({ Link: Passthrough }));
+mock.module("../lib/crashAlerts.ts", () => ({ localEmergencyNumber: () => "999" }));
 mock.module("lucide-react-native", () => ({
+  CircleCheckIcon: () => null,
+  TriangleAlertIcon: () => null,
   GaugeIcon: () => null,
   EyeIcon: () => null,
   HistoryIcon: () => null,
@@ -36,6 +39,7 @@ mock.module("../components/ui/Button.tsx", () => ({
   }) => React.createElement("mock-button", { disabled, loading, onPress }, children),
 }));
 mock.module("../hooks/useUnits.ts", () => ({ useUnits: () => ({ speed: "mph", distance: "mi" }) }));
+mock.module("../hooks/useUses24HourClock.ts", () => ({ useUses24HourClock: () => true }));
 mock.module("../hooks/useTimeSince.ts", () => ({
   useTimeSince: (timestamp: string | null) => (timestamp ? "1 min ago" : null),
 }));
@@ -68,6 +72,9 @@ mock.module("../components/map/DirectionsButton.tsx", () => ({ DirectionsButton:
 mock.module("../components/ui/Icon.tsx", () => ({ Icon: () => null }));
 mock.module("../components/ui/Text.tsx", () => ({ Text: Passthrough }));
 
+mock.module("../components/map/PersonDriveAlertsRow.tsx", () => ({
+  PersonDriveAlertsRow: () => null,
+}));
 const { LiveMapPersonSheet } = await import("../components/map/LiveMapPersonSheet.tsx");
 const { LiveMapMissingPersonSheet } =
   await import("../components/map/LiveMapMissingPersonSheet.tsx");

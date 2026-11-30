@@ -7,6 +7,7 @@ import {
   findIntegrationTestFiles,
   findSkippedTests,
   findUnmatchedIntegrationFiles,
+  integrationEnv,
   listFilesUsingIntegrationFlag,
   readEnvFile,
   redisRestartTestFile,
@@ -33,8 +34,7 @@ if ("error" in result) {
 }
 
 const env: Record<string, string | undefined> = {
-  ...process.env,
-  ...(await readEnvFile(result.envFile)),
+  ...integrationEnv(await readEnvFile(result.envFile), process.env),
   OPENBEACON_INTEGRATION: "1",
 };
 const reportDir = await mkdtemp(join(tmpdir(), "openbeacon-integration-"));

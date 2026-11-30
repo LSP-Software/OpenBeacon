@@ -9,6 +9,7 @@ import {
   findSkippedTests,
   findUnmatchedIntegrationFiles,
   listFilesUsingIntegrationFlag,
+  integrationEnv,
   readEnvFile,
   redisRestartTestFile,
   repoRoot,
@@ -69,7 +70,7 @@ describe("buildIntegrationTestCommand", () => {
 });
 
 describe("readEnvFile", () => {
-  test("parses the env file so its values can override the shell", async () => {
+  test("parses the env file", async () => {
     const dir = await mkdtemp(join(tmpdir(), "integration-env-"));
     try {
       const envFile = join(dir, ".env.test");
@@ -166,5 +167,22 @@ describe("skipped integration tests", () => {
     expect(checkSkippedTests({ skipped: [], redisRestartContainer: undefined }).unexpected).toEqual(
       [],
     );
+  });
+});
+
+describe("integrationEnv", () => {
+  test("lets the shell override the env file, so an exported DATABASE_URL is used", () => {
+    expect(
+      integrationEnv(
+        {
+          DATABASE_URL: "postgresql://localhost:5432/openbeacon_test",
+          REDIS_URL: "redis://localhost:6379",
+        },
+        { DATABASE_URL: "postgresql://localhost:55471/openbeacon_throwaway" },
+      ),
+    ).toEqual({
+      DATABASE_URL: "postgresql://localhost:55471/openbeacon_throwaway",
+      REDIS_URL: "redis://localhost:6379",
+    });
   });
 });

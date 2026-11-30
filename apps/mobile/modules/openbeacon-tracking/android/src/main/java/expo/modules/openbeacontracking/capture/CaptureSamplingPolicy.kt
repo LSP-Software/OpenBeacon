@@ -22,6 +22,8 @@ object CaptureSamplingPolicy {
   const val STATIONARY_DISTANCE_METERS = 25.0
   const val MAX_STATIONARY_SKIP_MS = 300_000L
   const val LOW_BATTERY_LEVEL = 15
+  const val DRIVE_INTERVAL_MS = 1_000L
+  const val DRIVE_BATCH_MS = 10_000L
 
   fun evaluate(
     battery: BatterySnapshot,
@@ -32,7 +34,17 @@ object CaptureSamplingPolicy {
     forcedRefresh: Boolean = false,
     lowPowerMode: Boolean = false,
     confirmingPlace: Boolean = false,
+    crashSharing: Boolean = false,
+    fastDriveFixes: Boolean = false,
   ): CaptureSamplingDecision {
+    if (crashSharing) {
+      return CaptureSamplingDecision(
+        shouldQueue = true,
+        intervalMs = if (fastDriveFixes) DRIVE_INTERVAL_MS else MOVING_INTERVAL_MS,
+        forceUpload = forcedRefresh,
+        uploadIntervalMs = FASTEST_UPLOAD_INTERVAL_MS - NEAREST_FIX_SLACK_MS,
+      )
+    }
     val batterySaver = isBatterySaver(battery)
     val trustedSpeed = if (accuracyMeters != null && accuracyMeters <= MAX_SPEED_ACCURACY_METERS) speedMetersPerSecond else null
     val coveredMeters = distanceFromLastQueuedMeters?.let { it - (accuracyMeters ?: 0.0) }
@@ -47,6 +59,7 @@ object CaptureSamplingPolicy {
       }
     val intervalMs =
       when {
+        fastDriveFixes -> DRIVE_INTERVAL_MS
         batterySaver && (moving || confirmingPlace) -> BATTERY_SAVER_MOVING_INTERVAL_MS
         batterySaver -> BATTERY_SAVER_DEFAULT_INTERVAL_MS
         moving || confirmingPlace -> MOVING_INTERVAL_MS
@@ -75,7 +88,9 @@ object CaptureSamplingPolicy {
     )
   }
 
-  private fun isBatterySaver(battery: BatterySnapshot): Boolean =
+  fun maxUpdateDelayMs(intervalMs: Long): Long = if (intervalMs == DRIVE_INTERVAL_MS) DRIVE_BATCH_MS else intervalMs
+
+  fun isBatterySaver(battery: BatterySnapshot): Boolean =
     battery.powerSaveMode ||
       (battery.levelKnown && battery.level <= LOW_BATTERY_LEVEL && !battery.charging)
 

@@ -3,10 +3,15 @@ import {
   PAYLOAD_ENCRYPTION_ALGORITHM,
   TRACKING_POINT_KIND,
 } from "@openbeacon/encryption";
-import { groupTrackingPointSchema, placeTransitionSchema } from "@openbeacon/schemas";
+import {
+  driveCopySchema,
+  groupTrackingPointSchema,
+  placeTransitionSchema,
+} from "@openbeacon/schemas";
 import { tryCatch } from "@openbeacon/shared";
 import type {
   CiphertextQueueItem,
+  QueuedDrive,
   QueuedPlaceTransition,
 } from "../modules/openbeacon-tracking/index.ts";
 import { trpcClient } from "./api.ts";
@@ -66,6 +71,8 @@ import {
   recordTrackingKeyCheck,
   rememberCursorGroup,
 } from "./trackingKeyCheck.ts";
+import { getCrashAlertsCursor, sendQueuedCrashAlerts } from "./crashAlertSync.ts";
+import { getDriveAlertsCursor } from "./driveAlertSync.ts";
 import { loadTrackingModule } from "./trackingModule.ts";
 import { recordTrackingUpload } from "./trackingUploadTime.ts";
 import { notifyGroupEpochChange } from "./trackingEvents.ts";
@@ -96,7 +103,7 @@ let lastAccountSyncAt = 0;
 const observedGroupEpochs = new Map<string, string>();
 const lastCleanBackfills = new Map<string, { at: number; missingVersion: number | null }>();
 
-const getOwner = (userId: string) => JSON.stringify([getBaseUrl(), userId]);
+export const getOwner = (userId: string) => JSON.stringify([getBaseUrl(), userId]);
 
 const getPushScope = (device: { userId: string; deviceId: string }) =>
   JSON.stringify([getBaseUrl(), device.userId, device.deviceId]);
@@ -704,7 +711,22 @@ const takeAccountSync = (
 const placeUploadFields = (
   transitions: readonly QueuedPlaceTransition[],
   cursor: PlaceRound["cursor"],
+  drives: readonly QueuedDrive[],
 ) => ({
+  ...(drives.length > 0
+    ? {
+        drives: drives.map(
+          ({ ciphertext, driveId, epochId, nonce, senderDeviceId, startHour }) => ({
+            ciphertext,
+            driveId,
+            epochId,
+            nonce,
+            senderDeviceId,
+            startHour,
+          }),
+        ),
+      }
+    : {}),
   ...(transitions.length > 0
     ? {
         placeTransitions: transitions.map(
@@ -718,18 +740,33 @@ const placeUploadFields = (
         ),
       }
     : {}),
-  ...(cursor ? { placeAlertsCursor: cursor.placeAlerts, noticesCursor: cursor.notices } : {}),
+  ...(cursor
+    ? {
+        placeAlertsCursor: cursor.placeAlerts,
+        noticesCursor: cursor.notices,
+        crashAlertsCursor: cursor.crashAlerts,
+        driveAlertsCursor: cursor.driveAlerts,
+      }
+    : {}),
 });
 
 const settlePlaceResponse = async (
   trackingModule: NonNullable<Awaited<ReturnType<typeof loadTrackingModule>>>,
   round: PlaceRound,
   response: {
+    drives?: { accepted: string[]; discarded: string[]; duplicates: string[]; expired: string[] };
     keyState?: string;
     placeTransitions?: { accepted: string[]; duplicates: string[]; discarded: string[] };
   } & PlaceUpdates,
+  sentDrives: readonly QueuedDrive[],
 ) => {
   if (response.keyState && noteTrackingKeyState(response.keyState)) uploadRejectedKeys = true;
+  if (response.drives) {
+    const { accepted, discarded, duplicates, expired } = response.drives;
+    const answered = new Set([...accepted, ...discarded, ...duplicates, ...expired]);
+    const done = sentDrives.filter(({ driveId }) => answered.has(driveId)).map(({ id }) => id);
+    if (done.length > 0) await trackingModule.deleteQueuedDrives(done);
+  }
   if (response.placeTransitions) {
     const { accepted, duplicates, discarded } = response.placeTransitions;
     await trackingModule.deletePlaceTransitions([...accepted, ...duplicates, ...discarded]);
@@ -738,13 +775,17 @@ const settlePlaceResponse = async (
     response.places !== undefined ||
     response.placeAlerts !== undefined ||
     response.imageKeysNeedCatchUp !== undefined ||
-    response.notices !== undefined
+    response.notices !== undefined ||
+    response.crashAlerts !== undefined ||
+    response.driveAlerts !== undefined
   ) {
     round.updates = {
       places: response.places,
       placeAlerts: response.placeAlerts,
       imageKeysNeedCatchUp: response.imageKeysNeedCatchUp,
       notices: response.notices,
+      crashAlerts: response.crashAlerts,
+      driveAlerts: response.driveAlerts,
     };
   }
 };
@@ -754,24 +795,28 @@ const uploadPlaceTransitionsAlone = async (
   round: PlaceRound,
   groupId: string,
   transitions: readonly QueuedPlaceTransition[],
+  drives: readonly QueuedDrive[],
   signal: AbortSignal,
 ) => {
   const cursor = takePlaceAlertsCursor(round);
   takeAccountSync(trackingModule, round, signal);
   const result = await tryCatch(
     trpcClient.groupTracking.uploadBatch.mutate(
-      { groupId, points: [], ...placeUploadFields(transitions, cursor) },
+      { groupId, points: [], ...placeUploadFields(transitions, cursor, drives) },
       accountRequest(round.account, signal),
     ),
   );
   if (!result.error) {
-    await settlePlaceResponse(trackingModule, round, result.data);
+    await settlePlaceResponse(trackingModule, round, result.data, drives);
     return;
   }
   const code = getErrorCode(result.error);
   const reason = errorReason(result.error);
   if (code === "BAD_REQUEST" || reason === "NOT_GROUP_MEMBER" || reason === "GROUP_GONE") {
-    await trackingModule.deletePlaceTransitions(transitions.map(({ clientId }) => clientId));
+    if (transitions.length > 0) {
+      await trackingModule.deletePlaceTransitions(transitions.map(({ clientId }) => clientId));
+    }
+    if (drives.length > 0) await trackingModule.deleteQueuedDrives(drives.map(({ id }) => id));
     return;
   }
   if (code === "UNAUTHORIZED") {
@@ -798,7 +843,11 @@ const uploadClaimedItems = async (
   const groupId = items[0]?.groupId ?? "";
   const carriesPlaces = items[0]?.senderDeviceId === round.deviceId;
   const transitions = carriesPlaces ? (round.transitions.get(groupId) ?? []) : [];
-  if (carriesPlaces) round.transitions.delete(groupId);
+  const drives = carriesPlaces ? (round.drives.get(groupId) ?? []) : [];
+  if (carriesPlaces) {
+    round.transitions.delete(groupId);
+    round.drives.delete(groupId);
+  }
   const cursor = carriesPlaces ? takePlaceAlertsCursor(round) : null;
   const sentAt = new Date().toISOString();
   takeAccountSync(trackingModule, round, signal);
@@ -806,7 +855,7 @@ const uploadClaimedItems = async (
     trpcClient.groupTracking.uploadBatch.mutate(
       {
         groupId,
-        ...placeUploadFields(transitions, cursor),
+        ...placeUploadFields(transitions, cursor, drives),
         points: items.map(
           ({ capturedHour, ciphertext, clientPointId, epochId, nonce, role, senderDeviceId }) => ({
             ...(capturedHour === null ? {} : { capturedHour }),
@@ -830,9 +879,10 @@ const uploadClaimedItems = async (
   if (
     uploadResult.error &&
     getErrorCode(uploadResult.error) === "BAD_REQUEST" &&
-    (transitions.length > 0 || cursor)
+    (transitions.length > 0 || drives.length > 0 || cursor)
   ) {
     if (transitions.length > 0) round.retryAlone.set(groupId, transitions);
+    if (drives.length > 0) round.retryDrivesAlone.set(groupId, drives);
     return uploadClaimedItems(trackingModule, owner, items, signal, round);
   }
   if (uploadResult.error) {
@@ -902,7 +952,7 @@ const uploadClaimedItems = async (
     expired?: string[];
   } = uploadResult.data;
 
-  await settlePlaceResponse(trackingModule, round, uploadResult.data);
+  await settlePlaceResponse(trackingModule, round, uploadResult.data, drives);
 
   if (accepted.length > 0 && items[0]) {
     const { senderDeviceId, groupId } = items[0];
@@ -972,9 +1022,16 @@ type PlaceRound = {
   account: AccountRound | null;
   accountDevice: { deviceId: string; userId: string } | null;
   accountSync: ReturnType<typeof startAccountSync> | null;
-  cursor: { placeAlerts: string | null; notices: string | null } | null;
+  cursor: {
+    placeAlerts: string | null;
+    notices: string | null;
+    crashAlerts: string | null;
+    driveAlerts: string | null;
+  } | null;
   deviceId: string;
+  drives: Map<string, QueuedDrive[]>;
   retryAlone: Map<string, QueuedPlaceTransition[]>;
+  retryDrivesAlone: Map<string, QueuedDrive[]>;
   transitions: Map<string, QueuedPlaceTransition[]>;
   updates: PlaceUpdates | null;
   userId: string;
@@ -992,7 +1049,9 @@ const startPlaceRound = async (
       accountSync: null,
       cursor: null,
       deviceId: "",
+      drives: new Map(),
       retryAlone: new Map(),
+      retryDrivesAlone: new Map(),
       transitions: new Map(),
       updates: null,
       userId: "",
@@ -1018,8 +1077,20 @@ const startPlaceRound = async (
     const group = transitions.get(transition.groupId) ?? [];
     if (group.length < 50) transitions.set(transition.groupId, [...group, transition]);
   }
-  const sinceAccountSync = Date.now() - lastAccountSyncAt;
-  const accountSyncDue = !trackingPaused && (sinceAccountSync < 0 || sinceAccountSync >= 50_000);
+  const queuedDrives = (await tryCatch(trackingModule.listQueuedDrives(owner))).data ?? [];
+  const sendableDrives = queuedDrives.filter(
+    (drive) => drive.senderDeviceId === device.deviceId && driveCopySchema.safeParse(drive).success,
+  );
+  const staleDrives = queuedDrives.filter((drive) => !sendableDrives.includes(drive));
+  if (staleDrives.length > 0) {
+    await tryCatch(trackingModule.deleteQueuedDrives(staleDrives.map(({ id }) => id)));
+  }
+  const drives = new Map<string, QueuedDrive[]>();
+  for (const drive of sendableDrives) {
+    const group = drives.get(drive.groupId) ?? [];
+    if (group.length < 10) drives.set(drive.groupId, [...group, drive]);
+  }
+  const accountSyncDue = isAccountSyncDue();
   return {
     account: startAccountRound(device.userId),
     accountDevice: accountSyncDue ? device : null,
@@ -1028,10 +1099,14 @@ const startPlaceRound = async (
       ? {
           placeAlerts: getPlaceAlertsCursor(device.userId),
           notices: getNoticesCursor(device.userId),
+          crashAlerts: getCrashAlertsCursor(device.userId),
+          driveAlerts: getDriveAlertsCursor(device.userId),
         }
       : null,
     deviceId: device.deviceId,
+    drives,
     retryAlone: new Map(),
+    retryDrivesAlone: new Map(),
     transitions,
     updates: null,
     userId: device.userId,
@@ -1052,6 +1127,9 @@ const flushPendingTrackingPointsInternal = async (
   if (device && hasPendingSharingChange(device.userId)) return;
   const owner = await getQueueOwner(signal);
   const round = await startPlaceRound(trackingModule, owner, device);
+  if (round.account && device) {
+    await tryCatch(sendQueuedCrashAlerts({ deviceId: device.deviceId, round: round.account }));
+  }
   let afterId = 0;
   let failed = false;
   while (true) {
@@ -1087,11 +1165,14 @@ const flushPendingTrackingPointsInternal = async (
     afterId = pending[pending.length - 1]?.id ?? afterId;
   }
   if (!signal.aborted) {
-    const alone = await Promise.allSettled(
-      [...round.transitions, ...round.retryAlone].map(([groupId, transitions]) =>
-        uploadPlaceTransitionsAlone(trackingModule, round, groupId, transitions, signal),
+    const alone = await Promise.allSettled([
+      ...[...round.transitions, ...round.retryAlone].map(([groupId, transitions]) =>
+        uploadPlaceTransitionsAlone(trackingModule, round, groupId, transitions, [], signal),
       ),
-    );
+      ...[...round.drives, ...round.retryDrivesAlone].map(([groupId, drives]) =>
+        uploadPlaceTransitionsAlone(trackingModule, round, groupId, [], drives, signal),
+      ),
+    ]);
     failed ||= alone.some((result) => result.status === "rejected");
     if (round.accountSync && !signal.aborted) {
       await settleAccountSync(trackingModule, round.accountSync);
@@ -1169,18 +1250,21 @@ const showApiCompatibilityNotice = async () => {
   if (shown) markApiCompatibilityNotified();
 };
 
-const pollPlaceUpdates = ({ onlyWithoutKeys = false }: { onlyWithoutKeys?: boolean } = {}) =>
+const isAccountSyncDue = () => {
+  const sinceAccountSync = Date.now() - lastAccountSyncAt;
+  return !trackingPaused && (sinceAccountSync < 0 || sinceAccountSync >= 50_000);
+};
+
+const pollPlaceUpdates = ({ onlyWhenDue = false }: { onlyWhenDue?: boolean } = {}) =>
   inPlaceRound(async () => {
-    if (trackingPaused) return;
+    if (trackingPaused || (onlyWhenDue && !isAccountSyncDue())) return;
     const trackingModule = await loadTrackingModule();
     const device = await getRegisteredDeviceKey();
     if (!trackingModule || !device) return;
     const account = startAccountRound(device.userId);
-    const keyGroupId = trackingModule.listProvisionedEpochKeys()[0]?.groupId;
     const groupId =
-      keyGroupId && onlyWithoutKeys
-        ? null
-        : (keyGroupId ?? readCursorGroup(getOwner(device.userId)));
+      trackingModule.listProvisionedEpochKeys()[0]?.groupId ??
+      readCursorGroup(getOwner(device.userId));
     const accountSync = startAccountSync(trackingModule, device, account);
     lastAccountSyncAt = Date.now();
     const upload = groupId
@@ -1191,6 +1275,8 @@ const pollPlaceUpdates = ({ onlyWithoutKeys = false }: { onlyWithoutKeys?: boole
               points: [],
               placeAlertsCursor: getPlaceAlertsCursor(device.userId),
               noticesCursor: getNoticesCursor(device.userId),
+              crashAlertsCursor: getCrashAlertsCursor(device.userId),
+              driveAlertsCursor: getDriveAlertsCursor(device.userId),
             },
             accountRequest(account),
           ),
@@ -1208,6 +1294,8 @@ const pollPlaceUpdates = ({ onlyWithoutKeys = false }: { onlyWithoutKeys?: boole
         placeAlerts: response.placeAlerts,
         imageKeysNeedCatchUp: response.imageKeysNeedCatchUp,
         notices: response.notices,
+        crashAlerts: response.crashAlerts,
+        driveAlerts: response.driveAlerts,
       },
       round: account,
     });
@@ -1215,7 +1303,7 @@ const pollPlaceUpdates = ({ onlyWithoutKeys = false }: { onlyWithoutKeys?: boole
 
 export const syncAccountNotices = async () => {
   if (getApiCompatibility()) return;
-  await pollPlaceUpdates({ onlyWithoutKeys: true });
+  await pollPlaceUpdates({ onlyWhenDue: true });
 };
 
 export const syncGroupNotices = async () => {
@@ -1263,6 +1351,9 @@ const syncBackgroundTrackingInternal = async (reason: UploadReason) => {
   if (uploadRejectedKeys) {
     await tryCatch(reconcileTrackingKeys({ startCapture: true, onlyIfRunning: true }));
   }
+  await tryCatch(
+    import("./speedLimitPacks.ts").then(({ refreshSpeedLimitData }) => refreshSpeedLimitData()),
+  );
   if (result.error && !(await isDeviceOffline())) {
     throw result.error;
   }

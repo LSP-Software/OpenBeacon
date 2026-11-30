@@ -10,6 +10,7 @@ import {
   BellIcon,
   BellOffIcon,
   BookOpenIcon,
+  CarIcon,
   ChevronRightIcon,
   EyeIcon,
   GaugeIcon,
@@ -60,10 +61,12 @@ import {
 import { trpc } from "../../../lib/api.ts";
 import { useAppLock } from "../../../lib/appLock.ts";
 import { authClient } from "../../../lib/auth-client.ts";
+import { useCrashAlerts, useCrashCountdownNotices } from "../../../lib/crashAlerts.ts";
 import { getStoredDeviceId } from "../../../lib/deviceKeys.ts";
 import { historyLossRisk } from "../../../lib/historyLossRisk.ts";
 import { historyShareLabel } from "../../../lib/historyShare.ts";
 import { removePhoneRecoveryPrompt } from "../../../lib/keyRemovalWarnings.ts";
+import { useDriveDetection } from "../../../lib/driveDetection.ts";
 import { useLowPowerMode } from "../../../lib/lowPowerMode.ts";
 import {
   getLocationPermissionWarningDescription,
@@ -96,6 +99,14 @@ const AccountScreen = () => {
   const notifications = useNotificationSettings();
   const appLock = useAppLock();
   const lowPowerMode = useLowPowerMode();
+  const driveDetection = useDriveDetection();
+  const crashAlerts = useCrashAlerts();
+  const crashCountdownNotices = useCrashCountdownNotices();
+  const crashCountdownNeedsApp =
+    Platform.OS === "android" &&
+    driveDetection &&
+    crashAlerts &&
+    crashCountdownNotices.canShow === false;
   const historyShare = useHistoryShare();
   const { appThemePreference } = useTheme();
   const units = useUnits();
@@ -348,6 +359,15 @@ const AccountScreen = () => {
               historyShare.setting ? historyShareLabel(historyShare.setting.account) : undefined
             }
           />
+          {Platform.OS === "android" ? (
+            <ListRow
+              title="Drive detection"
+              icon={CarIcon}
+              iconColor="teal"
+              href="/account/drive-detection"
+              value={driveDetection ? "On" : "Off"}
+            />
+          ) : null}
           <ListRow
             title="Save battery while moving"
             icon={BatteryMediumIcon}
@@ -374,9 +394,29 @@ const AccountScreen = () => {
             icon={BellOffIcon}
             tone="warning"
             title="Notifications are off"
-            description={`This ${thisDeviceNoun()} can’t show that it’s sharing your location, or tell you if sharing stops.`}
+            description={`This ${thisDeviceNoun()} can’t show that it’s sharing your location, or tell you if sharing stops.${
+              crashCountdownNeedsApp
+                ? " If it suspects a crash, the alarm sounds, but you can only tap I’m OK by opening OpenBeacon."
+                : ""
+            }`}
           >
             <Button size="sm" onPress={notifications.turnOn} loading={notifications.turningOn}>
+              <Text>Turn on notifications</Text>
+            </Button>
+          </PromptCard>
+        )}
+        {notifications.enabled !== false && crashCountdownNeedsApp && (
+          <PromptCard
+            icon={BellOffIcon}
+            tone="warning"
+            title="Crash countdown notifications are off"
+            description={`If this ${thisDeviceNoun()} suspects a crash, the alarm sounds, but you can only tap I’m OK by opening OpenBeacon. If you don’t, your groups get a Crash alert after 60 s.`}
+          >
+            <Button
+              size="sm"
+              onPress={crashCountdownNotices.turnOn}
+              loading={crashCountdownNotices.turningOn}
+            >
               <Text>Turn on notifications</Text>
             </Button>
           </PromptCard>

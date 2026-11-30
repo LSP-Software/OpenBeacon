@@ -133,6 +133,32 @@ const epochNumbers = async (groupId: string) =>
     })
   ).map(({ epochNumber }) => epochNumber);
 
+const addDrive = async (groupId: string, epoch: number, startedAt: Date, driveId: string) => {
+  await prisma.$executeRaw`
+    INSERT INTO "DriveCopy" ("groupId", "driveId", "epochId", "senderDeviceId", "senderUserId", "startHour", "payload", "receivedAt")
+    VALUES (${groupId}, ${driveId}, ${`${groupId}-epoch-${epoch}`}, ${deviceId}, ${userId},
+      ${hourOf(startedAt)}, '\\x00'::bytea, (${startedAt.toISOString()}::timestamptz AT TIME ZONE 'UTC'))
+  `;
+};
+
+const addCrashAlert = async (
+  groupId: string,
+  epoch: number,
+  receivedAt: Date,
+  messageId: string,
+) => {
+  await prisma.$executeRaw`
+    INSERT INTO "CrashAlert" ("id", "groupId", "messageId", "epochId", "senderDeviceId", "senderUserId", "payload", "receivedAt")
+    VALUES (${`${groupId}-${messageId}`}, ${groupId}, ${messageId}, ${`${groupId}-epoch-${epoch}`}, ${deviceId}, ${userId},
+      '\\x00'::bytea, (${receivedAt.toISOString()}::timestamptz AT TIME ZONE 'UTC'))
+  `;
+};
+
+const driveIds = async (groupId: string) =>
+  (await prisma.driveCopy.findMany({ where: { groupId }, select: { driveId: true } }))
+    .map(({ driveId }) => driveId)
+    .sort();
+
 const payloadCount = async (groupId: string) => (await payloadNames(groupId)).length;
 
 describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Location history clean-up", () => {
@@ -503,5 +529,84 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Location history
     expect(await payloadNames(memberGroupId)).toEqual(["recent"]);
     expect(await prisma.trackingLatestPoint.count({ where: { groupId: memberGroupId } })).toBe(1);
     expect(await streamEpochs(memberGroupId)).toEqual([1]);
+  });
+
+  test("deletes Drives that started past the maximum, past each sender's window, or after they left", async () => {
+    const maximum = await createGroup("drives-maximum", [200]);
+    const shortened = await createGroup("drives-shortened", [200]);
+    const departed = await createGroup("drives-departed", [200]);
+    await prisma.groupMember.update({
+      where: { userId_groupId: { userId, groupId: shortened } },
+      data: { historyShare: "HOURS_6" },
+    });
+    for (const groupId of [maximum, shortened, departed]) {
+      await addDrive(groupId, 1, ago(15), "old");
+      await addDrive(groupId, 1, ago(13), "13d");
+      await addDrive(groupId, 1, ago(2 / 24), "2h");
+    }
+    await prisma.groupMember.delete({ where: { userId_groupId: { userId, groupId: departed } } });
+
+    await createLocationHistoryCleanup()();
+
+    expect(await driveIds(maximum)).toEqual(["13d", "2h"]);
+    expect(await driveIds(shortened)).toEqual(["2h"]);
+    expect(await driveIds(departed)).toEqual([]);
+  });
+
+  test("deletes Crash alerts past each sender's window, an hour after last location only, or after they left", async () => {
+    const maximum = await createGroup("crashes-maximum", [200]);
+    const shortened = await createGroup("crashes-shortened", [200]);
+    const lastLocation = await createGroup("crashes-last-location", [200]);
+    const departed = await createGroup("crashes-departed", [200]);
+    await prisma.groupMember.update({
+      where: { userId_groupId: { userId, groupId: shortened } },
+      data: { historyShare: "HOURS_6" },
+    });
+    await prisma.groupMember.update({
+      where: { userId_groupId: { userId, groupId: lastLocation } },
+      data: { historyShare: "LAST_LOCATION" },
+    });
+    for (const groupId of [maximum, shortened, lastLocation, departed]) {
+      await addCrashAlert(groupId, 1, ago(3), "3d");
+      await addCrashAlert(groupId, 1, ago(2 / 24), "2h");
+      await addCrashAlert(groupId, 1, ago(0.5 / 24), "30m");
+    }
+    await prisma.groupMember.delete({ where: { userId_groupId: { userId, groupId: departed } } });
+
+    await createLocationHistoryCleanup()();
+
+    const messageIds = async (groupId: string) =>
+      (await prisma.crashAlert.findMany({ where: { groupId } }))
+        .map(({ messageId }) => messageId)
+        .sort();
+    expect(await messageIds(maximum)).toEqual(["2h", "30m", "3d"]);
+    expect(await messageIds(shortened)).toEqual(["2h", "30m"]);
+    expect(await messageIds(lastLocation)).toEqual(["30m"]);
+    expect(await messageIds(departed)).toEqual([]);
+  });
+
+  test("keeps an epoch that a stored Drive uses and deletes it once the Drive is gone", async () => {
+    const groupId = await createGroup("drive-epoch", [200, 100]);
+    await addDrive(groupId, 1, ago(1), "drive");
+    await createEpochCleanup()();
+    expect(await epochNumbers(groupId)).toEqual([1, 2]);
+    await prisma.driveCopy.deleteMany({ where: { groupId } });
+    await createEpochCleanup()();
+    expect(await epochNumbers(groupId)).toEqual([2]);
+  });
+
+  test("deletes Crash alerts past the history maximum and keeps their Epoch until then", async () => {
+    const groupId = await createGroup("crash-alerts", [200, 100]);
+    await addCrashAlert(groupId, 1, ago(15), "old");
+    await addCrashAlert(groupId, 1, ago(1), "recent");
+    await createGroupHistoryCleanup()();
+    expect(
+      (await prisma.crashAlert.findMany({ where: { groupId } })).map(({ messageId }) => messageId),
+    ).toEqual(["recent"]);
+    await createEpochCleanup()();
+    expect(await epochNumbers(groupId)).toEqual([1, 2]);
+    await prisma.crashAlert.deleteMany({ where: { groupId } });
+    await createEpochCleanup()();
+    expect(await epochNumbers(groupId)).toEqual([2]);
   });
 });

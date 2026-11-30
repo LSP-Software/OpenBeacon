@@ -1,6 +1,10 @@
 import { useIsFocused } from "@react-navigation/native";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
+  CarIcon,
+  CircleCheckIcon,
+  ClockIcon,
+  GaugeIcon,
   ImageIcon,
   LogInIcon,
   LogOutIcon,
@@ -9,12 +13,15 @@ import {
   MapPinPlusIcon,
   PencilIcon,
   RefreshCwIcon,
+  RouteIcon,
   ShieldIcon,
+  SirenIcon,
   SparklesIcon,
   UserMinusIcon,
   UserPlusIcon,
   UserXIcon,
 } from "lucide-react-native";
+import { Link } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { LoadingIndicator } from "../LoadingIndicator.tsx";
@@ -23,11 +30,19 @@ import { groupedListClassName, groupedRowClassName, groupedRowStyle } from "./gr
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
+import { useGroupDrives } from "../../hooks/useGroupDrives.ts";
 import { useMemberNameList } from "../../hooks/useMemberNames.ts";
+import { useUnits } from "../../hooks/useUnits.ts";
 import { type RouterInputs, trpcClient } from "../../lib/api.ts";
 import { authClient } from "../../lib/auth-client.ts";
 import { describeGroupEvent, groupByDay, markGroupHistorySeen } from "../../lib/groupHistory.ts";
+import { crashHistoryItems } from "../../lib/crashAlertInbox.ts";
+import { crashWords, useGroupCrashAlerts } from "../../lib/crashAlertSync.ts";
+import { driveHistoryItems } from "../../lib/driveHistory.ts";
 import { ownedDeviceName } from "../../lib/ownedDeviceName.ts";
+
+const HOUR_MS = 3_600_000;
+const chipIcons = [RouteIcon, ClockIcon, GaugeIcon];
 
 const eventIcons = {
   GROUP_CREATED: SparklesIcon,
@@ -87,6 +102,18 @@ const HistoryTab = ({
       }),
     getNextPageParam: (page) => page.nextBefore,
     subscribed: isFocused,
+  });
+
+  const units = useUnits();
+  const [driveWindowStart] = useState(
+    () => new Date(Math.floor((Date.now() - 14 * 24 * HOUR_MS) / HOUR_MS) * HOUR_MS),
+  );
+  const groupDrives = useGroupDrives(groupId, category === null ? driveWindowStart : null);
+
+  const crashAlerts = useGroupCrashAlerts({
+    enabled: category === null && isFocused,
+    groupId,
+    userId,
   });
 
   const loadedItems = history.data?.pages.flatMap((page) => page.items) ?? [];
@@ -176,10 +203,35 @@ const HistoryTab = ({
     );
   }
 
+  const serverItems = history.data.pages
+    .flatMap((page) => page.items)
+    .filter((item) => item.kind !== "group" || Object.hasOwn(eventIcons, item.type));
+  const oldestShown = history.hasNextPage ? serverItems.at(-1)?.at.getTime() : undefined;
+  const crashItems =
+    category === null
+      ? crashHistoryItems(
+          crashAlerts,
+          crashWords((personId) => memberName(personId) ?? "Someone"),
+          (personId, deviceName) =>
+            ownedDeviceName({
+              deviceName,
+              ownerNames: memberNames(personId),
+              isYou: personId === userId,
+            }),
+        ).filter((item) => oldestShown === undefined || item.at.getTime() >= oldestShown)
+      : [];
+  const driveItems =
+    category === null
+      ? driveHistoryItems({
+          drives: groupDrives.query.data?.drives ?? [],
+          nameOf: (personId) => memberName(personId) ?? "Someone",
+          units,
+        }).filter((item) => oldestShown === undefined || item.at.getTime() >= oldestShown)
+      : [];
   const sections = groupByDay({
-    items: history.data.pages
-      .flatMap((page) => page.items)
-      .filter((item) => item.kind !== "group" || Object.hasOwn(eventIcons, item.type)),
+    items: [...serverItems, ...crashItems, ...driveItems].sort(
+      (a, b) => b.at.getTime() - a.at.getTime(),
+    ),
     now: new Date(),
   });
 
@@ -209,7 +261,8 @@ const HistoryTab = ({
       {sections.map((section) => {
         const items = section.items.filter(
           (item) =>
-            item.kind !== "group" || describeGroupEvent({ event: item, memberName, userId }),
+            item.kind !== "group" ||
+            Boolean(describeGroupEvent({ event: item, memberName, userId })),
         );
         return (
           <View key={section.key} className="gap-2">
@@ -219,6 +272,90 @@ const HistoryTab = ({
             <View className={groupedListClassName}>
               {items.map((item, index) => {
                 const time = item.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                if (item.kind === "drive") {
+                  return (
+                    <Link
+                      key={item.id}
+                      href={{
+                        pathname: "/timeline",
+                        params: { groupId, driveId: item.driveId, driveUserId: item.senderUserId },
+                      }}
+                      asChild
+                    >
+                      <Pressable
+                        accessibilityRole="link"
+                        accessibilityLabel={`${[item.title, ...item.chips, item.note ?? ""].filter(Boolean).join(", ")}, ${time}`}
+                        accessibilityHint="Opens this drive in Timeline"
+                        className={cn(
+                          "flex-row items-start gap-4 px-4 py-3",
+                          groupedRowClassName(index),
+                        )}
+                        style={groupedRowStyle(index, items.length)}
+                      >
+                        <View className="size-11 items-center justify-center rounded-full bg-primary-soft">
+                          <Icon as={CarIcon} size={22} className="text-primary-soft-foreground" />
+                        </View>
+                        <View className="flex-1 gap-1">
+                          <Text className="text-foreground">{item.title}</Text>
+                          {item.chips.length > 0 ? (
+                            <View className="flex-row flex-wrap gap-1">
+                              {item.chips.map((chip, chipIndex) => (
+                                <View
+                                  key={chip}
+                                  className="flex-row items-center gap-1 rounded-lg bg-primary-soft px-1.5 py-0.5"
+                                >
+                                  {chipIcons[chipIndex] ? (
+                                    <Icon
+                                      as={chipIcons[chipIndex]}
+                                      size={13}
+                                      className="text-primary-soft-foreground"
+                                    />
+                                  ) : null}
+                                  <Text className="text-sm font-semibold text-primary-soft-foreground">
+                                    {chip}
+                                  </Text>
+                                </View>
+                              ))}
+                            </View>
+                          ) : null}
+                          {item.note ? (
+                            <Text className="text-sm text-secondary">{item.note}</Text>
+                          ) : null}
+                          <Text className="text-sm text-tertiary">{time}</Text>
+                        </View>
+                      </Pressable>
+                    </Link>
+                  );
+                }
+                if (item.kind === "crash") {
+                  return (
+                    <View
+                      key={item.id}
+                      accessible
+                      accessibilityLabel={`${item.text}, ${time}`}
+                      className={cn(
+                        "flex-row items-center gap-4 px-4 py-3",
+                        groupedRowClassName(index),
+                      )}
+                      style={groupedRowStyle(index, items.length)}
+                    >
+                      <View
+                        className="size-11 items-center justify-center rounded-full"
+                        style={{ backgroundColor: item.ok ? "#1E6B3A" : "#B3261E" }}
+                      >
+                        <Icon
+                          as={item.ok ? CircleCheckIcon : SirenIcon}
+                          size={22}
+                          className="text-white"
+                        />
+                      </View>
+                      <View className="flex-1 gap-0.5">
+                        <Text className="text-foreground">{item.text}</Text>
+                        <Text className="text-sm text-tertiary">{time}</Text>
+                      </View>
+                    </View>
+                  );
+                }
                 if (item.kind === "group") {
                   const text = describeGroupEvent({ event: item, memberName, userId });
                   if (!text) return null;

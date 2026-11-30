@@ -36,7 +36,7 @@ describe("createManifestCache", () => {
   test("reuses the manifest until the cache expires", async () => {
     let time = 0;
     const read = mock(async () => manifest(`planet-${time}.pmtiles`));
-    const getManifest = createManifestCache({ now: () => time, read });
+    const getManifest = createManifestCache({ name: "map tiles manifest", now: () => time, read });
 
     expect((await getManifest())?.slots.a?.key).toBe("planet-0.pmtiles");
     time = MAP_TILES_MANIFEST_CACHE_MS - 1;
@@ -56,7 +56,7 @@ describe("createManifestCache", () => {
           resolveRead = resolve;
         }),
     );
-    const getManifest = createManifestCache({ now: () => 0, read });
+    const getManifest = createManifestCache({ name: "map tiles manifest", now: () => 0, read });
 
     const requests = [getManifest(), getManifest(), getManifest()];
     resolveRead(manifest("planet-a.pmtiles"));
@@ -71,7 +71,7 @@ describe("createManifestCache", () => {
 
   test("caches a missing manifest", async () => {
     const read = mock(async () => null);
-    const getManifest = createManifestCache({ now: () => 0, read });
+    const getManifest = createManifestCache({ name: "map tiles manifest", now: () => 0, read });
 
     expect(await getManifest()).toBeNull();
     expect(await getManifest()).toBeNull();
@@ -81,7 +81,7 @@ describe("createManifestCache", () => {
   test("keeps serving the last manifest when a refresh fails", async () => {
     let time = 0;
     const read = mock(async () => manifest("planet-a.pmtiles"));
-    const getManifest = createManifestCache({ now: () => time, read });
+    const getManifest = createManifestCache({ name: "map tiles manifest", now: () => time, read });
 
     await getManifest();
     read.mockRejectedValueOnce(new Error("map storage unavailable"));
@@ -92,6 +92,7 @@ describe("createManifestCache", () => {
 
   test("fails when the first read fails", async () => {
     const getManifest = createManifestCache({
+      name: "map tiles manifest",
       now: () => 0,
       read: async () => {
         throw new Error("map storage unavailable");

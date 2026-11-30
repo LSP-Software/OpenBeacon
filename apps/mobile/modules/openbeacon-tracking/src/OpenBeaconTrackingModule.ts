@@ -48,6 +48,7 @@ export type PlaceGeofenceInput = {
   latitude: number;
   longitude: number;
   radiusMeters: number;
+  sharesTransitions: boolean;
 };
 
 export type QueuedPlaceTransition = {
@@ -57,6 +58,41 @@ export type QueuedPlaceTransition = {
   placeId: string;
   direction: "ARRIVE" | "LEAVE";
   occurredAt: number;
+};
+
+export type QueuedDrive = {
+  id: number;
+  groupId: string;
+  driveId: string;
+  epochId: string;
+  senderDeviceId: string;
+  startHour: number;
+  nonce: string;
+  ciphertext: string;
+};
+
+export type QueuedCrashAlert = {
+  messageId: string;
+  groupId: string;
+  epochId: string;
+  senderDeviceId: string;
+  nonce: string;
+  ciphertext: string;
+};
+
+export type CrashCountdownState = {
+  phase: "counting" | "sent" | "testFinished";
+  test: boolean;
+  endsAt: number;
+  crashAt: number;
+  place: string | null;
+  speedBefore: string | null;
+  groups: string;
+  groupCount: number;
+  alertGroups: string[];
+  deliveries: { group: string; sentAt: number | null }[] | null;
+  sharingUntil: number | null;
+  emergencyNumber: string;
 };
 
 export type PlaceSearchAddress = {
@@ -96,6 +132,7 @@ export type NoticeSlot = "compatibility" | "locationPermission" | "signedOut" | 
 
 declare class OpenBeaconTrackingModule extends NativeModule<{
   onSync: (event: { reason: "upload" | "sharing" | "parked" }) => void;
+  onCrashCountdown: () => void;
 }> {
   setSharingState(
     owner: string,
@@ -132,6 +169,47 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
   isCaptureRunning(): boolean;
   isLowPowerMode(): boolean;
   setLowPowerMode(enabled: boolean): void;
+  isDriveDetectionOn(): boolean;
+  setDriveDetection(on: boolean): void;
+  emergencyNumber(): string | null;
+  isCrashAlertsOn(): boolean;
+  setCrashAlerts(on: boolean): void;
+  quietDriveGroups(): string[];
+  setTellGroup(groupId: string, tell: boolean): void;
+  isDriveRecordedNoticeOn(): boolean;
+  setDriveRecordedNotice(on: boolean): void;
+  setDriveDistanceUnit(unit: "mi" | "km"): void;
+  setCrashAlertContext(groups: Record<string, string>, speedUnit: "mph" | "kmh"): void;
+  startCrashTest(): void;
+  crashCountdown(): CrashCountdownState | null;
+  answerCrashCountdown(answer: "imOk" | "sendNow" | "close" | "call" | "text"): Promise<void>;
+  setCrashCountdownShown(shown: boolean): void;
+  canShowCrashCountdownNotices(): boolean;
+  listDriveIds(owner: string): Promise<string[]>;
+  readDriveRecord(owner: string, driveId: string): Promise<number[] | null>;
+  deleteDrives(owner: string, driveIds: string[]): Promise<void>;
+  clearDriveRecords(): Promise<void>;
+  isDriveRecording(): boolean;
+  speedLimitPacks(): Promise<{
+    currentRegion: string | null;
+    packs: {
+      regionId: string;
+      build: string;
+      sha256: string;
+      size: number;
+      lastInAt: number;
+    }[];
+  }>;
+  noteSpeedLimitRegion(regionId: string): Promise<void>;
+  isOnUnmeteredNetwork(): boolean;
+  downloadSpeedLimitPack(request: {
+    regionId: string;
+    build: string;
+    url: string;
+    size: number;
+    sha256: string;
+  }): void;
+  deleteSpeedLimitPacks(): Promise<void>;
   countUnassignedCiphertexts(senderDeviceId: string): Promise<number>;
   assignUnassignedCiphertexts(senderDeviceId: string, owner: string): Promise<void>;
   listPendingCiphertexts(
@@ -163,8 +241,25 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
   listPlaceGroups(owner: string, deviceId: string): string[] | null;
   listPlaceTransitions(owner: string): Promise<QueuedPlaceTransition[]>;
   deletePlaceTransitions(clientIds: string[]): Promise<void>;
+  listQueuedDrives(owner: string): Promise<QueuedDrive[]>;
+  deleteQueuedDrives(ids: number[]): Promise<void>;
+  listQueuedCrashAlerts(): Promise<QueuedCrashAlert[]>;
+  markCrashAlertsSent(
+    copies: { messageId: string; groupId: string }[],
+    sentAt: number,
+  ): Promise<void>;
+  dropCrashAlerts(copies: { messageId: string; groupId: string }[]): Promise<void>;
+  showCrashAlertNotice(
+    kind: "crash" | "ok",
+    key: string,
+    title: string,
+    body: string,
+    link: string,
+  ): boolean;
+  crashAlertsSoundDuringDoNotDisturb(): boolean | null;
+  openCrashAlertSoundSettings(): void;
   showEventNotice(
-    kind: "alert" | "placesChanged" | "groupActivity" | "accountAlert",
+    kind: "alert" | "driveAlert" | "placesChanged" | "groupActivity" | "accountAlert",
     key: string,
     title: string,
     body: string | null,

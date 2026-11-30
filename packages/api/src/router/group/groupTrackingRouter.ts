@@ -1,4 +1,5 @@
 import {
+  groupTrackingDrivesSchema,
   groupTrackingGetLatestSchema,
   groupTrackingHistoryDaysSchema,
   groupTrackingHistoryRangeSchema,
@@ -19,6 +20,13 @@ import {
   uploadGroupTrackingBatch,
 } from "../../lib/groupTracking.ts";
 import { readGroupNotices } from "../../lib/accountNotices.ts";
+import { readCrashAlertsSince } from "../../lib/crashAlerts.ts";
+import { readDriveAlertsSince } from "../../lib/driveAlerts.ts";
+import {
+  DRIVES_PER_DEVICE_GROUP_DAY,
+  readGroupDrives,
+  uploadDriveCopies,
+} from "../../lib/drives.ts";
 import { lockGroupMemberForWrite } from "../../lib/groupWriteChecks.ts";
 import { readImageKeysNeedCatchUp } from "../../lib/imageKeys.ts";
 import {
@@ -120,6 +128,38 @@ export const groupTrackingRouter = {
         if (!allowance.unavailable) charged.set(senderDeviceId, allowance.granted);
         available.set(senderDeviceId, allowance.granted);
       }
+      const drives = input.drives ?? [];
+      const driveAllowance = (deviceId: string, cost: number) => ({
+        namespace: "groupTracking.driveAllowance",
+        identifier: { type: "deviceGroup" as const, deviceId, groupId: input.groupId },
+        limit: DRIVES_PER_DEVICE_GROUP_DAY,
+        windowMs: 86_400_000,
+        cost,
+      });
+      const driveCharged = new Map<string, number>();
+      const driveAvailable = new Map<string, number>();
+      const refundDriveAllowance = async (senderDeviceId: string, count: number) => {
+        const cost = Math.min(count, driveCharged.get(senderDeviceId) ?? 0);
+        if (cost <= 0) return;
+        driveCharged.set(senderDeviceId, (driveCharged.get(senderDeviceId) ?? 0) - cost);
+        const refunded = await tryCatch(
+          ctx.cache.rateLimits.refund(driveAllowance(senderDeviceId, cost)),
+        );
+        if (refunded.error) {
+          const code = errorCode(refunded.error);
+          console.error(
+            `[rate-limit] could not give back drive allowance${code ? ` (${code})` : ""}`,
+          );
+        }
+      };
+      for (const senderDeviceId of new Set(drives.map((drive) => drive.senderDeviceId))) {
+        const cost = drives.filter((drive) => drive.senderDeviceId === senderDeviceId).length;
+        const allowance = await ctx.cache.rateLimits.take(driveAllowance(senderDeviceId, cost), {
+          whenUnavailable: "allow",
+        });
+        if (!allowance.unavailable) driveCharged.set(senderDeviceId, allowance.granted);
+        driveAvailable.set(senderDeviceId, allowance.granted);
+      }
       const transaction = await tryCatch(
         ctx.db.$transaction(async (tx) => {
           const member = await lockGroupMemberForWrite(tx, {
@@ -151,9 +191,42 @@ export const groupTrackingRouter = {
                   },
                 })
               : { accepted: [], discarded: [], duplicates: [], expired: [] };
-          if (placeTransitions.length === 0) return points;
+          const withDrives =
+            drives.length === 0
+              ? points
+              : {
+                  ...points,
+                  drives: await uploadDriveCopies({
+                    db: tx,
+                    drives,
+                    groupId: input.groupId,
+                    joinedEpochNumber: member.joinedEpochNumber,
+                    userId,
+                    refundAllowance: async (senderDeviceId, count) => {
+                      driveAvailable.set(
+                        senderDeviceId,
+                        (driveAvailable.get(senderDeviceId) ?? 0) + count,
+                      );
+                    },
+                    takeAllowance: async (senderDeviceId, cost) => {
+                      const granted = Math.min(cost, driveAvailable.get(senderDeviceId) ?? 0);
+                      driveAvailable.set(
+                        senderDeviceId,
+                        (driveAvailable.get(senderDeviceId) ?? 0) - granted,
+                      );
+                      if (granted < cost) {
+                        console.warn("[rate-limit] drive allowance reached", {
+                          userId,
+                          discarded: cost - granted,
+                        });
+                      }
+                      return granted;
+                    },
+                  }),
+                };
+          if (placeTransitions.length === 0) return withDrives;
           return {
-            ...points,
+            ...withDrives,
             placeTransitions: transitionBudget.allowed
               ? await uploadPlaceTransitions({
                   db: tx,
@@ -172,15 +245,30 @@ export const groupTrackingRouter = {
         }),
       );
       if (transaction.error) {
-        await Promise.all(
-          [...charged].map(([senderDeviceId, cost]) => refundAllowance(senderDeviceId, cost)),
-        );
+        await Promise.all([
+          ...[...charged].map(([senderDeviceId, cost]) => refundAllowance(senderDeviceId, cost)),
+          ...[...driveCharged].map(([senderDeviceId, cost]) =>
+            refundDriveAllowance(senderDeviceId, cost),
+          ),
+        ]);
         throw transaction.error;
       }
-      await Promise.all(
-        [...available].map(([senderDeviceId, unused]) => refundAllowance(senderDeviceId, unused)),
-      );
+      await Promise.all([
+        ...[...available].map(([senderDeviceId, unused]) =>
+          refundAllowance(senderDeviceId, unused),
+        ),
+        ...[...driveAvailable].map(([senderDeviceId, unused]) =>
+          refundDriveAllowance(senderDeviceId, unused),
+        ),
+      ]);
       const result = transaction.data;
+      if ("drives" in result && result.drives.accepted.length > 0) {
+        ctx.push?.drives({
+          groupId: input.groupId,
+          senderUserId: userId,
+          driveIds: result.drives.accepted,
+        });
+      }
       if ("placeTransitions" in result) {
         ctx.push?.placeTransitions({
           deviceId: ctx.deviceId,
@@ -188,7 +276,10 @@ export const groupTrackingRouter = {
         });
       }
       const asksToCatchUp =
-        input.placeAlertsCursor !== undefined || input.noticesCursor !== undefined;
+        input.placeAlertsCursor !== undefined ||
+        input.noticesCursor !== undefined ||
+        input.crashAlertsCursor !== undefined ||
+        input.driveAlertsCursor !== undefined;
       const catchUpBudget = asksToCatchUp
         ? await ctx.cache.rateLimits.consume(
             {
@@ -208,24 +299,43 @@ export const groupTrackingRouter = {
       }
       const placeAlertsCursor = catchUpBudget.allowed ? input.placeAlertsCursor : undefined;
       const noticesCursor = catchUpBudget.allowed ? input.noticesCursor : undefined;
-      const [placeUpdates, imageKeysNeedCatchUp, notices] = await Promise.all([
-        placeAlertsCursor === undefined
-          ? null
-          : tryCatch(
-              Promise.all([
-                readPlacesSummary({ db: ctx.db, userId }),
-                readPlaceAlerts({ cursor: placeAlertsCursor, db: ctx.db, userId }),
-              ]),
-            ),
-        placeAlertsCursor === undefined
-          ? null
-          : tryCatch(readImageKeysNeedCatchUp({ db: ctx.db, userId })),
-        noticesCursor === undefined
-          ? null
-          : tryCatch(readGroupNotices({ cursor: noticesCursor, db: ctx.db, userId })),
-      ]);
+      const crashAlertsCursor = catchUpBudget.allowed ? input.crashAlertsCursor : undefined;
+      const driveAlertsCursor = catchUpBudget.allowed ? input.driveAlertsCursor : undefined;
+      const [placeUpdates, imageKeysNeedCatchUp, notices, crashAlerts, driveAlerts] =
+        await Promise.all([
+          placeAlertsCursor === undefined
+            ? null
+            : tryCatch(
+                Promise.all([
+                  readPlacesSummary({ db: ctx.db, userId }),
+                  readPlaceAlerts({ cursor: placeAlertsCursor, db: ctx.db, userId }),
+                ]),
+              ),
+          placeAlertsCursor === undefined
+            ? null
+            : tryCatch(readImageKeysNeedCatchUp({ db: ctx.db, userId })),
+          noticesCursor === undefined
+            ? null
+            : tryCatch(readGroupNotices({ cursor: noticesCursor, db: ctx.db, userId })),
+          crashAlertsCursor === undefined
+            ? null
+            : tryCatch(readCrashAlertsSince({ cursor: crashAlertsCursor, db: ctx.db, userId })),
+          driveAlertsCursor === undefined
+            ? null
+            : tryCatch(readDriveAlertsSince({ cursor: driveAlertsCursor, db: ctx.db, userId })),
+        ]);
+      if (crashAlerts?.error) {
+        const code = errorCode(crashAlerts.error);
+        console.error(`[crash-alerts] could not read the catch-up${code ? ` (${code})` : ""}`);
+      }
+      if (driveAlerts?.error) {
+        const code = errorCode(driveAlerts.error);
+        console.error(`[drive-alerts] could not read the catch-up${code ? ` (${code})` : ""}`);
+      }
       const catchUpFields = {
         ...(notices && !notices.error ? { notices: notices.data } : {}),
+        ...(crashAlerts && !crashAlerts.error ? { crashAlerts: crashAlerts.data } : {}),
+        ...(driveAlerts && !driveAlerts.error ? { driveAlerts: driveAlerts.data } : {}),
         ...(placeUpdates && !placeUpdates.error
           ? { places: placeUpdates.data[0], placeAlerts: placeUpdates.data[1] }
           : {}),
@@ -294,6 +404,20 @@ export const groupTrackingRouter = {
         groupId: input.groupId,
         joinedEpochNumber: ctx.groupMember.joinedEpochNumber,
         limit: input.limit ?? 1_000,
+        toHour: input.toHour,
+      });
+    }),
+  drives: groupMemberProcedure
+    .meta({ rateLimit: { limit: 240, windowMs: 60_000 } })
+    .input(groupTrackingDrivesSchema)
+    .query(async ({ ctx, input }) => {
+      return await readGroupDrives({
+        cursor: input.cursor,
+        db: ctx.db,
+        fromHour: input.fromHour,
+        groupId: input.groupId,
+        joinedEpochNumber: ctx.groupMember.joinedEpochNumber,
+        limit: input.limit ?? 200,
         toHour: input.toHour,
       });
     }),

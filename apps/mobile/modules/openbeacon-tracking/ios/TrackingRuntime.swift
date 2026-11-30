@@ -127,6 +127,22 @@ enum TrackingRuntime {
     defaults.set(enabled, forKey: "openbeacon_tracking_low_power_mode")
   }
 
+  static func isDriveDetectionOn() -> Bool {
+    false
+  }
+
+  static func setDriveDetection(_ on: Bool) {
+    defaults.set(on, forKey: "openbeacon_tracking_drive_detection")
+  }
+
+  static func isCrashAlertsOn() -> Bool {
+    false
+  }
+
+  static func setCrashAlerts(_ on: Bool) {
+    defaults.set(on, forKey: "openbeacon_tracking_crash_alerts")
+  }
+
   static func nowMillis() -> Int64 {
     Int64(Date().timeIntervalSince1970 * 1000)
   }
@@ -249,6 +265,7 @@ enum TrackingRuntime {
         DispatchQueue.main.async { LocationCapture.shared.stop() }
         try epochKeys.revoke(nil)
         try places.removeGroups(nil)
+        try TrackingDatabase.shared().deleteQueuedDrives(owner: nil)
       }
       if let previousOwner, previousOwner != owner { CapturePipeline.clearAllowances(owner: previousOwner) }
       defaults.set(owner, forKey: "openbeacon_tracking_queue.owner")

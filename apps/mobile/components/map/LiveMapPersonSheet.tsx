@@ -1,8 +1,20 @@
 import { Link } from "expo-router";
-import { GaugeIcon, HistoryIcon, RadioIcon } from "lucide-react-native";
+import {
+  CircleCheckIcon,
+  GaugeIcon,
+  HistoryIcon,
+  RadioIcon,
+  TriangleAlertIcon,
+} from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useLiveSpeedLabel } from "../../hooks/useLiveSpeedLabel.ts";
+import { useUnits } from "../../hooks/useUnits.ts";
+import type { CrashIncident } from "../../lib/crashAlertInbox.ts";
+import { formatTimelineClock } from "../../lib/timelineClock.ts";
+import { useUses24HourClock } from "../../hooks/useUses24HourClock.ts";
+import { localEmergencyNumber } from "../../lib/crashAlerts.ts";
+import { formatSpeed } from "../../lib/units.ts";
 import { useTimeSince } from "../../hooks/useTimeSince.ts";
 import { shortTimeSince } from "../../lib/timeSince.ts";
 import { getBatteryVisual } from "../../lib/batteryVisual.ts";
@@ -18,6 +30,7 @@ import { LiveMapBottomSheet } from "./LiveMapBottomSheet.tsx";
 import { RequestUpdateButton, RequestUpdateMessage } from "./RequestUpdateButton.tsx";
 import { useRequestUpdate } from "../../hooks/useRequestUpdate.ts";
 import { DirectionsButton } from "./DirectionsButton.tsx";
+import { PersonDriveAlertsRow } from "./PersonDriveAlertsRow.tsx";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 
 type PersonDevice = {
@@ -35,8 +48,10 @@ type PersonDevice = {
 
 export const LiveMapPersonSheet = ({
   battery,
+  crash = null,
   destination,
   devices,
+  driveAlerts,
   image,
   initials,
   isSelf = false,
@@ -53,8 +68,10 @@ export const LiveMapPersonSheet = ({
   unreadableGroup,
 }: {
   battery: { charging: boolean; level: number | null } | null;
+  crash?: CrashIncident | null;
   destination?: { latitude: number; longitude: number } | undefined;
   devices?: readonly PersonDevice[] | undefined;
+  driveAlerts?: { groupId: string; userId: string } | undefined;
   image: string | null;
   initials: string;
   isSelf?: boolean;
@@ -106,6 +123,7 @@ export const LiveMapPersonSheet = ({
       onHeightChange={onHeightChange}
       header={
         <>
+          {crash && !isSelf ? <CrashAlertBlock crash={crash} name={name} /> : null}
           <View className="flex-row items-center gap-3">
             <Avatar alt={name} className="size-12">
               <DecryptedAvatarImage url={image} />
@@ -209,6 +227,18 @@ export const LiveMapPersonSheet = ({
               <RequestUpdateMessage update={update} />
             </View>
           ) : null}
+          {crash && !isSelf && !crash.ok ? (
+            <Text className="text-secondary mt-3 text-sm">
+              {`OpenBeacon hasn’t contacted emergency services. Call ${localEmergencyNumber() ?? "your local emergency number"} if you think ${name} needs help. Crash alerts may help, but they can go off when nothing happened.`}
+            </Text>
+          ) : null}
+          {driveAlerts && !isSelf ? (
+            <PersonDriveAlertsRow
+              groupId={driveAlerts.groupId}
+              name={name}
+              userId={driveAlerts.userId}
+            />
+          ) : null}
         </>
       }
     >
@@ -235,6 +265,55 @@ export const LiveMapPersonSheet = ({
         </View>
       ) : undefined}
     </LiveMapBottomSheet>
+  );
+};
+
+const CrashAlertBlock = ({ crash, name }: { crash: CrashIncident; name: string }) => {
+  const { speed } = useUnits();
+  const uses24HourClock = useUses24HourClock();
+  const formatClock = (ms: number) => formatTimelineClock(ms, uses24HourClock);
+  const crashAt = formatClock(crash.crash.time);
+  if (crash.ok) {
+    return (
+      <View
+        accessibilityRole="alert"
+        className="mb-3 flex-row gap-3 rounded-2xl p-3"
+        style={{ backgroundColor: "#E6F2EA" }}
+      >
+        <CircleCheckIcon size={22} color="#1E6B3A" />
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="font-semibold" style={{ color: "#1E6B3A" }}>
+            {name} says they’re OK
+          </Text>
+          <Text className="text-sm" style={{ color: "#1E6B3A" }}>
+            {formatClock(crash.ok.at)}, after a possible crash at {crashAt}
+            {crash.placeLabel ? ` on ${crash.placeLabel}` : ""}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+  const sharing =
+    crash.sharingUntil !== null && crash.sharingUntil > Date.now()
+      ? ` ${name}’s phone is sharing every 10 s until ${formatClock(crash.sharingUntil)}.`
+      : "";
+  return (
+    <View
+      accessibilityRole="alert"
+      className="mb-3 flex-row gap-3 rounded-2xl p-3"
+      style={{ backgroundColor: "#FBDCD8" }}
+    >
+      <TriangleAlertIcon size={22} color="#2A0A0C" />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="font-semibold" style={{ color: "#2A0A0C" }}>
+          Possible crash at {crashAt}
+        </Text>
+        <Text className="text-sm" style={{ color: "#2A0A0C" }}>
+          {crash.placeLabel ? `${crash.placeLabel}, ` : ""}
+          {formatSpeed(crash.crash.speedBefore, speed)} just before.{sharing}
+        </Text>
+      </View>
+    </View>
   );
 };
 

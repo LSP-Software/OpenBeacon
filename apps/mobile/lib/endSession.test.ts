@@ -11,6 +11,7 @@ let signOuts = 0;
 let picturesAtSignOut = -1;
 let trackingRevocations = 0;
 let pushTokenForgets = 0;
+let driveRecordClears = 0;
 let eventNoticeClears: { keepSecurityAlerts: boolean }[] = [];
 const registeredAtEventNoticeClears: boolean[] = [];
 let googleSignInForgets = 0;
@@ -146,6 +147,15 @@ mock.module("./tracking.ts", () => ({
   },
 }));
 
+mock.module("../modules/openbeacon-tracking/index.ts", () => ({
+  default: {
+    clearDriveRecords: async () => {
+      driveRecordClears += 1;
+    },
+    deleteSpeedLimitPacks: async () => {},
+  },
+}));
+
 mock.module("./notifications.ts", () => ({
   clearEventNotices: async (options: { keepSecurityAlerts: boolean }) => {
     eventNoticeClears.push(options);
@@ -188,6 +198,7 @@ const { ensureDeviceKeyRegistration } = await import("./deviceKeys.ts");
 const { handleDeviceRemoved, wipeAfterRemovingThisPhone } = await import("./deviceRemoved.ts");
 const { endSession, readLostSessions, settleLostSessions } = await import("./endSession.ts");
 const { storeHistoryKey } = await import("./historyKeys.ts");
+const { driveCacheFor } = await import("./driveLoad.ts");
 const { finishHistoryExport, startHistoryExport } = await import("./historyExportFile.ts");
 const baseUrl = (await import("./currentServer.ts")).getBaseUrl();
 const pendingSharingKey = `locationSharing.pending.${JSON.stringify([baseUrl, "user-a", "device"])}`;
@@ -538,6 +549,7 @@ describe("ending a session", () => {
     signOuts = 0;
     trackingRevocations = 0;
     pushTokenForgets = 0;
+    driveRecordClears = 0;
     sessionUserId = "user-a";
     providersError = null;
     providerRequests.length = 0;
@@ -688,6 +700,23 @@ describe("ending a session", () => {
   });
 
   test.each([
+    ["signedOut", true],
+    ["phoneRemoved", true],
+    ["accountDeleted", true],
+    ["serverChanged", true],
+    ["sessionLost", false],
+  ] as const)(
+    "%s deletes the full records of drives this phone recorded: %p",
+    async (reason, cleared) => {
+      await seedSignedInPhone();
+
+      await endSession({ reason });
+
+      expect(driveRecordClears > 0).toBe(cleared);
+    },
+  );
+
+  test.each([
     ["signedOut", false],
     ["phoneRemoved", false],
     ["accountDeleted", false],
@@ -790,6 +819,15 @@ describe("ending a session", () => {
     await endSession({ reason: "signedOut" });
 
     expect(imageKeyCheckResets).toBe(before + 1);
+  });
+
+  test("a plain sign-out forgets the decrypted drives", async () => {
+    await seedSignedInPhone();
+    const cached = driveCacheFor("user-a");
+
+    await endSession({ reason: "signedOut" });
+
+    expect(driveCacheFor("user-a")).not.toBe(cached);
   });
 
   test("deletes decrypted pictures before contacting the server", async () => {
