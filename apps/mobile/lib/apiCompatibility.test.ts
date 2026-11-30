@@ -196,8 +196,29 @@ describe("checkServerCompatibility", () => {
       serverVersion: "9.9.9",
       message: null,
       announcements: [],
+      viewerUrl: null,
     });
     expect(requests[0]?.url).toBe("https://family.example.test/health");
+  });
+
+  test.each([
+    ["https://viewer.openbeacon.net", "https://viewer.openbeacon.net"],
+    ["https://family.example.test/viewer", "https://family.example.test/viewer"],
+    ["javascript:alert(1)", null],
+    ["not a url", null],
+    [42, null],
+  ])("reads the web viewer address %p from /health", async (viewerUrl, expected) => {
+    respond = () =>
+      json({
+        status: "ok",
+        version: "9.9.9",
+        apiCompatibilityLevel,
+        minClientApiCompatibilityLevel: apiCompatibilityLevel,
+        viewerUrl,
+      });
+    expect((await checkServerCompatibility("https://family.example.test")).viewerUrl).toBe(
+      expected,
+    );
   });
 
   test.each<
@@ -262,6 +283,7 @@ describe("checkServerCompatibility", () => {
       serverVersion: "0.4.4",
       message: null,
       announcements: [],
+      viewerUrl: null,
     });
   });
 });
@@ -376,6 +398,7 @@ describe("server message", () => {
       serverVersion: "9.9.9",
       message: "Update from the Play Store.",
       announcements: [],
+      viewerUrl: null,
     });
   });
 

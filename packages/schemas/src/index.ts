@@ -15,6 +15,7 @@ import {
   deviceLinkIdSchema,
   deviceNameSchema,
   removeDeviceSchema,
+  signOutViewerSchema,
   updateDeviceSchema,
   uploadViewerLinkSchema,
 } from "./schemas/account/devices.ts";
@@ -202,5 +203,6 @@ export {
   approveDeviceLinkSchema,
   collectViewerLinkSchema,
   deviceLinkIdSchema,
+  signOutViewerSchema,
   uploadViewerLinkSchema,
 };

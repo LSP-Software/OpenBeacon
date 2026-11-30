@@ -1,6 +1,6 @@
-import { Prisma, readDatabaseTime } from "@openbeacon/database";
-import { uploadViewerLinkSchema } from "@openbeacon/schemas";
-import { tryCatch } from "@openbeacon/shared";
+import { Prisma, readDatabaseTime, SessionKind } from "@openbeacon/database";
+import { signOutViewerSchema, uploadViewerLinkSchema } from "@openbeacon/schemas";
+import { describeBrowser, tryCatch } from "@openbeacon/shared";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure } from "../procedures/auth/runtime.ts";
 import { createTRPCRouter } from "../trpcRuntime.ts";
@@ -35,5 +35,45 @@ export const viewerLinkRouter = createTRPCRouter({
         });
       }
       throw created.error;
+    }),
+  list: protectedProcedure.query(async ({ ctx }) => {
+    const now = await readDatabaseTime(ctx.db);
+    const sessions = await ctx.db.session.findMany({
+      where: {
+        userId: ctx.session.user.id,
+        kind: SessionKind.VIEWER,
+        expiresAt: { gt: now },
+        device: { activatedAt: { not: null }, revokedAt: null },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        createdAt: true,
+        lastUsedAt: true,
+        userAgent: true,
+        device: { select: { id: true, name: true } },
+      },
+    });
+    return sessions.flatMap(({ device, ...session }) =>
+      device
+        ? [
+            {
+              id: session.id,
+              browser: describeBrowser(session.userAgent),
+              linkedAt: session.createdAt,
+              lastUsedAt: session.lastUsedAt ?? session.createdAt,
+              linkedBy: { name: device.name, isCurrent: device.id === ctx.deviceId },
+            },
+          ]
+        : [],
+    );
+  }),
+  signOut: protectedProcedure
+    .meta({ rateLimit: { limit: 30, windowMs: 60_000 } })
+    .input(signOutViewerSchema)
+    .mutation(async ({ ctx, input }) => {
+      await ctx.db.session.deleteMany({
+        where: { id: input.sessionId, userId: ctx.session.user.id, kind: SessionKind.VIEWER },
+      });
     }),
 });

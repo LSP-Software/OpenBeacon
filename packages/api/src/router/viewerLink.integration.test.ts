@@ -82,8 +82,10 @@ const call = async ({
   });
   const json = (await response.json()) as {
     error?: { json: { message: string; data: { code: string } } };
+    result?: { data: { json: unknown } };
   };
   return {
+    data: json.result?.data.json,
     status: response.status,
     error: json.error
       ? { code: json.error.json.data.code, message: json.error.json.message }
@@ -474,5 +476,170 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     const sessions = await viewerSessions(account.userId);
     expect(sessions.map(({ id }) => id)).not.toContain(old.id);
     expect(sessions).toHaveLength(1);
+  });
+
+  test("lists the account's live web viewers on every phone, without ended ones", async () => {
+    const account = await createAccount();
+    const tablet = await createPhone({ userId: account.userId, name: "Sam’s tablet" });
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+    const collected = await collect(request);
+    const linked = await prisma.session.findFirstOrThrow({
+      where: { userId: account.userId, kind: "VIEWER" },
+    });
+    const ended = await createViewerSession({
+      userId: account.userId,
+      deviceId: account.phone.deviceId,
+    });
+    await prisma.session.update({ where: { id: ended.id }, data: { deviceId: null } });
+    const expired = await createViewerSession({
+      userId: account.userId,
+      deviceId: account.phone.deviceId,
+    });
+    await prisma.session.update({
+      where: { id: expired.id },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+    const oldPhone = await createPhone({ userId: account.userId, name: "Old phone" });
+    await createViewerSession({ userId: account.userId, deviceId: oldPhone.deviceId });
+    await prisma.userDevice.update({
+      where: { id: oldPhone.deviceId },
+      data: { revokedAt: new Date() },
+    });
+    const stranger = await createAccount();
+    await createViewerSession({ userId: stranger.userId, deviceId: stranger.phone.deviceId });
+
+    const fromPhone = await call({
+      path: "viewerLink.list",
+      cookie: account.phone.cookie,
+      deviceId: account.phone.deviceId,
+    });
+    const fromTablet = await call({
+      path: "viewerLink.list",
+      cookie: tablet.cookie,
+      deviceId: tablet.deviceId,
+    });
+
+    expect(collected.body.linked).toBe(true);
+    expect(fromPhone.data).toEqual([
+      {
+        id: linked.id,
+        browser: "Chrome on Windows",
+        linkedAt: linked.createdAt.toISOString(),
+        lastUsedAt: linked.createdAt.toISOString(),
+        linkedBy: { name: "Sam’s Pixel", isCurrent: true },
+      },
+    ]);
+    expect(fromTablet.data).toEqual([
+      expect.objectContaining({
+        id: linked.id,
+        linkedBy: { name: "Sam’s Pixel", isCurrent: false },
+      }),
+    ]);
+  });
+
+  test("shows when a web viewer was last used", async () => {
+    const account = await createAccount();
+    const viewer = await createViewerSession({
+      userId: account.userId,
+      deviceId: account.phone.deviceId,
+    });
+    const lastUsedAt = new Date(Date.now() - 5 * 60_000);
+    await prisma.session.update({ where: { id: viewer.id }, data: { lastUsedAt } });
+
+    const listed = await call({
+      path: "viewerLink.list",
+      cookie: account.phone.cookie,
+      deviceId: account.phone.deviceId,
+    });
+
+    expect(listed.data).toEqual([
+      expect.objectContaining({ id: viewer.id, lastUsedAt: lastUsedAt.toISOString() }),
+    ]);
+  });
+
+  test("signing a web viewer out from a phone ends its session at once", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+    const collected = await collect(request);
+    const cookie = collected.setCookie?.split(";")[0] ?? "";
+    const session = await prisma.session.findFirstOrThrow({
+      where: { userId: account.userId, kind: "VIEWER" },
+    });
+    expect(
+      (await call({ path: "groupMembership.list", cookie, deviceId: account.phone.deviceId }))
+        .error,
+    ).toBeNull();
+
+    const signedOut = await call({
+      path: "viewerLink.signOut",
+      cookie: account.phone.cookie,
+      deviceId: account.phone.deviceId,
+      input: { sessionId: session.id },
+    });
+
+    expect(signedOut.error).toBeNull();
+    expect(await viewerSessions(account.userId)).toEqual([]);
+    expect(
+      (
+        await call({
+          path: "viewerLink.list",
+          cookie: account.phone.cookie,
+          deviceId: account.phone.deviceId,
+        })
+      ).data,
+    ).toEqual([]);
+    expect(
+      (await call({ path: "groupMembership.list", cookie, deviceId: account.phone.deviceId }))
+        .error,
+    ).toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  test("can't sign out another account's web viewer or a phone session", async () => {
+    const account = await createAccount();
+    const stranger = await createAccount();
+    const viewer = await createViewerSession({
+      userId: stranger.userId,
+      deviceId: stranger.phone.deviceId,
+    });
+
+    for (const sessionId of [viewer.id, stranger.phone.sessionId, account.phone.sessionId]) {
+      await call({
+        path: "viewerLink.signOut",
+        cookie: account.phone.cookie,
+        deviceId: account.phone.deviceId,
+        input: { sessionId },
+      });
+    }
+
+    expect(await viewerSessions(stranger.userId)).toHaveLength(1);
+    expect(
+      await prisma.session.count({
+        where: { id: { in: [stranger.phone.sessionId, account.phone.sessionId] } },
+      }),
+    ).toBe(2);
+  });
+
+  test("a web viewer can't list or sign out web viewers", async () => {
+    const account = await createAccount();
+    const viewer = await createViewerSession({
+      userId: account.userId,
+      deviceId: account.phone.deviceId,
+    });
+
+    expect((await call({ path: "viewerLink.list", cookie: viewer.cookie })).error).toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(
+      (
+        await call({
+          path: "viewerLink.signOut",
+          cookie: viewer.cookie,
+          input: { sessionId: viewer.id },
+        })
+      ).error,
+    ).toMatchObject({ code: "FORBIDDEN" });
+    expect(await viewerSessions(account.userId)).toHaveLength(1);
   });
 });

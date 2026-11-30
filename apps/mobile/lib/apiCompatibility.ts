@@ -70,6 +70,11 @@ const healthSchema = z.union([
     minClientApiCompatibilityLevel: levelSchema,
     message: messageSchema,
     announcements: healthAnnouncementsSchema,
+    viewerUrl: z
+      .url({ protocol: /^https?$/ })
+      .nullable()
+      .optional()
+      .catch(null),
   }),
   z
     .object({
@@ -84,6 +89,7 @@ const healthSchema = z.union([
       minClientApiCompatibilityLevel: 0,
       message: null,
       announcements: [],
+      viewerUrl: null,
     })),
 ]);
 
@@ -164,6 +170,7 @@ export const checkServerCompatibility = async (serverUrl: string) => {
     serverVersion: health.data.version,
     message: health.data.message,
     announcements: health.data.announcements,
+    viewerUrl: health.data.viewerUrl ?? null,
   };
 };
 

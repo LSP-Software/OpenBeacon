@@ -1,11 +1,21 @@
 import { parseViewerLinkCode, sealViewerLinkHandover } from "@openbeacon/encryption";
+import { tryCatch } from "@openbeacon/shared";
+import { startAccountRound } from "./accountSession.ts";
 import { trpcClient } from "./api.ts";
+import { confirmWithPhoneLock } from "./appLock.ts";
 import { getBaseUrl, normaliseServerUrl } from "./currentServer.ts";
 import { ensureDeviceKeyRegistration } from "./deviceKeys.ts";
 import { readHeldHistoryKeys } from "./heldHistoryKeys.ts";
+import { showEventNotice } from "./notifications.ts";
 import { thisDeviceNoun } from "./thisDeviceNoun.ts";
 
 export const VIEWER_MISSING_HISTORY_KEY_MESSAGE = `This ${thisDeviceNoun()} doesn’t have your account’s current history key, so it can’t link a web viewer. Restore your recovery phrase in Account → Recovery phrase first.`;
+
+export const viewerAddress = (viewerUrl: string) => {
+  const url = new URL(viewerUrl);
+  const address = `${url.host}${url.pathname}`.replace(/\/+$/, "");
+  return url.protocol === "https:" ? address : `${url.protocol}//${address}`;
+};
 
 export const readViewerLinkCode = (code: string) => {
   const link = parseViewerLinkCode(code);
@@ -23,6 +33,8 @@ export const approveViewerLink = async (
   const phone = await ensureDeviceKeyRegistration();
   const { hasCurrent, historyKeys } = await readHeldHistoryKeys(phone.userId);
   if (!hasCurrent) throw new Error(VIEWER_MISSING_HISTORY_KEY_MESSAGE);
+  const phoneLock = await confirmWithPhoneLock("Link a web viewer");
+  if (phoneLock !== "confirmed" && phoneLock !== "noScreenLock") return phoneLock;
   const sealed = sealViewerLinkHandover({
     deviceId: phone.deviceId,
     devicePrivateKey: phone.privateKey,
@@ -32,9 +44,25 @@ export const approveViewerLink = async (
     userId: phone.userId,
     viewerPublicKey: link.publicKey,
   });
-  return trpcClient.viewerLink.upload.mutate({
+  await trpcClient.viewerLink.upload.mutate({
     collectTokenHash: link.collectTokenHash,
     linkId: link.linkId,
     ...sealed,
   });
+  const linkedAt = new Date().toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  await tryCatch(
+    showEventNotice({
+      body: `This ${thisDeviceNoun()} linked a web viewer at ${linkedAt}. If this wasn’t you, sign it out in Devices.`,
+      groupName: null,
+      key: `viewer-linked-${link.linkId}`,
+      kind: "accountAlert",
+      link: { href: "/account/devices", url: "openbeacon:///account/devices" },
+      round: startAccountRound(phone.userId),
+      title: "Web viewer linked",
+    }),
+  );
+  return "linked" as const;
 };

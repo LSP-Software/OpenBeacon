@@ -8,13 +8,31 @@ import {
 } from "@openbeacon/encryption";
 import { expectNoSecretsIn } from "../test/secretLeaks.testUtil.ts";
 
-const phone = { ...createDeviceKeyPair(), deviceId: "device-phone", userId: "user-1" };
+const phone = {
+  ...createDeviceKeyPair(),
+  deviceId: "device-phone",
+  userId: "user-1",
+};
 const historyKey = createHistoryKeyPair();
 const publishedHistoryKeys = [{ publicKey: historyKey.publicKey, version: 1 }];
 const stored = new Map<string, string>();
 let heldKeys = new Map<number, HistoryPrivateKeyMaterial>();
-const uploads: { ciphertext: string; collectTokenHash: string; enc: string; linkId: string }[] = [];
+const uploads: {
+  ciphertext: string;
+  collectTokenHash: string;
+  enc: string;
+  linkId: string;
+}[] = [];
 const serverInputs: unknown[] = [];
+let phoneLock: "confirmed" | "noScreenLock" | "lockedOut" | "failed" = "confirmed";
+const lockPrompts: string[] = [];
+let failUpload = false;
+const notices: {
+  body: string | null;
+  kind: string;
+  link: { href: unknown; url: string };
+  title: string;
+}[] = [];
 
 mock.module("./storage.ts", () => ({
   storage: {
@@ -40,11 +58,26 @@ mock.module("./api.ts", () => ({
       upload: {
         mutate: async (input: (typeof uploads)[number]) => {
           serverInputs.push(input);
+          if (failUpload) throw new Error("This code has already been used.");
           uploads.push(input);
           return { expiresAt: new Date() };
         },
       },
     },
+  },
+}));
+
+mock.module("./appLock.ts", () => ({
+  confirmWithPhoneLock: async (promptMessage: string) => {
+    lockPrompts.push(promptMessage);
+    return phoneLock;
+  },
+}));
+
+mock.module("./notifications.ts", () => ({
+  showEventNotice: async (notice: (typeof notices)[number]) => {
+    notices.push(notice);
+    return true;
   },
 }));
 
@@ -57,7 +90,7 @@ mock.module("./historyKeys.ts", () => ({
   storeHistoryKey: async () => {},
 }));
 
-const { approveViewerLink, readViewerLinkCode, VIEWER_MISSING_HISTORY_KEY_MESSAGE } =
+const { approveViewerLink, readViewerLinkCode, VIEWER_MISSING_HISTORY_KEY_MESSAGE, viewerAddress } =
   await import("./viewerLink.ts");
 const { setServerUrl } = await import("./currentServer.ts");
 
@@ -73,11 +106,17 @@ describe("linking a web viewer on the phone", () => {
     heldKeys = new Map([[1, historyKey.privateKey]]);
     uploads.length = 0;
     serverInputs.length = 0;
+    phoneLock = "confirmed";
+    lockPrompts.length = 0;
+    failUpload = false;
+    notices.length = 0;
     delete process.env.EXPO_PUBLIC_DEV_API_URL;
   });
 
   test("uploads a handover the web viewer can open", async () => {
-    const viewer = createViewerLinkRequest({ server: "https://api.openbeacon.net" });
+    const viewer = createViewerLinkRequest({
+      server: "https://api.openbeacon.net",
+    });
 
     expect(await scanAndApprove(viewer.code)).toBe("viewerCode");
 
@@ -99,7 +138,9 @@ describe("linking a web viewer on the phone", () => {
   });
 
   test("never sends the server the secret, the collect token or the keys", async () => {
-    const viewer = createViewerLinkRequest({ server: "https://api.openbeacon.net" });
+    const viewer = createViewerLinkRequest({
+      server: "https://api.openbeacon.net",
+    });
 
     await scanAndApprove(viewer.code);
 
@@ -159,5 +200,77 @@ describe("linking a web viewer on the phone", () => {
 
     await expect(approveViewerLink(read.link)).rejects.toThrow(VIEWER_MISSING_HISTORY_KEY_MESSAGE);
     expect(uploads).toEqual([]);
+  });
+
+  const scannedLink = () => {
+    const read = readViewerLinkCode(
+      createViewerLinkRequest({ server: "https://api.openbeacon.net" }).code,
+    );
+    if (read.kind !== "viewerCode") throw new Error("The code didn't read.");
+    return read.link;
+  };
+
+  test.each(["failed", "lockedOut"] as const)(
+    "uploads nothing when the screen lock is %s",
+    async (outcome) => {
+      phoneLock = outcome;
+
+      expect(await approveViewerLink(scannedLink())).toBe(outcome);
+
+      expect(lockPrompts).toEqual(["Link a web viewer"]);
+      expect(serverInputs).toEqual([]);
+      expect(notices).toEqual([]);
+    },
+  );
+
+  test.each(["confirmed", "noScreenLock"] as const)(
+    "links and posts a Web viewer linked notification when the screen lock is %s",
+    async (outcome) => {
+      phoneLock = outcome;
+
+      expect(await approveViewerLink(scannedLink())).toBe("linked");
+
+      expect(lockPrompts).toEqual(["Link a web viewer"]);
+      expect(uploads).toHaveLength(1);
+      expect(notices).toEqual([
+        expect.objectContaining({
+          kind: "accountAlert",
+          link: {
+            href: "/account/devices",
+            url: "openbeacon:///account/devices",
+          },
+          title: "Web viewer linked",
+        }),
+      ]);
+      expect(notices[0]?.body).toMatch(
+        /linked a web viewer at .+\. If this wasn’t you, sign it out in Devices\.$/,
+      );
+    },
+  );
+
+  test("posts no notification when the upload fails", async () => {
+    failUpload = true;
+
+    await expect(approveViewerLink(scannedLink())).rejects.toThrow();
+    expect(notices).toEqual([]);
+  });
+
+  test("asks for the screen lock only after checking the phone can link", async () => {
+    heldKeys = new Map();
+
+    await expect(approveViewerLink(scannedLink())).rejects.toThrow(
+      VIEWER_MISSING_HISTORY_KEY_MESSAGE,
+    );
+    expect(lockPrompts).toEqual([]);
+  });
+
+  test.each([
+    ["https://viewer.openbeacon.net", "viewer.openbeacon.net"],
+    ["https://viewer.openbeacon.net/", "viewer.openbeacon.net"],
+    ["https://family.example.test/viewer", "family.example.test/viewer"],
+    ["https://family.example.test:8443/viewer/", "family.example.test:8443/viewer"],
+    ["http://10.0.2.2:3000/viewer", "http://10.0.2.2:3000/viewer"],
+  ])("shows the web viewer address %p as %p", (url, shown) => {
+    expect(viewerAddress(url)).toBe(shown);
   });
 });

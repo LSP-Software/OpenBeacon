@@ -40,6 +40,10 @@ export const uploadViewerLinkSchema = z.object({
   ciphertext: z.base64().min(1).max(200_000),
 });
 
+export const signOutViewerSchema = z.object({
+  sessionId: z.string().min(1).max(128),
+});
+
 export const collectViewerLinkSchema = z.object({
   linkId: z.uuid().toLowerCase(),
   collectToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
