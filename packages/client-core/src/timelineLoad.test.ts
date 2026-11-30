@@ -13,7 +13,7 @@ import {
   WRAPPED_EPOCH_KEY_ALGORITHM,
   wrapEpochKeyForHistoryKey,
 } from "@openbeacon/encryption";
-import type { RouterInputs, RouterOutputs } from "./api.ts";
+import type { RouterInputs, RouterOutputs } from "@openbeacon/api";
 import { buildTimeline, timelinePositionAt } from "./timeline.ts";
 import { loadTimelineDay } from "./timelineLoad.ts";
 import type { TimelineDecryptProgress } from "./timelineTypes.ts";

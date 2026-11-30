@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, mock, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "test-renderer";
-import type { DecryptedImageResult } from "../lib/imageDecryptor.ts";
+import type { DecryptedImageResult } from "@openbeacon/client-core/imageDecryptor.ts";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -37,7 +37,6 @@ mock.module("../lib/decryptedImages.ts", () => ({ loadDecryptedImage }));
 mock.module("../lib/imageCache.ts", () => ({
   cachedImageUri: (name: string) => (cachedFiles.has(name) ? `file:///cache/${name}` : null),
   imageCacheGeneration: () => cacheGeneration,
-  imageFileNameFromUrl: (value: string | null | undefined) => value?.split("/").pop() ?? null,
 }));
 
 const { useDecryptedImage } = await import("./useDecryptedImage.ts");

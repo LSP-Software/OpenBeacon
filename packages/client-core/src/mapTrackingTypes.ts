@@ -1,4 +1,5 @@
 import type { LiveMapEntry } from "./liveMapReducer.ts";
+import type { DeviceIcon } from "@openbeacon/schemas";
 import type { GroupDeviceSharingState } from "@openbeacon/shared";
 
 export type MapTrackingEncryptedPoint = {
@@ -52,4 +53,12 @@ export type MapTrackingStatus = {
   groups: Readonly<Record<string, "loaded" | "failed">>;
   membership: "loading" | "loaded" | "failed";
   undecryptable: readonly { deviceId: string; groupId: string; userId: string }[];
+};
+
+export type MapMemberDevice = {
+  deviceId: string;
+  icon: DeviceIcon;
+  name: string;
+  platform: "android" | "ios" | null;
+  userId: string;
 };

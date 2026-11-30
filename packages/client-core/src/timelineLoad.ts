@@ -5,7 +5,7 @@ import {
   PAYLOAD_ENCRYPTION_ALGORITHM,
   TRACKING_POINT_KIND,
 } from "@openbeacon/encryption";
-import type { RouterInputs, RouterOutputs } from "./api.ts";
+import type { RouterInputs, RouterOutputs } from "@openbeacon/api";
 import type { TimelineDay, TimelineDecryptProgress, TimelineDeviceData } from "./timelineTypes.ts";
 
 type EpochWraps = RouterOutputs["groupEpoch"]["listEpochKeyWraps"];

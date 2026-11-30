@@ -1,9 +1,9 @@
+import { openGroupColor } from "@openbeacon/client-core/personalData.ts";
 import { tryCatch } from "@openbeacon/shared";
 import { trpcClient } from "./api.ts";
+import type { GroupColor } from "@openbeacon/client-core/groupColor.ts";
 import {
-  type GroupColor,
   getReadGroupColorCiphertexts,
-  isGroupColor,
   setGroupColor,
   setReadGroupColorCiphertexts,
 } from "./groupColor.ts";
@@ -58,19 +58,18 @@ export const syncGroupColors = async (userId: string, reseal = true) => {
   const records = await trpcClient.groupMembership.colors.query();
   const ciphertexts = new Map(records.map((record) => [record.groupId, record.ciphertext]));
   setReadGroupColorCiphertexts(userId, ciphertexts);
-  const open = createPersonalDataOpener(userId);
+  const read = createPersonalDataOpener(userId);
   const colors: Parameters<typeof resealForSelf>[0]["records"] = [];
   let resealRejected = false;
   for (const record of records) {
-    const binding = [userId, record.groupId];
     const result = await tryCatch(
-      open({ purpose: "group-color", binding, sealed: record.ciphertext }),
+      openGroupColor({ read, userId, groupId: record.groupId, sealed: record.ciphertext }),
     );
-    if (!result.data || !isGroupColor(result.data)) continue;
+    if (!result.data) continue;
     setGroupColor(record.groupId, result.data);
     colors.push({
       purpose: "group-color",
-      binding,
+      binding: [userId, record.groupId],
       sealed: record.ciphertext,
       plaintext: result.data,
       upload: async (ciphertext: string) => {

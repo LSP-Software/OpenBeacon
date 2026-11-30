@@ -7,11 +7,12 @@ import { downloadEncryptedImage } from "./decryptedImages.ts";
 import { errorReason } from "./errorReason.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
 import { uploadEncryptedImage } from "./image-upload.ts";
-import { cachedImageUri, imageFileNameFromUrl, readCachedImage } from "./imageCache.ts";
+import { imageFileNameFromUrl } from "@openbeacon/client-core/imageFileName.ts";
+import { cachedImageUri, readCachedImage } from "./imageCache.ts";
 import { catchUpGroupImageKeys } from "./imageKeyCatchUp.ts";
 import { imageKeyCatchUpWaitMs } from "./imageKeyCatchUpBackoff.ts";
 import { confirmGroupImage, getOwnImageKey, storeOwnImageKeyInGroup } from "./imageKeys.ts";
-import type { StoredImageKey } from "./imageKeyTypes.ts";
+import type { StoredImageKey } from "@openbeacon/client-core/imageKeyTypes.ts";
 import { parseJson } from "./parseJson.ts";
 import { storage } from "./storage.ts";
 

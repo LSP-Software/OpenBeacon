@@ -5,7 +5,7 @@ import { usePlaceAlertMutes } from "../../hooks/usePlaceAlertMutes.ts";
 import { useUnits } from "../../hooks/useUnits.ts";
 import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
 import { isEveryoneMuted } from "../../lib/placeAlertMutes.ts";
-import { formatPlaceSize, type MapPlace } from "../../lib/places.ts";
+import { formatPlaceSize, type MapPlace } from "@openbeacon/client-core/places.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Switch } from "../ui/Switch.tsx";

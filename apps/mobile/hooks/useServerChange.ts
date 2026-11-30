@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Alert } from "../lib/alert.ts";
 import { trpc } from "../lib/api.ts";
-import { checkServerCompatibility } from "../lib/apiCompatibility.ts";
+import { checkServerCompatibility } from "@openbeacon/client-core/apiCompatibility.ts";
 import { authClient } from "../lib/auth-client.ts";
 import { changeServer } from "../lib/changeServer.ts";
 import { getServerUrl, isHostedServer } from "../lib/currentServer.ts";

@@ -1,4 +1,3 @@
-import { maplibreVersion } from "./versions.ts";
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -152,17 +151,11 @@ describe("bundled map assets", () => {
     ).toEqual([["Noto Sans Regular"]]);
   });
 
-  test("uses the renderer and style versions reviewed with these assets", () => {
-    expect(maplibreVersion).toBe("11.5.1");
-    for (const [name, reviewedVersion] of [
-      ["@maplibre/maplibre-react-native", "11.5.1"],
-      ["@protomaps/basemaps", "5.7.2"],
-    ] as const) {
-      const metadata: { version: string } = JSON.parse(
-        readFileSync(new URL(import.meta.resolve(`${name}/package.json`)), "utf8"),
-      );
-      expect(metadata.version).toBe(reviewedVersion);
-    }
+  test("uses the style version reviewed with these assets", () => {
+    const metadata: { version: string } = JSON.parse(
+      readFileSync(new URL(import.meta.resolve("@protomaps/basemaps/package.json")), "utf8"),
+    );
+    expect(metadata.version).toBe("5.7.2");
   });
 
   test("detects data-driven icon names and rejects unbounded sources", () => {
@@ -193,8 +186,8 @@ describe("bundled map assets", () => {
   test("every generated font stack contains valid glyph ranges", () => {
     const stacks = new Set(
       (["light", "dark"] as const).flatMap((theme) =>
-        findFontStacks(getProtomapsMapStyle(theme, "tiles", "fonts", "sprites", true).layers).map(
-          (stack) => stack.join(","),
+        findFontStacks(getProtomapsMapStyle(theme, "tiles", "assets", true).layers).map((stack) =>
+          stack.join(","),
         ),
       ),
     );
@@ -303,7 +296,7 @@ describe("bundled map assets", () => {
       }
     }
     for (const theme of ["light", "dark"] as const) {
-      const style = getProtomapsMapStyle(theme, "tiles", "fonts", "sprites", true);
+      const style = getProtomapsMapStyle(theme, "tiles", "assets", true);
       for (const layer of style.layers) {
         for (const [key, value] of Object.entries({ ...layer.layout, ...layer.paint })) {
           if (

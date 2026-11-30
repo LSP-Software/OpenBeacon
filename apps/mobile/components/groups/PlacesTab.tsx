@@ -26,8 +26,12 @@ import { Alert } from "../../lib/alert.ts";
 import { trpc } from "../../lib/api.ts";
 import { cn } from "../../lib/cn.ts";
 import { authClient } from "../../lib/auth-client.ts";
-import type { LiveMapPosition } from "../../lib/mapTrackingTypes.ts";
-import { describePeopleHere, formatPlaceSize, peopleAtPlace } from "../../lib/places.ts";
+import type { LiveMapPosition } from "@openbeacon/client-core/mapTrackingTypes.ts";
+import {
+  describePeopleHere,
+  formatPlaceSize,
+  peopleAtPlace,
+} from "@openbeacon/client-core/places.ts";
 import { requestNotificationPermissions } from "../../lib/notifications.ts";
 import { markPlacesUnsynced, syncGroupPlaces } from "../../lib/placeBackgroundSync.ts";
 import { catchUpGroupPlaces } from "../../lib/placeCatchUp.ts";

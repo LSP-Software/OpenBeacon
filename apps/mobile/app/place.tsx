@@ -37,7 +37,7 @@ import {
   PLACE_RADIUS_DEFAULT,
   placeErrorMessage,
   shiftLatitudeByPixels,
-} from "../lib/places.ts";
+} from "@openbeacon/client-core/places.ts";
 import {
   confirmDeletePlace,
   groupPlacesQueryKey,

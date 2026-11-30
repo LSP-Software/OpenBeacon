@@ -1,6 +1,7 @@
 import type { DeviceIcon } from "./deviceIcons.ts";
-import type { MapGroup, MapMemberDevice } from "./mapPeopleTypes.ts";
-import type { LiveMapPosition } from "./mapTrackingTypes.ts";
+import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
+import type { MapGroup } from "./mapPeopleTypes.ts";
+import type { LiveMapPosition } from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 export type LiveMapMarker = {
   battery: {

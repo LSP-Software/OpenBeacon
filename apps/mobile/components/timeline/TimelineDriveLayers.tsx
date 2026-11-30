@@ -8,7 +8,7 @@ import {
 import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
 import { useColors } from "../../lib/theme.ts";
-import type { Coordinate } from "../../lib/timelineTypes.ts";
+import type { Coordinate } from "@openbeacon/client-core/timelineTypes.ts";
 import { useTheme } from "../../providers/ThemeProvider.tsx";
 import { refreshViewAnnotation } from "../map/refreshViewAnnotation.ts";
 import { DRIVING_EVENT_LOOK, DrivingEventIcon } from "./DriveBadges.tsx";

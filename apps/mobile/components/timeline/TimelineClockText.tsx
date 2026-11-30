@@ -2,7 +2,7 @@ import { useState } from "react";
 import { TextInput, type TextInputProps, View } from "react-native";
 import Animated, { type SharedValue, useAnimatedProps } from "react-native-reanimated";
 import { useColors } from "../../lib/theme.ts";
-import { timelineMinuteLabelAt } from "../../lib/timelineTrack.ts";
+import { timelineMinuteLabelAt } from "@openbeacon/client-core/timelineTrack.ts";
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 

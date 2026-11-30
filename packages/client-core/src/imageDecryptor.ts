@@ -5,7 +5,7 @@ import {
   type ImageKeyMaterial,
 } from "@openbeacon/encryption";
 import { tryCatch } from "@openbeacon/shared";
-import { imageFileNameFromUrl } from "./imageCache.ts";
+import { imageFileNameFromUrl } from "./imageFileName.ts";
 import type { StoredImageKey } from "./imageKeyTypes.ts";
 
 export class ImageGoneError extends Error {}

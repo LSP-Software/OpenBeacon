@@ -21,7 +21,12 @@ import {
 } from "../../lib/driveFormat.ts";
 import { drivingScore, drivingScoreCostLabel } from "../../lib/drivingScore.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
-import { type DistanceUnit, formatDistance, formatSpeed, type SpeedUnit } from "../../lib/units.ts";
+import {
+  type DistanceUnit,
+  formatDistance,
+  formatSpeed,
+  type SpeedUnit,
+} from "@openbeacon/client-core/units.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";

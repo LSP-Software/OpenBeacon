@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { GROUP_COLOR_PALETTE } from "@openbeacon/client-core/groupColor.ts";
 import {
   createDeviceKeyPair,
   createHistoryKeyPair,
@@ -233,7 +234,7 @@ const {
 const { encryptPersonalNickname, loadPersonalNicknames } = await import("./personalNicknames.ts");
 const { saveGroupColor, syncGroupColors } = await import("./groupColorSync.ts");
 const { resealPersonalData } = await import("./resealPersonalData.ts");
-const { clearGroupColors, getGroupColor, GROUP_COLOR_PALETTE } = await import("./groupColor.ts");
+const { clearGroupColors, getGroupColor } = await import("./groupColor.ts");
 const { resetRecoveryPhrase, restoreFromRecoveryPhrase, setUpRecoveryPhrase } =
   await import("./recovery.ts");
 const { createHistoryKeyIfMissing } = await import("./createHistoryKey.ts");

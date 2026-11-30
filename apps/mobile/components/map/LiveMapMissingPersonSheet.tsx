@@ -2,9 +2,9 @@ import { Link } from "expo-router";
 import { EyeIcon, HistoryIcon } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { deviceIconFor } from "../../lib/deviceIcons.ts";
+import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
 import type {
   MapHiddenPerson,
-  MapMemberDevice,
   MapPausedPerson,
   MapPerson,
   MapUnreadablePerson,

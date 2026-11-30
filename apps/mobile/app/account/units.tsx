@@ -2,7 +2,7 @@ import { ScrollView, View } from "react-native";
 import { ScreenHeader } from "../../components/headers/ScreenHeader.tsx";
 import { ChoiceList } from "../../components/ui/ChoiceList.tsx";
 import { useUnits } from "../../hooks/useUnits.ts";
-import { distanceUnitName, speedUnitName } from "../../lib/units.ts";
+import { distanceUnitName, speedUnitName } from "@openbeacon/client-core/units.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 
 const UnitsScreen = () => {

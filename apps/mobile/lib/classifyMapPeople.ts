@@ -1,8 +1,8 @@
 import { initialsFromName, type LiveMapMarker } from "./buildLiveMapMarkers.ts";
-import { locationStaleAt } from "./locationStaleAt.ts";
+import { locationStaleAt } from "@openbeacon/client-core/locationStaleAt.ts";
 import type { MapGroup, MapPeople } from "./mapPeopleTypes.ts";
-import type { MapTrackingStatus } from "./mapTrackingTypes.ts";
-import { canShowSharedLocation } from "./locationSharingVisibility.ts";
+import type { MapTrackingStatus } from "@openbeacon/client-core/mapTrackingTypes.ts";
+import { canShowSharedLocation } from "@openbeacon/client-core/locationSharingVisibility.ts";
 
 export const classifyMapPeople = ({
   groups,

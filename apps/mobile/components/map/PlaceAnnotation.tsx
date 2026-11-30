@@ -1,7 +1,7 @@
 import { ViewAnnotation, type ViewAnnotationRef } from "@maplibre/maplibre-react-native";
 import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
-import type { MapPlace } from "../../lib/places.ts";
+import type { MapPlace } from "@openbeacon/client-core/places.ts";
 import { useTheme } from "../../providers/ThemeProvider.tsx";
 import { PlacePin } from "./PlacePin.tsx";
 import { refreshViewAnnotation } from "./refreshViewAnnotation.ts";

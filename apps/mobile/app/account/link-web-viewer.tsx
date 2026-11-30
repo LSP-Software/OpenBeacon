@@ -10,7 +10,7 @@ import { Button } from "../../components/ui/Button.tsx";
 import { Text } from "../../components/ui/Text.tsx";
 import { Alert } from "../../lib/alert.ts";
 import { trpc } from "../../lib/api.ts";
-import { checkServerCompatibility } from "../../lib/apiCompatibility.ts";
+import { checkServerCompatibility } from "@openbeacon/client-core/apiCompatibility.ts";
 import { getBaseUrl } from "../../lib/currentServer.ts";
 import { withOwnScreen } from "../../lib/ownScreen.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";

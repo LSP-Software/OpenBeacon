@@ -25,7 +25,7 @@ import { authClient } from "../../lib/auth-client.ts";
 import { cn } from "../../lib/cn.ts";
 import { serverNow } from "../../lib/locationSharing.ts";
 import { deviceIconFor, selectableDeviceIcons } from "../../lib/deviceIcons.ts";
-import { shortTimeSince } from "../../lib/timeSince.ts";
+import { shortTimeSince } from "@openbeacon/client-core/timeSince.ts";
 import { userMessage } from "../../lib/userMessage.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 

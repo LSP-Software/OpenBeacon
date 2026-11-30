@@ -64,7 +64,7 @@ import { authClient } from "../../../lib/auth-client.ts";
 import { useCrashAlerts, useCrashCountdownNotices } from "../../../lib/crashAlerts.ts";
 import { getStoredDeviceId } from "../../../lib/deviceKeys.ts";
 import { historyLossRisk } from "../../../lib/historyLossRisk.ts";
-import { historyShareLabel } from "../../../lib/historyShare.ts";
+import { historyShareLabel } from "@openbeacon/client-core/historyShare.ts";
 import { removePhoneRecoveryPrompt } from "../../../lib/keyRemovalWarnings.ts";
 import { useDriveDetection } from "../../../lib/driveDetection.ts";
 import { useLowPowerMode } from "../../../lib/lowPowerMode.ts";

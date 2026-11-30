@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAnimatedReaction, useFrameCallback, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { type TimelineTrack, timelineTrackStateKey } from "../lib/timelineTrack.ts";
+import {
+  type TimelineTrack,
+  timelineTrackStateKey,
+} from "@openbeacon/client-core/timelineTrack.ts";
 
 const SHOWN_TIME_EVERY_MS = 250;
 

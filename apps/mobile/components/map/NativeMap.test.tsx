@@ -76,7 +76,7 @@ const setQueryData = mock(() => {});
 const routerReplace = mock(() => {});
 let root: Root | null = null;
 const testPlatform = { OS: "ios" as "ios" | "android" };
-let mapAssetUrls: { glyphs: string; sprites: string } | null = null;
+let mapAssetsUrl: string | null = null;
 const backPressListeners = new Set<() => boolean>();
 const accessibilityAnnouncements: string[] = [];
 let reduceMotionEnabled = false;
@@ -294,14 +294,9 @@ mock.module("../../lib/api.ts", () => ({
   },
 }));
 
-mock.module("../../lib/protomaps-style.ts", () => ({
-  getProtomapsMapStyle: (
-    _theme: "light" | "dark",
-    pmtilesUrl: string,
-    glyphs: string,
-    sprites: string,
-  ) => {
-    mapAssetUrls = { glyphs, sprites };
+mock.module("@openbeacon/client-core/protomaps-style.ts", () => ({
+  getProtomapsMapStyle: (_theme: "light" | "dark", pmtilesUrl: string, assetsUrl: string) => {
+    mapAssetsUrl = assetsUrl;
     return {
       pmtilesUrl,
       version: 8,
@@ -593,7 +588,7 @@ const defaultSignedUrl = {
 describe("NativeMap over a fake MapLibre", () => {
   beforeEach(() => {
     testPlatform.OS = "ios";
-    mapAssetUrls = null;
+    mapAssetsUrl = null;
     backPressListeners.clear();
     accessibilityAnnouncements.length = 0;
     reduceMotionEnabled = false;
@@ -627,12 +622,12 @@ describe("NativeMap over a fake MapLibre", () => {
   });
 
   test.each([
-    ["ios", "file:///app/map/fonts/{fontstack}/{range}.pbf", "file:///app/map/sprites"],
-    ["android", "asset://map-assets/fonts/{fontstack}/{range}.pbf", "asset://map-assets/sprites"],
-  ] as const)("uses packaged map URLs on %s", async (platform, glyphs, sprites) => {
+    ["ios", "file:///app/map"],
+    ["android", "asset://map-assets"],
+  ] as const)("uses the packaged map assets on %s", async (platform, assetsUrl) => {
     testPlatform.OS = platform;
     await renderNativeMap();
-    expect(mapAssetUrls).toEqual({ glyphs, sprites });
+    expect(mapAssetsUrl).toBe(assetsUrl);
   });
 
   test("offers a retry once the map link can't be loaded", async () => {

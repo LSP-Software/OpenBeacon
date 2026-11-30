@@ -2,7 +2,7 @@ import { alertsCursorSchema, notificationTypes } from "@openbeacon/schemas";
 import { type AccountRound, isRoundCurrent } from "./accountSession.ts";
 import type { RouterOutputs } from "./api.ts";
 import { getBaseUrl } from "./currentServer.ts";
-import type { GroupHistoryItem } from "./groupHistory.ts";
+import type { GroupHistoryItem } from "@openbeacon/client-core/groupHistory.ts";
 import { showEventNotice } from "./notifications.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { storage } from "./storage.ts";

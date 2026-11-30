@@ -14,7 +14,7 @@ import {
   type GroupPlace,
   isPlaceEditUnchanged,
   type PlaceEdit,
-} from "./places.ts";
+} from "@openbeacon/client-core/places.ts";
 import { userMessage } from "./userMessage.ts";
 import { thisDeviceNoun } from "./thisDeviceNoun.ts";
 

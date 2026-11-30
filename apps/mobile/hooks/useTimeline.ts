@@ -2,16 +2,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { trpc, trpcClient } from "../lib/api.ts";
 import { ensureDeviceKeyRegistration } from "../lib/deviceKeys.ts";
-import { createHistoryKeyReader, unwrapEpochKeyFromWraps } from "../lib/epochKeys.ts";
-import { buildTimeline } from "../lib/timeline.ts";
-import { buildTimelineDayPicker, timelineWindowStart } from "../lib/timelineDays.ts";
-import { loadTimelineDay } from "../lib/timelineLoad.ts";
+import { unwrapEpochKeyFromWraps } from "@openbeacon/client-core/epochKeys.ts";
+import { createHistoryKeyReader } from "../lib/epochKeys.ts";
+import { buildTimeline } from "@openbeacon/client-core/timeline.ts";
+import {
+  buildTimelineDayPicker,
+  timelineWindowStart,
+} from "@openbeacon/client-core/timelineDays.ts";
+import { loadTimelineDay } from "@openbeacon/client-core/timelineLoad.ts";
 import type {
   TimelineDay,
   TimelineDecryptProgress,
   TimelineDeviceData,
   TimelineSender,
-} from "../lib/timelineTypes.ts";
+} from "@openbeacon/client-core/timelineTypes.ts";
 
 export const useTimelineDays = (groupId: string, userId?: string) => {
   const query = useQuery({

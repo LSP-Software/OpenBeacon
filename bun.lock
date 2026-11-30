@@ -49,10 +49,10 @@
         "@maplibre/maplibre-react-native": "11.5.1",
         "@noble/hashes": "^2.4.0",
         "@openbeacon/api": "workspace:*",
+        "@openbeacon/client-core": "workspace:*",
         "@openbeacon/encryption": "workspace:*",
         "@openbeacon/schemas": "workspace:*",
         "@openbeacon/shared": "workspace:*",
-        "@protomaps/basemaps": "^5.7.2",
         "@react-navigation/bottom-tabs": "^7.15.5",
         "@react-navigation/native": "^7.2.1",
         "@rn-primitives/accordion": "^1.2.0",
@@ -119,13 +119,10 @@
         "@expo/env": "^2.6.0",
         "@react-navigation/routers": "^7.5.3",
         "@types/node": "^25.4.0",
-        "@types/pngjs": "^6.0.5",
         "@types/qrcode": "^1.5.6",
         "@types/react": "catalog:",
         "babel-preset-expo": "^55.0.10",
         "expo-dev-client": "~55.0.18",
-        "pbf": "^5.1.2",
-        "pngjs": "^7.0.0",
         "tailwindcss": "^3.4.17",
         "test-renderer": "1.2",
         "typescript": "~5.9.2",
@@ -196,6 +193,24 @@
         "zod": "^4.3.6",
       },
     },
+    "packages/client-core": {
+      "name": "@openbeacon/client-core",
+      "version": "0.0.0",
+      "dependencies": {
+        "@openbeacon/encryption": "workspace:*",
+        "@openbeacon/schemas": "workspace:*",
+        "@openbeacon/shared": "workspace:*",
+        "@protomaps/basemaps": "^5.7.2",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@openbeacon/api": "workspace:*",
+        "@types/node": "^26.6.11",
+        "@types/pngjs": "^6.0.5",
+        "pbf": "^5.2.1",
+        "pngjs": "^7.0.0",
+      },
+    },
     "packages/database": {
       "name": "@openbeacon/database",
       "dependencies": {
@@ -258,9 +273,11 @@
       "name": "@openbeacon/schemas",
       "version": "0.0.0",
       "dependencies": {
-        "@openbeacon/database": "workspace:*",
         "@openbeacon/encryption": "workspace:*",
         "zod": "^4.3.6",
+      },
+      "devDependencies": {
+        "@openbeacon/database": "workspace:*",
       },
     },
     "packages/shared": {
@@ -698,6 +715,8 @@
     "@openbeacon/backend": ["@openbeacon/backend@workspace:apps/backend"],
 
     "@openbeacon/cache": ["@openbeacon/cache@workspace:packages/cache"],
+
+    "@openbeacon/client-core": ["@openbeacon/client-core@workspace:packages/client-core"],
 
     "@openbeacon/database": ["@openbeacon/database@workspace:packages/database"],
 
@@ -1827,7 +1846,7 @@
 
     "pathe": ["pathe@2.0.3", "", {}, "sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w=="],
 
-    "pbf": ["pbf@5.1.2", "", { "dependencies": { "resolve-protobuf-schema": "^2.1.0" }, "bin": { "pbf": "bin/pbf" } }, "sha512-mnvGdvOrIvJOBGUEdGkrVXjN8E/VkIJCkf2eS1DH2yv82ORUlLttmDt0rWY38yYZmVwciZwBUvHM20qxBZf40w=="],
+    "pbf": ["pbf@5.2.1", "", { "dependencies": { "protocol-buffers-schema": "^3.6.1" }, "bin": { "pbf": "bin/pbf" } }, "sha512-5s6y6g3akGMF98eemb+3QZAWTCUHyox40TJOwcY4M1w40RvoXrfbRUVmY02RlRiEPyE6KVaM0xxfF4+4vjSJTQ=="],
 
     "peberminta": ["peberminta@0.10.0", "", {}, "sha512-80B2AsU+I4Qdb0ZAPSfe9UwvGzwkM37IKIFEvdS3D/3Ndgv2bsuJ0bfG1+iEYO+l7Gfd4EUJmuRyq7efLgRMzQ=="],
 
@@ -2002,8 +2021,6 @@
     "resolve": ["resolve@1.22.11", "", { "dependencies": { "is-core-module": "^2.16.1", "path-parse": "^1.0.7", "supports-preserve-symlinks-flag": "^1.0.0" }, "bin": { "resolve": "bin/resolve" } }, "sha512-RfqAvLnMl313r7c9oclB1HhUEAezcpLjz95wFH4LVuhk9JF/r22qmVP9AMmOU4vMX7Q8pN8jwNg/CSpdFnMjTQ=="],
 
     "resolve-from": ["resolve-from@5.0.0", "", {}, "sha512-qYg9KP24dD5qka9J47d0aVky0N+b4fTU89LN9iDnjB5waksiC49rvMB0PrUJQGoTmH50XPiqOvAjDfaijGxYZw=="],
-
-    "resolve-protobuf-schema": ["resolve-protobuf-schema@2.1.0", "", { "dependencies": { "protocol-buffers-schema": "^3.3.1" } }, "sha512-kI5ffTiZWmJaS/huM8wZfEMer1eRd7oJQhDuxeCLe3t7N7mX3z94CN0xPxBQxFYQTSNz9T0i+v6inKqSdK8xrQ=="],
 
     "resolve-workspace-root": ["resolve-workspace-root@2.0.1", "", {}, "sha512-nR23LHAvaI6aHtMg6RWoaHpdR4D881Nydkzi2CixINyg9T00KgaJdJI6Vwty+Ps8WLxZHuxsS0BseWjxSA4C+w=="],
 
@@ -2321,6 +2338,10 @@
 
     "@openbeacon/auth/zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
+    "@openbeacon/client-core/@types/node": ["@types/node@26.6.11", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ=="],
+
+    "@openbeacon/client-core/zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
+
     "@openbeacon/database/@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
 
     "@openbeacon/database/zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
@@ -2558,6 +2579,8 @@
     "@expo/metro/metro-source-map/ob1": ["ob1@0.83.3", "", { "dependencies": { "flow-enums-runtime": "^0.0.6" } }, "sha512-egUxXCDwoWG06NGCS5s5AdcpnumHKJlfd3HH06P3m9TEMwwScfcY35wpQxbm9oHof+dM/lVH9Rfyu1elTVelSA=="],
 
     "@istanbuljs/load-nyc-config/js-yaml/argparse": ["argparse@1.0.10", "", { "dependencies": { "sprintf-js": "~1.0.2" } }, "sha512-o5Roy6tNG4SL/FOkCAN6RzjiakZS25RLYFrcMttJqbdd8BWrnA+fGz57iN5Pb06pvBGvl5gQ0B48dJlslXvoTg=="],
+
+    "@openbeacon/client-core/@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "@openbeacon/database/@types/bun/bun-types": ["bun-types@1.4.4", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ=="],
 

@@ -21,7 +21,10 @@ import {
   shouldForceRefreshAfterMapLoadFailure,
 } from "../../lib/mapPmtilesLoadFailure.ts";
 import { getPmtilesSource, hasPmtilesArchiveChanged } from "../../lib/pmtilesUrl.ts";
-import { getProtomapsMapStyle, getProtomapsThemeLayers } from "../../lib/protomaps-style.ts";
+import {
+  getProtomapsMapStyle,
+  getProtomapsThemeLayers,
+} from "@openbeacon/client-core/protomaps-style.ts";
 import { storage } from "../../lib/storage.ts";
 import { useTheme } from "../../providers/ThemeProvider.tsx";
 import { retainUrlTransform, subscribeToMapLibreLogs } from "./mapLibreShared.ts";
@@ -171,10 +174,7 @@ export const useNativeMapStyle = () => {
     return getProtomapsMapStyle(
       mapThemeRef.current,
       sourceUrl,
-      Platform.OS === "ios"
-        ? `${Paths.bundle.uri}/map/fonts/{fontstack}/{range}.pbf`
-        : "asset://map-assets/fonts/{fontstack}/{range}.pbf",
-      Platform.OS === "ios" ? `${Paths.bundle.uri}/map/sprites` : "asset://map-assets/sprites",
+      Platform.OS === "ios" ? `${Paths.bundle.uri}/map` : "asset://map-assets",
       showSymbolsRef.current,
     );
   }, [sourceUrl]);

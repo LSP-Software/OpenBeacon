@@ -4,14 +4,6 @@ import { z } from "zod";
 import { getBaseUrl } from "./currentServer.ts";
 import { storage } from "./storage.ts";
 
-export const healthAnnouncementsSchema = z
-  .array(announcementSchema.nullable().catch(null))
-  .optional()
-  .catch(undefined)
-  .transform((announcements) =>
-    (announcements ?? []).filter((announcement) => announcement !== null).slice(0, 20),
-  );
-
 const dismissalSchema = z.object({
   id: z.string(),
   endsAt: z.iso.datetime(),

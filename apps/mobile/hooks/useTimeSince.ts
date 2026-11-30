@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getTimeSinceRefreshIntervalMs, timeSince } from "../lib/timeSince.ts";
+import { getTimeSinceRefreshIntervalMs, timeSince } from "@openbeacon/client-core/timeSince.ts";
 
 export const useTimeSince = (timestamp: string | null) => {
   const [, setTick] = useState(0);

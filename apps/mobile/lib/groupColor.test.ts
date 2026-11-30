@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { GROUP_COLOR_PALETTE } from "@openbeacon/client-core/groupColor.ts";
 
 const storageValues = new Map<string, string>();
 
@@ -29,7 +30,7 @@ describe("groupColor", () => {
   });
 
   test("returns the stored preference when set from the palette", async () => {
-    const { GROUP_COLOR_PALETTE, getGroupColor, setGroupColor } = await importGroupColorModule();
+    const { getGroupColor, setGroupColor } = await importGroupColorModule();
 
     const preferredColor = GROUP_COLOR_PALETTE[2];
     if (!preferredColor) {
@@ -57,7 +58,7 @@ describe("groupColor", () => {
   });
 
   test("allows every palette color across groups", async () => {
-    const { GROUP_COLOR_PALETTE, getGroupColor, setGroupColor } = await importGroupColorModule();
+    const { getGroupColor, setGroupColor } = await importGroupColorModule();
     for (const [index, color] of GROUP_COLOR_PALETTE.entries()) {
       setGroupColor(`group-${index}`, color);
     }
@@ -67,8 +68,7 @@ describe("groupColor", () => {
   });
 
   test("notifies subscribers when a group color is stored", async () => {
-    const { GROUP_COLOR_PALETTE, setGroupColor, subscribeToGroupColorChanges } =
-      await importGroupColorModule();
+    const { setGroupColor, subscribeToGroupColorChanges } = await importGroupColorModule();
     const preferredColor = GROUP_COLOR_PALETTE[3];
     if (!preferredColor) {
       throw new Error("expected palette color");
@@ -88,12 +88,8 @@ describe("groupColor", () => {
   });
 
   test("does not notify when the stored colour is unchanged", async () => {
-    const {
-      GROUP_COLOR_PALETTE,
-      getGroupColorRevision,
-      setGroupColor,
-      subscribeToGroupColorChanges,
-    } = await importGroupColorModule();
+    const { getGroupColorRevision, setGroupColor, subscribeToGroupColorChanges } =
+      await importGroupColorModule();
     setGroupColor("group-1", GROUP_COLOR_PALETTE[2]);
     const revision = getGroupColorRevision();
     let notifications = 0;

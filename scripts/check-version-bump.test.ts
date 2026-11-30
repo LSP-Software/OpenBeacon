@@ -127,6 +127,16 @@ describe("findMissingVersionBumps", () => {
     ).toEqual([]);
   });
 
+  test("requires an app version when the shared client package changes", () => {
+    expect(
+      findMissingVersionBumps({
+        changedFiles: ["packages/client-core/src/timeline.ts"],
+        base,
+        head: { ...base, server: bumped.server },
+      }).some((problem) => problem.startsWith("Client code changed")),
+    ).toBe(true);
+  });
+
   test("requires both versions when the lockfile, a dependency patch, the database schema or the root dependencies change", () => {
     const rootPackage = (catalog: Record<string, string>) =>
       parseRootPackage(JSON.stringify({ name: "openbeacon", workspaces: { catalog } }));

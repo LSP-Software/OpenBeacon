@@ -2,8 +2,8 @@ import { expect, mock, test } from "bun:test";
 import React, { act, type ReactNode } from "react";
 import { createRoot } from "test-renderer";
 import type { submitEpochChange } from "../lib/groupEncryption.ts";
-import type { MapMemberDevice } from "../lib/mapPeopleTypes.ts";
-import type { LiveMapPosition } from "../lib/mapTrackingTypes.ts";
+import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
+import type { LiveMapPosition } from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -181,7 +181,7 @@ mock.module("../lib/batteryVisual.ts", () => ({
     label: batteryLevel === null ? null : `${batteryLevel}%`,
   }),
 }));
-mock.module("../lib/timeSince.ts", () => ({
+mock.module("@openbeacon/client-core/timeSince.ts", () => ({
   shortTimeSince: () => "2h",
   timeSince: () => "2 minutes ago",
 }));

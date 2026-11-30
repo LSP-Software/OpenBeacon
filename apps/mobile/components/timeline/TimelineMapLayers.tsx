@@ -1,8 +1,8 @@
 import { GeoJSONSource, Layer } from "@maplibre/maplibre-react-native";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useColors } from "../../lib/theme.ts";
-import { timelineArrows, timelineRouteGradient } from "../../lib/timelineMap.ts";
-import type { Coordinate } from "../../lib/timelineTypes.ts";
+import { timelineArrows, timelineRouteGradient } from "@openbeacon/client-core/timelineMap.ts";
+import type { Coordinate } from "@openbeacon/client-core/timelineTypes.ts";
 
 export const TimelineMapLayers = memo(
   ({

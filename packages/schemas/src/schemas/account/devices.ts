@@ -1,4 +1,4 @@
-import { DeviceIcon } from "@openbeacon/database/enums";
+import { DeviceIcon } from "../../enums.ts";
 import z from "zod";
 import { isVisibleName } from "./fields.ts";
 

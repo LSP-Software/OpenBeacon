@@ -31,13 +31,13 @@ import { classifyMapPeople, flagUnreadableMarkers } from "../../../lib/classifyM
 import { loadPersonalNicknames } from "../../../lib/personalNicknames.ts";
 import { Alert } from "../../../lib/alert.ts";
 import { useOfflineStatus } from "../../../lib/networkStatus.ts";
-import { buildPlacePins, hiddenGroupWithPlace } from "../../../lib/places.ts";
+import { buildPlacePins, hiddenGroupWithPlace } from "@openbeacon/client-core/places.ts";
 import {
   confirmDeletePlace,
   groupPlacesQueryKey,
   groupPlacesQueryOptions,
 } from "../../../lib/placeSync.ts";
-import { canShowSharedLocation } from "../../../lib/locationSharingVisibility.ts";
+import { canShowSharedLocation } from "@openbeacon/client-core/locationSharingVisibility.ts";
 import { getGroupColor } from "../../../lib/groupColor.ts";
 import { setMapGroupHidden } from "../../../lib/hiddenMapGroups.ts";
 import { pickTimelineGroupId } from "../../../lib/timelineGroup.ts";
@@ -48,7 +48,7 @@ import {
   shownMapGroups,
 } from "../../../lib/mapGroupVisibility.ts";
 import { nextMapMarkerSelection } from "../../../lib/mapMarkerSelection.ts";
-import type { MapMemberDevice } from "../../../lib/mapPeopleTypes.ts";
+import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
 import { registeredDeviceQueryOptions } from "../../../lib/registeredDevice.ts";
 import { resolveSelfDeviceLocationFallback } from "../../../lib/resolveSelfDeviceLocationFallback.ts";
 import { storage } from "../../../lib/storage.ts";

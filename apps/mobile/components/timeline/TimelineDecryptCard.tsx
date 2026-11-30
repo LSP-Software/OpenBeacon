@@ -2,7 +2,7 @@ import { CheckIcon } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, View } from "react-native";
 import { useReducedMotion } from "../../hooks/useReducedMotion.ts";
-import type { TimelineDecryptProgress } from "../../lib/timelineTypes.ts";
+import type { TimelineDecryptProgress } from "@openbeacon/client-core/timelineTypes.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";

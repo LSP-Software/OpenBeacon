@@ -1,6 +1,6 @@
+import { createPersonalDataReader } from "@openbeacon/client-core/personalData.ts";
 import {
   getPersonalDataHistoryKeyVersion,
-  openPersonalData,
   type PersonalDataPurpose,
   sealPersonalDataForHistoryKey,
 } from "@openbeacon/encryption";
@@ -46,35 +46,11 @@ export const sealForSelf = async ({
   );
 };
 
-export const createPersonalDataOpener = (userId: string) => {
-  const readHistoryKey = createHistoryKeyReader(userId);
-  let device: ReturnType<typeof getStoredDeviceKeyContext> | undefined;
-  return async ({
-    purpose,
-    binding,
-    sealed,
-  }: {
-    purpose: PersonalDataPurpose;
-    binding: string[];
-    sealed: string;
-  }) => {
-    const version = getPersonalDataHistoryKeyVersion(sealed);
-    if (version === null) {
-      device ??= getStoredDeviceKeyContext(userId);
-      const deviceKey = await device;
-      if (!deviceKey) return null;
-      return openPersonalData({ privateKey: deviceKey.privateKey, purpose, binding, sealed });
-    }
-    const historyKey = await readHistoryKey(version);
-    if (!historyKey) return null;
-    return openPersonalData({
-      historyPrivateKeys: new Map([[version, historyKey]]),
-      purpose,
-      binding,
-      sealed,
-    });
-  };
-};
+export const createPersonalDataOpener = (userId: string) =>
+  createPersonalDataReader({
+    readDeviceKey: async () => (await getStoredDeviceKeyContext(userId))?.privateKey ?? null,
+    readHistoryKey: createHistoryKeyReader(userId),
+  });
 
 export const resealForSelf = async ({
   userId,

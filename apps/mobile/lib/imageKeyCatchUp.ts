@@ -6,7 +6,7 @@ import { ensureDeviceKeyRegistration } from "./deviceKeys.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
 import { errorReason } from "./errorReason.ts";
 import { rotateGroupEpochIfRequired } from "./groupEncryption.ts";
-import { imageFileNameFromUrl } from "./imageCache.ts";
+import { imageFileNameFromUrl } from "@openbeacon/client-core/imageFileName.ts";
 import { storeOwnImageKeyInGroup } from "./imageKeys.ts";
 
 const running = new Map<string, Promise<number>>();

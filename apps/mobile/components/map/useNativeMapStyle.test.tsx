@@ -70,7 +70,7 @@ mock.module("../../lib/mapCache.ts", () => ({
   readLastMapSource: () => null,
   saveLastMapSource: () => {},
 }));
-mock.module("../../lib/protomaps-style.ts", () => ({
+mock.module("@openbeacon/client-core/protomaps-style.ts", () => ({
   getProtomapsThemeLayers: (theme: string) => [{ id: "earth", theme }],
   getProtomapsMapStyle: (theme: string, sourceUrl: string) => ({ layers: [], sourceUrl, theme }),
 }));

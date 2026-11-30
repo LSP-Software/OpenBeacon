@@ -35,11 +35,16 @@ import { useMemberNameList } from "../../hooks/useMemberNames.ts";
 import { useUnits } from "../../hooks/useUnits.ts";
 import { type RouterInputs, trpcClient } from "../../lib/api.ts";
 import { authClient } from "../../lib/auth-client.ts";
-import { describeGroupEvent, groupByDay, markGroupHistorySeen } from "../../lib/groupHistory.ts";
+import {
+  describeGroupEvent,
+  describePlaceVisit,
+  groupByDay,
+} from "@openbeacon/client-core/groupHistory.ts";
+import { ownedDeviceName } from "@openbeacon/client-core/ownedDeviceName.ts";
+import { markGroupHistorySeen } from "../../lib/groupHistory.ts";
 import { crashHistoryItems } from "../../lib/crashAlertInbox.ts";
 import { crashWords, useGroupCrashAlerts } from "../../lib/crashAlertSync.ts";
 import { driveHistoryItems } from "../../lib/driveHistory.ts";
-import { ownedDeviceName } from "../../lib/ownedDeviceName.ts";
 
 const HOUR_MS = 3_600_000;
 const chipIcons = [RouteIcon, ClockIcon, GaugeIcon];
@@ -380,17 +385,16 @@ const HistoryTab = ({
                     </View>
                   );
                 }
-                const arrived = item.direction === "ARRIVE";
-                const device = ownedDeviceName({
-                  deviceName: item.deviceName,
+                const { arrived, device, action } = describePlaceVisit({
+                  visit: item,
                   ownerNames: memberNames(item.userId),
-                  isYou: item.userId === userId,
+                  userId,
                 });
                 return (
                   <View
                     key={item.id}
                     accessible
-                    accessibilityLabel={`${device} ${arrived ? "arrived at" : "left"} ${item.placeName}, ${time}`}
+                    accessibilityLabel={`${device} ${action} ${item.placeName}, ${time}`}
                     className={cn(
                       "flex-row items-center gap-4 px-4 py-3",
                       groupedRowClassName(index),
@@ -402,8 +406,8 @@ const HistoryTab = ({
                     </View>
                     <View className="flex-1 gap-0.5">
                       <Text className="text-foreground">
-                        <Text className="text-foreground font-semibold">{device}</Text>{" "}
-                        {arrived ? "arrived at" : "left"} {item.placeName}
+                        <Text className="text-foreground font-semibold">{device}</Text> {action}{" "}
+                        {item.placeName}
                       </Text>
                       <Text className="text-sm text-tertiary">{time}</Text>
                     </View>

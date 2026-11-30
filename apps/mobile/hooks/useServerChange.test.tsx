@@ -37,7 +37,7 @@ mock.module("../lib/changeServer.ts", () => ({
     events.push("changeServer");
   },
 }));
-mock.module("../lib/apiCompatibility.ts", () => ({
+mock.module("@openbeacon/client-core/apiCompatibility.ts", () => ({
   checkServerCompatibility: async () => ({
     problem: { kind: "unreachable" },
     serverVersion: "0.1.0",

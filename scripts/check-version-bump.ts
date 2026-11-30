@@ -4,6 +4,7 @@ const apiCompatibilityPath = "packages/shared/src/apiCompatibilityLevel.ts";
 
 const clientPaths = [
   "apps/mobile/",
+  "packages/client-core/",
   "packages/encryption/",
   "packages/schemas/",
   "packages/shared/",

@@ -2,7 +2,7 @@ import { expect, mock, test } from "bun:test";
 import React, { act } from "react";
 import { createRoot } from "test-renderer";
 import type { MapPeople } from "../lib/mapPeopleTypes.ts";
-import type { MapTrackingStatus } from "../lib/mapTrackingTypes.ts";
+import type { MapTrackingStatus } from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildLiveMapMarkers, labelDeviceIcons } from "./buildLiveMapMarkers.ts";
-import type { LiveMapPosition } from "./mapTrackingTypes.ts";
+import type { LiveMapPosition } from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 const position = (
   overrides: Partial<LiveMapPosition> & Pick<LiveMapPosition, "userId" | "sourceGroupId">,

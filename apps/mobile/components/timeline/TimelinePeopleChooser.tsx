@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn.ts";
-import { MAX_TIMELINE_POINTS } from "../../lib/timelineBudget.ts";
+import { MAX_TIMELINE_POINTS } from "@openbeacon/client-core/timelineBudget.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";

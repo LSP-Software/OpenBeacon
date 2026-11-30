@@ -22,9 +22,12 @@ import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { parseJson } from "./parseJson.ts";
 import { storage } from "./storage.ts";
 import { storedUnits } from "./storedUnits.ts";
-import { formatTimelineClock, localeUses24HourClock } from "./timelineClock.ts";
+import {
+  formatTimelineClock,
+  localeUses24HourClock,
+} from "@openbeacon/client-core/timelineClock.ts";
 import { loadTrackingModule } from "./trackingModule.ts";
-import { formatSpeed } from "./units.ts";
+import { formatSpeed } from "@openbeacon/client-core/units.ts";
 
 type ReceivedCrashAlerts = NonNullable<
   RouterOutputs["groupTracking"]["uploadBatch"]["crashAlerts"]

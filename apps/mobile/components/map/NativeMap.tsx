@@ -23,14 +23,15 @@ import {
   mergeSamePersonDevices,
 } from "../../lib/liveMapPinGroups.ts";
 import { cn } from "../../lib/cn.ts";
-import type { MapGroupOption, MapMemberDevice, MapPeople } from "../../lib/mapPeopleTypes.ts";
+import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
+import type { MapGroupOption, MapPeople } from "../../lib/mapPeopleTypes.ts";
 import {
   type MapPlace,
   metersBetween,
   peopleAtPlace,
   placeCirclePolygon,
   zoomToFitPlace,
-} from "../../lib/places.ts";
+} from "@openbeacon/client-core/places.ts";
 import { useColors } from "../../lib/theme.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button } from "../ui/Button.tsx";

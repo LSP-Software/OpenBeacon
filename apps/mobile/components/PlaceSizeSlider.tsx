@@ -12,7 +12,7 @@ import {
   placeRadiusFromSlider,
   sliderFromPlaceRadius,
   snapPlaceRadius,
-} from "../lib/places.ts";
+} from "@openbeacon/client-core/places.ts";
 import { useColors } from "../lib/theme.ts";
 import { AndroidHost, IosHost } from "./ui/NativeHost.tsx";
 import { SegmentedControl } from "./ui/SegmentedControl.tsx";

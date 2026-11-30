@@ -5,7 +5,7 @@ import Animated from "react-native-reanimated";
 import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
 import { cn } from "../../lib/cn.ts";
 import type { MapPeople, MapPerson, MapPersonStatus } from "../../lib/mapPeopleTypes.ts";
-import { shortTimeSince, timeSince } from "../../lib/timeSince.ts";
+import { shortTimeSince, timeSince } from "@openbeacon/client-core/timeSince.ts";
 import { Text } from "../ui/Text.tsx";
 import { LiveMapMarkerPin } from "./LiveMapMarkerPin.tsx";
 import { MapSurface, useMapBottomInset } from "./MapSurface.tsx";

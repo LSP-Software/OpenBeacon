@@ -1,5 +1,4 @@
-import type { MapMemberDevice } from "./mapPeopleTypes.ts";
-import type { LiveMapPosition } from "./mapTrackingTypes.ts";
+import type { LiveMapPosition, MapMemberDevice } from "./mapTrackingTypes.ts";
 
 export const buildMemberLiveStatuses = ({
   memberDevices = [],

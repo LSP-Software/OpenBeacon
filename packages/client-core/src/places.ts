@@ -11,7 +11,7 @@ import {
 } from "@openbeacon/encryption";
 import { MAX_PLACES_PER_GROUP } from "@openbeacon/schemas";
 import type { ErrorReason } from "@openbeacon/shared";
-import type { RouterOutputs } from "./api.ts";
+import type { RouterOutputs } from "@openbeacon/api";
 import type { DistanceUnit } from "./units.ts";
 
 export type GroupPlace = RouterOutputs["groupPlaces"]["list"]["places"][number] & {

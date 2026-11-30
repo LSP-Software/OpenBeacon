@@ -1,5 +1,6 @@
 import { type Flavor, layers, namedFlavor } from "@protomaps/basemaps";
-import type { ResolvedTheme } from "./themePreferences.ts";
+
+type MapTheme = "light" | "dark";
 
 const darkEarth = "#1A2029";
 const darkCasing = "#10151C";
@@ -107,7 +108,7 @@ const darkFlavor: Flavor = {
   },
 };
 
-export const getProtomapsLayers = (variant: ResolvedTheme, showSymbols: boolean) =>
+export const getProtomapsLayers = (variant: MapTheme, showSymbols: boolean) =>
   layers("protomaps", variant === "dark" ? darkFlavor : namedFlavor("light"), {
     lang: "en",
   }).map((layer) => {
@@ -141,7 +142,7 @@ export const getProtomapsLayers = (variant: ResolvedTheme, showSymbols: boolean)
     };
   });
 
-export const getProtomapsThemeLayers = (variant: ResolvedTheme, showSymbols: boolean) =>
+export const getProtomapsThemeLayers = (variant: MapTheme, showSymbols: boolean) =>
   getProtomapsLayers(variant, showSymbols).map(
     ({ id, type, paint, layout }) =>
       ({
@@ -153,10 +154,9 @@ export const getProtomapsThemeLayers = (variant: ResolvedTheme, showSymbols: boo
   );
 
 export const getProtomapsMapStyle = (
-  variant: ResolvedTheme,
+  variant: MapTheme,
   pmtilesUrl: string,
-  glyphsUrl: string,
-  spritesUrl: string,
+  assetsUrl: string,
   showSymbols: boolean,
 ) => ({
   version: 8 as const,
@@ -169,11 +169,11 @@ export const getProtomapsMapStyle = (
     },
   },
   layers: getProtomapsLayers(variant, showSymbols),
-  glyphs: glyphsUrl,
-  sprite: (["light", "dark"] as const).map((id) => ({ id, url: `${spritesUrl}/${id}` })),
+  glyphs: `${assetsUrl}/fonts/{fontstack}/{range}.pbf`,
+  sprite: (["light", "dark"] as const).map((id) => ({ id, url: `${assetsUrl}/sprites/${id}` })),
 });
 
-export const prefixSpriteImage = (value: unknown, sprite: ResolvedTheme): unknown => {
+export const prefixSpriteImage = (value: unknown, sprite: MapTheme): unknown => {
   if (typeof value === "string") return value ? `${sprite}:${value}` : value;
   if (!Array.isArray(value)) throw new Error(`Unsupported icon: ${JSON.stringify(value)}`);
   const [operator, ...args] = value;

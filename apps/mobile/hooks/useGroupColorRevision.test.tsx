@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { GROUP_COLOR_PALETTE } from "@openbeacon/client-core/groupColor.ts";
 import { act, useMemo } from "react";
 import { createRoot, type Root } from "test-renderer";
 import { buildLiveMapMarkers } from "../lib/buildLiveMapMarkers.ts";
-import type { LiveMapPosition } from "../lib/mapTrackingTypes.ts";
+import type { LiveMapPosition } from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -19,7 +20,7 @@ mock.module("../lib/storage.ts", () => ({
   },
 }));
 
-const { GROUP_COLOR_PALETTE, getGroupColor, setGroupColor, subscribeToGroupColorChanges } =
+const { getGroupColor, setGroupColor, subscribeToGroupColorChanges } =
   await import("../lib/groupColor.ts");
 const { useGroupColorRevision } = await import("./useGroupColorRevision.ts");
 

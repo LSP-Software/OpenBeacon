@@ -5,7 +5,7 @@ import { ensureDeviceKeyRegistration } from "./deviceKeys.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
 import { errorReason } from "./errorReason.ts";
 import { rotateGroupEpochIfRequired } from "./groupEncryption.ts";
-import { decryptPlaceGeometry, encryptPlaceGeometry } from "./places.ts";
+import { decryptPlaceGeometry, encryptPlaceGeometry } from "@openbeacon/client-core/places.ts";
 
 const running = new Map<string, Promise<number>>();
 

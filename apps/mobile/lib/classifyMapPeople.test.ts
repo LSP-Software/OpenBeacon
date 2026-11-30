@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { LiveMapMarker } from "./buildLiveMapMarkers.ts";
 import { classifyMapPeople, flagUnreadableMarkers } from "./classifyMapPeople.ts";
-import type { MapTrackingStatus } from "./mapTrackingTypes.ts";
+import type { MapTrackingStatus } from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 const NOW = Date.parse("2026-11-10T12:00:00.000Z");
 

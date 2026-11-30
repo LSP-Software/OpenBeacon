@@ -20,7 +20,7 @@ import { useMemberRemoval } from "../../hooks/useMemberRemoval.tsx";
 import { trpc } from "../../lib/api.ts";
 import { authClient } from "../../lib/auth-client.ts";
 import { setTellGroup, useTellsGroup } from "../../lib/driveSettings.ts";
-import { groupHistoryShare } from "../../lib/historyShare.ts";
+import { groupHistoryShare } from "@openbeacon/client-core/historyShare.ts";
 import { forgetHiddenMapGroup, setMapGroupHidden } from "../../lib/hiddenMapGroups.ts";
 import { canHideMapGroups } from "../../lib/mapGroupVisibility.ts";
 import { requestTrackingSync } from "../../lib/trackingEvents.ts";

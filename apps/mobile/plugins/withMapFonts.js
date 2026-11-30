@@ -2,11 +2,13 @@ const { withDangerousMod, withXcodeProject } = require("expo/config-plugins");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const withMapFonts = (config) => {
+const sharedMapAssets = () =>
+  path.join(path.dirname(require.resolve("@openbeacon/client-core/package.json")), "assets/map");
+
+const withMapFonts = (config, { source = sharedMapAssets() } = {}) => {
   config = withDangerousMod(config, [
     "android",
     async (mod) => {
-      const source = path.join(mod.modRequest.projectRoot, "assets/map");
       const destination = path.join(
         mod.modRequest.platformProjectRoot,
         "app/src/main/assets/map-assets",
@@ -27,12 +29,12 @@ const withMapFonts = (config) => {
       delete group.pbxGroup.path;
       project.addToPbxGroup(group.uuid, project.getFirstProject().firstProject.mainGroup);
     }
-    if (project.hasFile("../assets/map/fonts")) {
-      project.removeResourceFile("../assets/map/fonts");
+    const reference = path.relative(mod.modRequest.platformProjectRoot, source);
+    for (const old of ["../assets/map/fonts", "../assets/map"]) {
+      if (old !== reference && project.hasFile(old)) project.removeResourceFile(old);
     }
-    const source = "../assets/map";
-    if (!project.hasFile(source)) {
-      project.addResourceFile(source, { lastKnownFileType: "folder" });
+    if (!project.hasFile(reference)) {
+      project.addResourceFile(reference, { lastKnownFileType: "folder" });
     }
     return mod;
   });

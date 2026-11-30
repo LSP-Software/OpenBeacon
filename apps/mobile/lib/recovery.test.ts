@@ -281,7 +281,7 @@ const {
 } = await import("./recovery.ts");
 const { createHistoryKey, createHistoryKeyIfMissing, KEY_NOT_SAVED_MESSAGE } =
   await import("./createHistoryKey.ts");
-const { unwrapEpochKeyFromWraps } = await import("./epochKeys.ts");
+const { unwrapEpochKeyFromWraps } = await import("@openbeacon/client-core/epochKeys.ts");
 const { checkGroupKeyAccess } = await import("./groupKeyAccess.ts");
 
 const createServerEpoch = (epochNumber: number, heldByDevice = true): ServerEpoch => {

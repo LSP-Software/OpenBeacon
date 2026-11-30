@@ -8,7 +8,7 @@ import { useAppForeground } from "../hooks/useAppForeground.ts";
 import { type AccountRound, isRoundCurrent } from "./accountSession.ts";
 import type { Href } from "expo-router";
 import type { NoticeSlot } from "../modules/openbeacon-tracking/index.ts";
-import type { ApiCompatibilityProblem } from "./apiCompatibility.ts";
+import type { ApiCompatibilityProblem } from "@openbeacon/client-core/apiCompatibility.ts";
 import { clearInAppNotices, showInAppNotice } from "./inAppNotices.ts";
 import { loadTrackingModule } from "./trackingModule.ts";
 import { withOwnScreen } from "./ownScreen.ts";

@@ -12,7 +12,7 @@ import {
   type TimelineTrack,
   timelineTrackCoordinateAt,
   timelineTrackSegmentAt,
-} from "../../lib/timelineTrack.ts";
+} from "@openbeacon/client-core/timelineTrack.ts";
 import { useTheme } from "../../providers/ThemeProvider.tsx";
 import { LiveMapMarkerPin } from "../map/LiveMapMarkerPin.tsx";
 import { refreshViewAnnotation } from "../map/refreshViewAnnotation.ts";

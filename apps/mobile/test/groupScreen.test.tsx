@@ -1,7 +1,7 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import React, { act } from "react";
 import { createRoot } from "test-renderer";
-import type { GroupHistoryItem } from "../lib/groupHistory.ts";
+import type { GroupHistoryItem } from "@openbeacon/client-core/groupHistory.ts";
 import { createReactNativeTestModule } from "./reactNativeTestModule.ts";
 
 (

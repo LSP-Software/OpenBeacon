@@ -34,11 +34,11 @@ import { loadPersonalNicknames, encryptPersonalNickname } from "../../lib/person
 import { authClient } from "../../lib/auth-client.ts";
 import { cn } from "../../lib/cn.ts";
 import { getBatteryVisual } from "../../lib/batteryVisual.ts";
-import { buildMemberLiveStatuses } from "../../lib/buildMemberLiveStatuses.ts";
+import { buildMemberLiveStatuses } from "@openbeacon/client-core/buildMemberLiveStatuses.ts";
 import { deviceIconFor } from "../../lib/deviceIcons.ts";
 import { initials } from "../../lib/initials.ts";
-import { mayBeOutOfBattery } from "../../lib/mayBeOutOfBattery.ts";
-import { shortTimeSince, timeSince } from "../../lib/timeSince.ts";
+import { mayBeOutOfBattery } from "@openbeacon/client-core/mayBeOutOfBattery.ts";
+import { shortTimeSince, timeSince } from "@openbeacon/client-core/timeSince.ts";
 import { useSingleFlight } from "../../lib/useSingleFlight.ts";
 import { userMessage } from "../../lib/userMessage.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";

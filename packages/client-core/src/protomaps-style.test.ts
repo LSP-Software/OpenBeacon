@@ -10,8 +10,8 @@ describe("getProtomapsMapStyle", () => {
   test.each(["light", "dark"] as const)(
     "keeps every %s symbol layer and only changes its visibility",
     (theme) => {
-      const hidden = getProtomapsMapStyle(theme, "tiles", "fonts", "sprites", false);
-      const visible = getProtomapsMapStyle(theme, "tiles", "fonts", "sprites", true);
+      const hidden = getProtomapsMapStyle(theme, "tiles", "assets", false);
+      const visible = getProtomapsMapStyle(theme, "tiles", "assets", true);
 
       const symbols = hidden.layers.filter((layer) => layer.type === "symbol");
 
@@ -57,7 +57,7 @@ describe("getProtomapsMapStyle", () => {
   );
 
   test("theme layers carry only what a theme switch may change", () => {
-    const style = getProtomapsMapStyle("dark", "tiles", "fonts", "sprites", false);
+    const style = getProtomapsMapStyle("dark", "tiles", "assets", false);
 
     expect<unknown>(getProtomapsThemeLayers("dark", false)).toEqual(
       style.layers.map(({ id, type, paint, layout }) => ({
@@ -70,7 +70,7 @@ describe("getProtomapsMapStyle", () => {
   });
 
   test("keeps the shield filter and POI icon overrides on hidden layers", () => {
-    const style = getProtomapsMapStyle("light", "tiles", "fonts", "sprites", false);
+    const style = getProtomapsMapStyle("light", "tiles", "assets", false);
     const shields = style.layers.find((layer) => layer.id === "roads_shields");
     const pois = style.layers.find((layer) => layer.id === "pois");
 
@@ -80,20 +80,17 @@ describe("getProtomapsMapStyle", () => {
     );
   });
 
-  test.each(["light", "dark"] as const)("uses supplied glyph and sprite URLs for %s", (theme) => {
-    const style = getProtomapsMapStyle(
-      theme,
-      "tiles",
-      "fonts/{fontstack}/{range}.pbf",
-      "sprites",
-      true,
-    );
-    expect(style.glyphs).toBe("fonts/{fontstack}/{range}.pbf");
-    expect(style.sprite).toEqual([
-      { id: "light", url: "sprites/light" },
-      { id: "dark", url: "sprites/dark" },
-    ]);
-  });
+  test.each(["light", "dark"] as const)(
+    "finds glyphs and sprites under the assets URL for %s",
+    (theme) => {
+      const style = getProtomapsMapStyle(theme, "tiles", "asset://map-assets", true);
+      expect(style.glyphs).toBe("asset://map-assets/fonts/{fontstack}/{range}.pbf");
+      expect(style.sprite).toEqual([
+        { id: "light", url: "asset://map-assets/sprites/light" },
+        { id: "dark", url: "asset://map-assets/sprites/dark" },
+      ]);
+    },
+  );
 });
 
 describe("dark map labels", () => {

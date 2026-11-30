@@ -10,7 +10,7 @@ import {
   openAppNotificationSettings,
   turnOnNotifications,
 } from "./notifications.ts";
-import type { SpeedUnit } from "./units.ts";
+import type { SpeedUnit } from "@openbeacon/client-core/units.ts";
 import { useSingleFlight } from "./useSingleFlight.ts";
 
 const crashAlertsOn = createNativeSetting(

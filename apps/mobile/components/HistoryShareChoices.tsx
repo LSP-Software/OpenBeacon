@@ -1,5 +1,5 @@
 import type { HistoryShare } from "@openbeacon/shared";
-import { historyShareChoices, historyShareLabel } from "../lib/historyShare.ts";
+import { historyShareChoices, historyShareLabel } from "@openbeacon/client-core/historyShare.ts";
 import { ChoiceList } from "./ui/ChoiceList.tsx";
 
 export const HistoryShareChoices = ({

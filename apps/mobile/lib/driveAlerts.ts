@@ -1,7 +1,12 @@
 import type { DriveRecord } from "@openbeacon/encryption";
 import { formatDriveDuration } from "./driveFormat.ts";
 import { driveKey } from "./driveLoad.ts";
-import { type DistanceUnit, formatDistance, formatSpeed, type SpeedUnit } from "./units.ts";
+import {
+  type DistanceUnit,
+  formatDistance,
+  formatSpeed,
+  type SpeedUnit,
+} from "@openbeacon/client-core/units.ts";
 
 export const DRIVE_ALERT_FRESH_MS = 30 * 60_000;
 

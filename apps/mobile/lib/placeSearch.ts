@@ -3,7 +3,7 @@ import type {
   PlaceSearchBox,
   PlaceSearchOutcome,
 } from "../modules/openbeacon-tracking/index.ts";
-import { metersBetween } from "./places.ts";
+import { metersBetween } from "@openbeacon/client-core/places.ts";
 
 export const placeSearchLabel = (address: PlaceSearchAddress) => {
   const line = address.addressLine?.trim();

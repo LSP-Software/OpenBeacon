@@ -1,4 +1,4 @@
-import type { EpochKeyDevice } from "./epochKeys.ts";
+import type { EpochKeyDevice } from "@openbeacon/client-core/epochKeys.ts";
 import { backfillEveryGroup } from "./recovery.ts";
 import { resealPersonalData } from "./resealPersonalData.ts";
 

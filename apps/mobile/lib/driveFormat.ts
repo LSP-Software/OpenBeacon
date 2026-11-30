@@ -6,7 +6,7 @@ import {
   formatDistance,
   formatSpeed,
   type SpeedUnit,
-} from "./units.ts";
+} from "@openbeacon/client-core/units.ts";
 
 export const driveTitle = (startName: string | null, endName: string | null) => {
   if (startName && endName) return `${startName} → ${endName}`;
