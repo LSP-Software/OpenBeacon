@@ -36,7 +36,13 @@ const securityAlerts = createSecurityAlerts({
   },
   runInBackground: (task) => tasks.push(task),
 });
-const viewerAuth = createAuth({ emailCodes: null, securityAlerts, rateLimits: cache.rateLimits });
+const viewerOrigin = "https://viewer.example.com";
+const viewerAuth = createAuth({
+  emailCodes: null,
+  securityAlerts,
+  rateLimits: cache.rateLimits,
+  viewerOrigin,
+});
 const settle = async () => {
   while (tasks.length) await Promise.all(tasks.splice(0));
 };
@@ -97,17 +103,19 @@ const collect = async ({
   collectToken,
   cookie,
   linkId,
+  origin = server,
 }: {
   collectToken: string;
   cookie?: string;
   linkId: string;
+  origin?: string;
 }) => {
   const response = await viewerAuth.handler(
     new Request(`${authUrl}/viewer-link/collect`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        origin: server,
+        origin,
         "user-agent": chromeOnWindows,
         ...(cookie ? { cookie } : {}),
       },
@@ -220,6 +228,23 @@ const upload = (
     deviceId: phone.deviceId,
     input: sealFor(account, request),
   });
+
+const signOut = ({
+  handler,
+  cookie,
+  origin,
+}: {
+  handler: (request: Request) => Promise<Response>;
+  cookie: string;
+  origin: string;
+}) =>
+  handler(
+    new Request(`${authUrl}/sign-out`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie, origin },
+      body: "{}",
+    }),
+  );
 
 const viewerSessions = (userId: string) =>
   prisma.session.findMany({ where: { userId, kind: "VIEWER" } });
@@ -476,6 +501,44 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     const sessions = await viewerSessions(account.userId);
     expect(sessions.map(({ id }) => id)).not.toContain(old.id);
     expect(sessions).toHaveLength(1);
+  });
+
+  test("lets only VIEWER_ORIGIN collect and sign out while the browser holds a cookie", async () => {
+    const account = await createAccount();
+    const old = await createViewerSession({
+      userId: account.userId,
+      deviceId: account.phone.deviceId,
+    });
+    await prisma.session.update({ where: { id: old.id }, data: { deviceId: null } });
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    const fromElsewhere = await collect({
+      ...request,
+      cookie: old.cookie,
+      origin: "https://evil.example.com",
+    });
+    expect(fromElsewhere.status).toBe(403);
+    expect(fromElsewhere.setCookie).toBeNull();
+
+    const fromViewer = await collect({ ...request, cookie: old.cookie, origin: viewerOrigin });
+    expect(fromViewer.body.linked).toBe(true);
+    const [linked] = await viewerSessions(account.userId);
+    const cookie = fromViewer.setCookie?.split(";")[0] ?? "";
+
+    const refused = await signOut({
+      handler: viewerAuth.handler,
+      cookie,
+      origin: "https://evil.example.com",
+    });
+    expect(refused.status).toBe(403);
+    const unsetOrigin = await signOut({ handler: auth.handler, cookie, origin: viewerOrigin });
+    expect(unsetOrigin.status).toBe(403);
+    expect(await viewerSessions(account.userId)).toHaveLength(1);
+
+    const signedOut = await signOut({ handler: viewerAuth.handler, cookie, origin: viewerOrigin });
+    expect(signedOut.status).toBe(200);
+    expect(await prisma.session.findUnique({ where: { id: linked?.id } })).toBeNull();
   });
 
   test("lists the account's live web viewers on every phone, without ended ones", async () => {

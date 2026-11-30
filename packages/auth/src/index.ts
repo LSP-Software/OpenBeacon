@@ -93,4 +93,5 @@ export const auth = createAuth({
     consume: (input, options) => sharedCache().rateLimits.consume(input, options),
     refund: (input) => sharedCache().rateLimits.refund(input),
   },
+  viewerOrigin: env.VIEWER_ORIGIN,
 });

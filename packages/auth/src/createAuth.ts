@@ -39,11 +39,13 @@ export const createAuth = ({
   securityAlerts,
   rateLimits,
   runInBackground,
+  viewerOrigin,
 }: {
   emailCodes: EmailCodes | null;
   securityAlerts: SecurityAlerts | null;
   rateLimits: PasswordAttemptLimits;
   runInBackground?: (task: Promise<unknown>) => void;
+  viewerOrigin?: string | undefined;
 }) => {
   const passwordChangeDevices = new Map<string, string>();
   const google =
@@ -340,6 +342,7 @@ export const createAuth = ({
       : undefined,
     trustedOrigins: [
       "openbeacon://",
+      ...(viewerOrigin ? [viewerOrigin] : []),
       ...(process.env["NODE_ENV"] === "development" ? ["exp://", "exp://**"] : []),
     ],
   });

@@ -1,4 +1,4 @@
-import { optionalEnvString, serverNameSchema } from "./env.ts";
+import { optionalEnvString, serverNameSchema, viewerOriginSchema } from "./env.ts";
 export {
   historyShareSchema,
   setGroupHistoryShareSchema,
@@ -181,6 +181,7 @@ export {
   reEncryptPlacesSchema,
   recentPlaceTransitionsSchema,
   serverNameSchema,
+  viewerOriginSchema,
   setDriveAlertMuteSchema,
   setPlaceAlertMuteSchema,
   setPlaceSharingSchema,
