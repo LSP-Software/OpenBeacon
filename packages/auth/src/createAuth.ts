@@ -1,5 +1,5 @@
 import { expo } from "@better-auth/expo";
-import { Prisma, prisma as db, readDatabaseTime } from "@openbeacon/database";
+import { Prisma, prisma as db, readDatabaseTime, SessionKind } from "@openbeacon/database";
 import { accountNameFromProfile, accountNameSchema } from "@openbeacon/schemas";
 import { googleSignInNonce } from "@openbeacon/shared";
 import { betterAuth } from "better-auth";
@@ -80,6 +80,18 @@ export const createAuth = ({
     ],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.request && ctx.path !== "/sign-out") {
+          const token = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          const session = token
+            ? await db.session.findUnique({ where: { token }, select: { kind: true } })
+            : null;
+          if (session?.kind === SessionKind.VIEWER) {
+            throw new APIError("FORBIDDEN", { message: "A web viewer can only read." });
+          }
+        }
         if (
           ctx.path === "/reset-password/:token" ||
           ctx.path === "/callback/:id" ||
@@ -170,7 +182,16 @@ export const createAuth = ({
                   runInBackground ? runInBackground(task) : context.context.runInBackground(task),
               });
             }
-            return { data: { ...session, createdAt: await readDatabaseTime(db) } };
+            const createdAt = await readDatabaseTime(db);
+            return {
+              data: {
+                ...session,
+                createdAt,
+                ...(session["kind"] === SessionKind.VIEWER
+                  ? { expiresAt: new Date(createdAt.getTime() + 30 * 24 * 60 * 60_000) }
+                  : {}),
+              },
+            };
           },
           after: async (session) => {
             const expired = await db.$transaction(async (tx) => {
@@ -257,7 +278,16 @@ export const createAuth = ({
       },
     },
     account: { accountLinking: { enabled: false } },
-    session: { expiresIn: 7 * 24 * 60 * 60, updateAge: 24 * 60 * 60, freshAge: 30 * 60 },
+    session: {
+      expiresIn: 7 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
+      freshAge: 30 * 60,
+      additionalFields: {
+        kind: { type: "string", required: false, input: false },
+        deviceId: { type: "string", required: false, input: false },
+        lastUsedAt: { type: "date", required: false, input: false },
+      },
+    },
     verification: {
       storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },
     },

@@ -19,6 +19,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("feedback HTTP en
     };
     const session = spyOn(auth.api, "getSession").mockResolvedValue({
       user: { id: prefix, email: `${prefix}@example.test` },
+      session: { id: `${prefix}-session`, kind: "PHONE" },
     } as never);
     try {
       expect(env.SELF_HOSTED).toBe(true);

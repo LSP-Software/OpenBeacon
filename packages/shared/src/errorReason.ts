@@ -27,6 +27,7 @@ export const errorReasons = [
   "DRIVE_COPIES_CHANGED",
   "SIGN_IN_CODE_REQUIRED",
   "SIGN_IN_CODES_UNAVAILABLE",
+  "VIEWER_RELINK_NEEDED",
 ] as const;
 
 export type ErrorReason = (typeof errorReasons)[number];

@@ -124,6 +124,11 @@ model AccountNotice {
   @@index([createdAt])
 }
 
+enum SessionKind {
+  PHONE
+  VIEWER
+}
+
 model Session {
   id        String   @id
   expiresAt DateTime
@@ -136,6 +141,8 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   deviceId  String?
   device    UserDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  kind      SessionKind @default(PHONE)
+  lastUsedAt DateTime?
   googleDeletionChallenges GoogleDeletionChallenge[]
   deviceChallenge DeviceChallenge?
 

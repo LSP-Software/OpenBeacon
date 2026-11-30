@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { devicePendingError } from "../../lib/deviceActivation.ts";
 import { deviceUnverifiedError } from "../../lib/deviceUnverified.ts";
+import { viewerProcedures, viewerReadOnlyError } from "../../lib/viewerSessions.ts";
 import { createRateLimitMiddleware } from "../../middlewares/rateLimitMiddleware.ts";
 import type { createTRPCComponents } from "../../trpc.ts";
 
@@ -10,9 +11,13 @@ export const createAuthProcedures = ({
   t: ReturnType<typeof createTRPCComponents>["t"];
 }) => {
   const rateLimitMiddleware = createRateLimitMiddleware({ t });
-  const publicProcedure = t.procedure.use(rateLimitMiddleware);
+  const procedure = t.procedure.use(({ ctx, path, next }) => {
+    if (ctx.viewer && !viewerProcedures.has(path)) throw viewerReadOnlyError();
+    return next();
+  });
+  const publicProcedure = procedure.use(rateLimitMiddleware);
 
-  const signedInProcedure = t.procedure.use(({ ctx, next }) => {
+  const signedInProcedure = procedure.use(({ ctx, next }) => {
     if (!ctx.session?.user) {
       throw new TRPCError({ code: "UNAUTHORIZED" });
     }

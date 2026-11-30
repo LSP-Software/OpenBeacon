@@ -429,6 +429,17 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("push wake-ups", 
       ]);
     });
 
+    test("a signed-out phone isn't woken because a web viewer it linked is still signed in", async () => {
+      const f = await setup();
+      await prisma.session.update({
+        where: { id: `${f.alice}-tablet-session` },
+        data: { kind: "VIEWER" },
+      });
+      expect(await f.wakesForNotice(await f.notice(f.alice, "DEVICE_REMOVED"))).toEqual([
+        `${f.alice}-phone`,
+      ]);
+    });
+
     test("a device signed out after it was picked isn't woken", async () => {
       const f = await setup();
       push.accountNotice(await f.notice(f.alice, "DEVICE_REMOVED", `${f.alice}-phone`));
