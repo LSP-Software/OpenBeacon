@@ -22,6 +22,8 @@ type DaysFixture = {
 let historyDays = new Map<string, DaysFixture>();
 let loadedDays = new Map<string, unknown>();
 let failedDays = new Set<string>();
+let failedHistoryDays = new Set<string>();
+let historyDaysUpdatedAt = day.end;
 let dayQueries: {
   enabled: (query: { state: { data: unknown } }) => boolean;
   queryFn: (context: { queryKey: unknown[]; signal: AbortSignal }) => Promise<unknown>;
@@ -79,8 +81,8 @@ mock.module("@tanstack/react-query", () => ({
         const data = kind === "viewerDay" ? loadedDays.get(groupId) : historyDays.get(groupId);
         return {
           data,
-          dataUpdatedAt: day.end,
-          isError: kind === "viewerDay" && failedDays.has(groupId),
+          dataUpdatedAt: kind === "viewerDay" ? day.end : historyDaysUpdatedAt,
+          isError: (kind === "viewerDay" ? failedDays : failedHistoryDays).has(groupId),
         };
       }),
     );
@@ -167,6 +169,8 @@ beforeEach(() => {
   historyDays = new Map();
   loadedDays = new Map();
   failedDays = new Set();
+  failedHistoryDays = new Set();
+  historyDaysUpdatedAt = day.end;
   dayQueries = [];
 });
 
@@ -343,5 +347,32 @@ describe("day board rows", () => {
     await Bun.sleep(0);
     expect(loads).toBe(1);
     unsubscribe();
+  });
+
+  test("reload the whole day while the group's hour counts fail or haven't refreshed since the last load", async () => {
+    historyDays.set("family", { ...daysFor([]), devices: [] });
+    const groups = [{ id: "family", members: [{ userId: "bob" }] }];
+    const loadAt = async (hours: number) => {
+      setSystemTime(new Date(day.start + hours * HOUR));
+      rowsFor({ groups });
+      const [query] = dayQueries;
+      if (!query) throw new Error("No day query");
+      await queryClient.fetchQuery({
+        queryFn: query.queryFn,
+        queryKey: query.queryKey,
+        staleTime: 0,
+      });
+      const last = rangeRequests.at(-1);
+      return [last?.fromHour, last?.cursor?.capturedHour];
+    };
+
+    expect(await loadAt(10.5)).toEqual([dayHour, undefined]);
+    failedHistoryDays.add("family");
+    expect(await loadAt(10.6)).toEqual([dayHour, undefined]);
+    failedHistoryDays.clear();
+    historyDaysUpdatedAt = day.start + 10.55 * HOUR;
+    expect(await loadAt(10.7)).toEqual([dayHour, undefined]);
+    historyDaysUpdatedAt = day.start + 10.75 * HOUR;
+    expect(await loadAt(10.8)).toEqual([dayHour + 10, dayHour + 9]);
   });
 });

@@ -24,6 +24,7 @@ const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number; isErr
   results.map((result) => ({
     data: result.data,
     failed: result.isError && result.data === undefined,
+    isError: result.isError,
     updatedAt: result.dataUpdatedAt,
   }));
 
@@ -64,6 +65,7 @@ export const useDayRows = ({
   const timelines = useQueries({
     queries: groups.map((group, index) => {
       const days = daysData[index];
+      const daysState = daysQueries[index];
       const userIds = group.members.map((member) => member.userId).toSorted();
       const shares = days?.senders.map((sender) => [sender.userId, sender.historyShare]);
       return {
@@ -77,8 +79,16 @@ export const useDayRows = ({
         staleTime: isToday ? ROWS_RELOAD_MS : Infinity,
         queryFn: async ({ queryKey, signal }: { queryKey: unknown[]; signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
-          const previous =
-            queryClient.getQueryData<Awaited<ReturnType<typeof refreshTimelineDay>>>(queryKey);
+          const previous = queryClient.getQueryData<
+            Awaited<ReturnType<typeof refreshTimelineDay>> & { loadedAt: number }
+          >(queryKey);
+          const counts =
+            daysState?.data &&
+            !daysState.isError &&
+            previous &&
+            daysState.updatedAt >= previous.loadedAt
+              ? daysState.data.devices
+              : null;
           const loadedAt = Date.now();
           const loaded = await refreshTimelineDay({
             day,
@@ -91,7 +101,7 @@ export const useDayRows = ({
                 { signal },
               ),
             now: loadedAt,
-            serverHours: days?.devices ?? [],
+            serverHours: counts,
             signal,
             unwrapEpoch: (epoch) =>
               unwrapEpochKeyFromWraps({

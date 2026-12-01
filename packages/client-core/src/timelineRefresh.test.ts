@@ -343,9 +343,40 @@ describe("refreshTimelineDay", () => {
     server.send("10", at(8, 32));
     const next = await refresh(server, first.held, at(8, 33));
     expect(decrypts - before).toBe(2);
+    const alicePoints = (loaded: typeof first) =>
+      loaded.devices.find((device) => device.deviceId === "alice-phone")?.points ?? [];
+    expect(alicePoints(next)[0]).toBe(alicePoints(first)[0]);
+    expect(alicePoints(next).at(-3)).toBe(alicePoints(first).at(-1));
     expect(server.ranges.at(-1)).toMatchObject({ fromHour: day.start / HOUR_MS + 8 });
     expect(server.ranges.at(-1)?.cursor?.capturedHour).toBe(day.start / HOUR_MS + 7);
     await expectSameAsFullLoad(server, next, at(8, 33));
+  });
+
+  test("without hour counts, fetches the whole day again but decrypts only new points", async () => {
+    const server = startedServer();
+    server.addStream("12", "alice", "epoch-1", "rev-1", "alice-tablet");
+    server.sendEvery("12", at(3), at(4), 10 * MINUTE_MS);
+    const first = await refresh(server, undefined, at(8, 30));
+    server.dropStream("12");
+    server.send("10", at(8, 31));
+    server.resetCounts();
+    const before = decrypts;
+    const next = await refreshTimelineDay({
+      day,
+      fetchRange: server.fetchRange,
+      groupId,
+      held: first.held,
+      listEpochs: server.listEpochs,
+      now: at(8, 32),
+      serverHours: null,
+      unwrapEpoch: server.unwrapEpoch,
+      userIds,
+      yieldToUi,
+    });
+    expect(server.ranges[0]).toMatchObject({ fromHour: day.start / HOUR_MS });
+    expect(server.ranges[0]?.cursor).toBeUndefined();
+    expect(decrypts - before).toBe(1);
+    await expectSameAsFullLoad(server, next, at(8, 32));
   });
 
   test("drops points the server no longer has", async () => {
@@ -382,10 +413,17 @@ describe("refreshTimelineDay", () => {
     expect(
       first.devices.find((device) => device.deviceId === "alice-phone")?.undecryptable,
     ).toBeGreaterThan(0);
+    const sealedIn = (held: Held) =>
+      [...held.streams.values()]
+        .flatMap(({ hours }) => [...hours.values()].flat())
+        .filter((point) => "sealed" in point && point.sealed !== null).length;
+    const sealedBefore = sealedIn(first.held);
     server.resetCounts();
     const next = await refresh(server, first.held, at(8, 31));
     expect(server.counts().epochLists).toBeGreaterThan(0);
     expect(next.devices.find((device) => device.deviceId === "alice-phone")?.undecryptable).toBe(0);
+    expect(sealedIn(first.held)).toBe(sealedBefore);
+    expect(sealedIn(next.held)).toBe(0);
     await expectSameAsFullLoad(server, next, at(8, 31));
   });
 
