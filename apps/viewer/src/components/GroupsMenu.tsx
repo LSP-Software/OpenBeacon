@@ -77,7 +77,15 @@ export const GroupsMenu = ({ children, data }: { children: React.ReactNode; data
                   className="size-2.5 flex-none rounded-full"
                   style={{ backgroundColor: data.getGroupColor(group.id) }}
                 />
-                <span className="min-w-0 flex-1 truncate">{group.name}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{group.name}</span>
+                  {data.unreadableGroupIds.has(group.id) ? (
+                    <span className="block text-[13px] font-normal text-destructive-text">
+                      This web viewer doesn’t have the encryption key for this group, so it can’t
+                      read locations shared there.
+                    </span>
+                  ) : null}
+                </span>
                 <button
                   type="button"
                   role="switch"

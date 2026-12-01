@@ -54,7 +54,15 @@ export const useNow = (intervalMs: number) => {
 };
 
 export const useMapData = () => {
-  const { api, groups: loadedGroups, keys, reportError, resolveEpochKey, trpc } = useViewer();
+  const {
+    api,
+    epochUnreadable,
+    groups: loadedGroups,
+    keys,
+    reportError,
+    resolveEpochKey,
+    trpc,
+  } = useViewer();
   const queryClient = useQueryClient();
   const settings = useSettings();
   const now = useNow(15_000);
@@ -217,6 +225,19 @@ export const useMapData = () => {
     [groups, nicknames],
   );
 
+  const unreadableGroupIds = useMemo(
+    () =>
+      new Set(
+        groups.flatMap((group) =>
+          group.latestEpochId &&
+          epochUnreadable({ epochId: group.latestEpochId, groupId: group.id })
+            ? [group.id]
+            : [],
+        ),
+      ),
+    [epochUnreadable, groups],
+  );
+
   const hiddenGroupIds = useMemo(
     () => resolveHiddenGroupIds(groups, settings.hiddenGroups),
     [groups, settings.hiddenGroups],
@@ -265,7 +286,12 @@ export const useMapData = () => {
     () => ({
       ...classifyMapPeople({
         groups: shownGroups,
-        keyAccess: new Map(groups.map((group) => [group.id, "available" as const])),
+        keyAccess: new Map(
+          groups.map((group) => [
+            group.id,
+            unreadableGroupIds.has(group.id) ? ("missing" as const) : ("available" as const),
+          ]),
+        ),
         markers,
         now,
         selfUserId,
@@ -282,6 +308,7 @@ export const useMapData = () => {
       selfUserId,
       shownGroups,
       tracking.status,
+      unreadableGroupIds,
     ],
   );
 
@@ -381,6 +408,7 @@ export const useMapData = () => {
     rows,
     shownGroups,
     status: tracking.status,
+    unreadableGroupIds,
   };
 };
 

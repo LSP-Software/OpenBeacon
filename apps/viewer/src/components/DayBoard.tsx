@@ -371,12 +371,24 @@ export const DayBoard = ({
                 : null;
             const selected = person.userId === selectedUserId;
             const notShown = !row && board.notShown.has(person.userId);
+            const cantRead =
+              !row &&
+              !notShown &&
+              data.people.cantRead.some(
+                (item) => item.userId === person.userId && item.reason === "groupKey",
+              );
             return (
               <li key={person.userId} className="flex h-11 items-center border-t border-border">
                 <button
                   type="button"
                   aria-pressed={selected}
-                  aria-label={notShown ? `${person.name}, not shown on this day` : person.name}
+                  aria-label={
+                    notShown
+                      ? `${person.name}, not shown on this day`
+                      : cantRead
+                        ? `${person.name}, can’t read their location`
+                        : person.name
+                  }
                   onClick={() => onSelect(person.userId)}
                   className={`flex h-full w-(--lead) flex-none items-center gap-3 pr-2.5 pl-3 text-left wide:pr-4 wide:pl-4 ${
                     selected ? "bg-container" : ""
@@ -424,6 +436,11 @@ export const DayBoard = ({
                   {notShown ? (
                     <span className="text-[13px] leading-[26px] text-tertiary-text">
                       Not shown on this day
+                    </span>
+                  ) : null}
+                  {cantRead ? (
+                    <span className="text-[13px] leading-[26px] text-destructive-text">
+                      Can’t read their location
                     </span>
                   ) : null}
                 </div>

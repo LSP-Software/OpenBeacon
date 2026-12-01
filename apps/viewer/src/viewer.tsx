@@ -27,9 +27,10 @@ import {
 import { createKeyStore, type ViewerKeys } from "./keyStore.ts";
 import { isNetworkFailure } from "./networkFailure.ts";
 import { createPictureLoader, type PictureLoader, releaseRemovedPictures } from "./pictures.ts";
-import { isPastExpiry, needsRelink, sessionEnded } from "./relink.ts";
+import { EpochKeyUnreadableError, isPastExpiry, needsRelink, sessionEnded } from "./relink.ts";
 import { createViewerSession } from "./session.ts";
 import { keepSettingsInMemory, useSettings, wipeSettings } from "./settings.ts";
+import { createUnreadableEpochs } from "./unreadableEpochs.ts";
 
 const viewerSession = createViewerSession({
   channel: new BroadcastChannel("openbeacon-viewer"),
@@ -37,6 +38,8 @@ const viewerSession = createViewerSession({
   settings: { keepInMemory: keepSettingsInMemory, wipe: wipeSettings },
   storage: localStorage,
 });
+
+const unreadableEpochs = createUnreadableEpochs(localStorage);
 
 let handleQueryError: (error: unknown) => void = () => {};
 
@@ -50,6 +53,7 @@ export const queryClient = new QueryClient({
 const ViewerContext = createContext<{
   api: ViewerApi;
   config: ViewerConfig;
+  epochUnreadable: (epoch: { epochId: string; groupId: string }) => boolean;
   groups: LoadedGroup[];
   keys: ViewerKeys;
   pictures: PictureLoader;
@@ -116,6 +120,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
 
   const relink = useCallback(async (error?: unknown) => {
     if (!(await viewerSession.end({ signOut: !sessionEnded(error) }))) return;
+    if (error instanceof EpochKeyUnreadableError) unreadableEpochs.relinked(error.epochs);
     queryClient.clear();
     history.replaceState(null, "", location.pathname + location.search);
     setState({ kind: "signIn", again: true });
@@ -180,7 +185,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
     });
     const resolveEpochKey = createEpochKeyResolver({ api, keys: state.keys });
     void (async () => {
-      const groups = await tryCatch(loadGroups({ api, resolveEpochKey }));
+      const groups = await tryCatch(loadGroups({ api, resolveEpochKey, unreadableEpochs }));
       if (cancelled) return;
       if (groups.error) {
         if (needsRelink(groups.error)) await relinkRef.current(groups.error);
@@ -233,6 +238,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
     let closed = false;
     const onPageHide = () => {
       if (!viewerSession.closeTab()) return;
+      unreadableEpochs.clear();
       closed = true;
       flushSync(() => setState({ kind: "signIn", again: true }));
       queryClient.clear();
@@ -268,7 +274,10 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
     return () => clearInterval(timer);
   }, [config, signOutState]);
 
-  const signOut = useCallback(() => relink(), [relink]);
+  const signOut = useCallback(() => {
+    unreadableEpochs.clear();
+    return relink();
+  }, [relink]);
 
   if (compatibility) {
     const reload = () => location.reload();
@@ -356,6 +365,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
         value={{
           api: state.api,
           config,
+          epochUnreadable: unreadableEpochs.stopped,
           groups: state.groups,
           keys: state.keys,
           pictures: state.pictures,

@@ -1,8 +1,13 @@
 import { TRPCClientError } from "@trpc/client";
 
 export class EpochKeyUnreadableError extends Error {
-  constructor(groupId: string) {
-    super(`This web viewer can't open the latest key for group ${groupId}.`);
+  readonly epochs: readonly { epochId: string; groupId: string }[];
+
+  constructor(epochs: readonly { epochId: string; groupId: string }[]) {
+    super(
+      `This web viewer can't open the latest key for ${epochs.map(({ groupId }) => `group ${groupId}`).join(", ")}.`,
+    );
+    this.epochs = epochs;
   }
 }
 

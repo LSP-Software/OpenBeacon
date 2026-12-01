@@ -8,6 +8,7 @@ import {
 import type { ViewerApi } from "./api.ts";
 import type { ViewerKeys } from "./keyStore.ts";
 import { EpochKeyUnreadableError } from "./relink.ts";
+import type { UnreadableEpochs } from "./unreadableEpochs.ts";
 
 export const keyMaterial = (keys: ViewerKeys) => {
   const historyKeys = new Map(
@@ -54,22 +55,30 @@ export type EpochKeyResolver = ReturnType<typeof createEpochKeyResolver>;
 export const loadGroups = async ({
   api,
   resolveEpochKey,
+  unreadableEpochs,
 }: {
   api: ViewerApi;
   resolveEpochKey: EpochKeyResolver;
+  unreadableEpochs: UnreadableEpochs;
 }) => {
   const groups = await api.groupMembership.list.query();
-  return Promise.all(
-    groups.map(async (group) => {
-      if (!group.latestEpochId) return { ...group, latestEpochKey: null };
-      const latestEpochKey = await resolveEpochKey({
-        epochId: group.latestEpochId,
-        groupId: group.id,
-      });
-      if (!latestEpochKey) throw new EpochKeyUnreadableError(group.id);
-      return { ...group, latestEpochKey };
-    }),
+  const loaded = await Promise.all(
+    groups.map(async (group) => ({
+      ...group,
+      latestEpochKey: group.latestEpochId
+        ? await resolveEpochKey({ epochId: group.latestEpochId, groupId: group.id })
+        : null,
+    })),
   );
+  const unreadable = loaded.flatMap((group) =>
+    group.latestEpochId && !group.latestEpochKey
+      ? [{ epochId: group.latestEpochId, groupId: group.id }]
+      : [],
+  );
+  const relinkFor = unreadable.filter((epoch) => !unreadableEpochs.stopped(epoch));
+  if (relinkFor.length > 0) throw new EpochKeyUnreadableError(relinkFor);
+  unreadableEpochs.keepOnly(unreadable);
+  return loaded;
 };
 
 export type LoadedGroup = Awaited<ReturnType<typeof loadGroups>>[number];
