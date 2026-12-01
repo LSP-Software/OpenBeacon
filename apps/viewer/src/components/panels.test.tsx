@@ -12,6 +12,7 @@ const family = {
 let groups: (typeof family)[] = [];
 
 mock.module("@tanstack/react-query", () => ({
+  queryOptions: <Options,>(options: Options) => options,
   useInfiniteQuery: (options: RecordedQuery) => {
     recorded.push(options);
     return options.enabled === false
