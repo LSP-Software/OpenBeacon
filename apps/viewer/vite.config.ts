@@ -45,6 +45,8 @@ const bundledAssetLicences = [
   ["Red Hat Display", resolvePackageFile("@fontsource-variable/red-hat-display/LICENSE")],
   ["Map glyphs (Noto)", join(mapAssetsDir, "FONT-LICENSE.txt")],
   ["Map sprites (Protomaps basemaps-assets)", join(mapAssetsDir, "SPRITE-LICENSE.txt")],
+  ["pmtiles", join(import.meta.dirname, "licences/pmtiles-LICENSE.txt")],
+  ["@protomaps/basemaps", join(import.meta.dirname, "licences/protomaps-basemaps-LICENSE.txt")],
 ] as const;
 
 const licences = (): Plugin => ({
@@ -55,12 +57,19 @@ const licences = (): Plugin => ({
     async handler(_, bundle) {
       const file = bundle["licences.txt"];
       if (file?.type !== "asset") throw new Error("Vite didn't write licences.txt.");
-      const sections = await Promise.all(
-        bundledAssetLicences.map(
-          async ([name, path]) => `## ${name}\n\n${(await readFile(path, "utf8")).trim()}\n`,
-        ),
-      );
-      file.source = `${String(file.source).trimEnd()}\n\n${sections.join("\n")}`;
+      let text = `${String(file.source).trimEnd()}\n`;
+      const appended: string[] = [];
+      for (const [name, path] of bundledAssetLicences) {
+        const licence = (await readFile(path, "utf8")).trim();
+        const heading = text.indexOf(`\n## ${name} - `);
+        const headingEnd = heading === -1 ? -1 : text.indexOf("\n", heading + 1);
+        if (headingEnd !== -1 && /^(\n## |\n?$)/.test(text.slice(headingEnd + 1))) {
+          text = `${text.slice(0, headingEnd + 1)}\n${licence}\n${text.slice(headingEnd + 1)}`;
+        } else {
+          appended.push(`## ${name}\n\n${licence}\n`);
+        }
+      }
+      file.source = `${text}\n${appended.join("\n")}`;
     },
   },
 });

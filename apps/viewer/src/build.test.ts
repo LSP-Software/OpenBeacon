@@ -62,6 +62,14 @@ describe("built web viewer", () => {
     ]) {
       expect(licences).toContain(name);
     }
+    const emptySections = licences
+      .split(/^## /m)
+      .slice(1)
+      .filter((section) => section.slice(section.indexOf("\n")).trim() === "")
+      .map((section) => section.split("\n")[0]);
+    expect(emptySections).toEqual([]);
+    expect(licences).toContain("Copyright 2021 Protomaps LLC");
+    expect(licences).toContain("Copyright 2019-2023 Protomaps LLC, Kelso Cartography");
     expect(licences).toContain("SIL Open Font License");
     expect(licences).toContain("Copyright (c) 2017 Mapzen");
     for (const file of ["FONT-LICENSE.txt", "SPRITE-LICENSE.txt"]) {
