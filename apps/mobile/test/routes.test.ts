@@ -121,9 +121,19 @@ test("links from outside the app never open a scanner that hands over keys", asy
     "/account/link-web-viewer",
     "openbeacon:///account/add-device",
     "https://openbeacon.net/account/add-device#scan",
+    "openbeacon:///account//link-web-viewer",
+    "openbeacon://account//link-web-viewer",
+    "openbeacon:///account/./link-web-viewer",
+    "openbeacon:///account/x/../link-web-viewer",
+    "openbeacon:///account//add-device",
+    "openbeacon:///account/link-web-viewer/",
+    "openbeacon:///account/link%2Dweb%2Dviewer",
   ]) {
-    expect(await redirectSystemPath({ path: link, initial: false })).toBe("/account/devices");
-    expect(await redirectSystemPath({ path: link, initial: true })).toBe("/account/devices");
+    for (const initial of [false, true]) {
+      const redirected = await redirectSystemPath({ path: link, initial });
+      expect(redirected).toBe("/account/devices");
+      expect(screenFor(redirected ?? "/")).toBe("account/devices");
+    }
   }
   expect(screenFor("/account/devices")).toBe("account/devices");
   expect(await redirectSystemPath({ path: "openbeacon:///account/devices", initial: false })).toBe(
