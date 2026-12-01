@@ -45,6 +45,26 @@ describe("signed PMTiles sources", () => {
     expect(requested).toEqual([signed("two").url]);
   });
 
+  test("map ranges are read without the session cookie", async () => {
+    const added: PMTiles[] = [];
+    const apply = createSignedPmtilesSources({ add: (tiles) => added.push(tiles) });
+    const credentials: (RequestCredentials | undefined)[] = [];
+    globalThis.fetch = mock(async (_input: string | URL | Request, init?: RequestInit) => {
+      credentials.push(init?.credentials);
+      return new Response(new Uint8Array(4), {
+        status: 206,
+        headers: { "Content-Length": "4", "Content-Range": "bytes 0-3/100" },
+      });
+    }) as unknown as typeof fetch;
+
+    apply(signed("one"));
+    await added[0]?.source.getBytes(0, 4);
+    apply(signed("two"));
+    await added[0]?.source.getBytes(0, 4);
+
+    expect(credentials).toEqual(["omit", "omit"]);
+  });
+
   test("a new archive gets a source of its own", () => {
     const added: PMTiles[] = [];
     const apply = createSignedPmtilesSources({ add: (tiles) => added.push(tiles) });
