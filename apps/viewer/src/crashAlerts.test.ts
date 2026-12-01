@@ -49,6 +49,22 @@ describe("web viewer Crash alerts", () => {
     expect(popupsAt({ alerts, now: crashAt + 10_000 + 2 * 60 * minute + 1 })).toEqual([]);
   });
 
+  test("keep a late alert for two hours after it arrives, not after the crash", () => {
+    const arrived = crashAt + 130 * minute;
+    const alerts = [received(crash("a1"), arrived)];
+    expect(popupsAt({ alerts, now: arrived + 20 * minute }).map((item) => item.key)).toEqual([
+      "bob:a1",
+    ]);
+    expect(popupsAt({ alerts, now: arrived + 2 * 60 * minute + 1 })).toEqual([]);
+  });
+
+  test("keep saying the person is OK for two hours after the I'm OK arrives", () => {
+    const okAt = crashAt + 30 * minute;
+    const alerts = [received(crash("a1"), crashAt + 10_000), received(ok("a1", okAt), okAt)];
+    const later = latestCrashes({ alerts, now: crashAt + 140 * minute, selfUserId: "alice" });
+    expect(later.map((item) => item.ok)).toEqual([{ at: okAt }]);
+  });
+
   test("never show the viewer's own alert", () => {
     const alerts = [received(crash("a1"), crashAt + 10_000, { userId: "alice" })];
     expect(popupsAt({ alerts, now: crashAt + minute })).toEqual([]);

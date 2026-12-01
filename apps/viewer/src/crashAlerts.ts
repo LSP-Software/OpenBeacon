@@ -43,13 +43,13 @@ export const latestCrashes = ({
   now: number;
   selfUserId: string;
 }) => {
-  const { inbox } = receiveCrashAlerts(
-    emptyCrashInbox,
-    alerts
-      .filter((alert) => alert.userId !== selfUserId)
-      .toSorted((first, second) => first.receivedAt - second.receivedAt),
-    now,
-  );
+  const inbox = alerts
+    .filter((alert) => alert.userId !== selfUserId)
+    .toSorted((first, second) => first.receivedAt - second.receivedAt)
+    .reduce(
+      (current, alert) => receiveCrashAlerts(current, [alert], alert.receivedAt).inbox,
+      emptyCrashInbox,
+    );
   return [...new Set(inbox.incidents.map((incident) => incident.userId))].flatMap((userId) => {
     const incident = activeCrashFor(inbox, userId, now);
     return incident ? [incident] : [];
