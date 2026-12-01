@@ -25,15 +25,15 @@ afterAll(async () => {
 
 describe("built web viewer", () => {
   test("has no inline scripts or styles", () => {
-    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
     expect(scripts.length).toBeGreaterThan(0);
     for (const [, attributes, body] of scripts) {
       expect(attributes).toMatch(/\bsrc="\.\/assets\//);
       expect(body?.trim()).toBe("");
     }
-    expect(html).not.toMatch(/<style\b/);
-    expect(html).not.toMatch(/\sstyle=/);
-    expect(html).not.toMatch(/\son[a-z]+=/);
+    expect(html).not.toMatch(/<style\b/i);
+    expect(html).not.toMatch(/\sstyle\s*=/i);
+    expect(html).not.toMatch(/\son[a-z]+\s*=/i);
   });
 
   test("carries a build id before anything loads", () => {

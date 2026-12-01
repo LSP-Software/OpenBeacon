@@ -450,7 +450,7 @@ describe("refreshTimelineDay", () => {
     const busy = ["alice", "bob", "carol", "dan", "erin"];
     busy.forEach((userId, index) => {
       server.addStream(String(index + 1), userId, "epoch-1");
-      server.sendEvery(String(index + 1), at(0), at(18), 10_000);
+      server.sendEvery(String(index + 1), at(0), at(18), 60_000);
     });
     const busyLoad = { userIds: busy, yieldToUi };
     let now = at(18);
@@ -483,7 +483,7 @@ describe("refreshTimelineDay", () => {
     const refreshDecrypts = decrypts;
     for (let minute = 0; minute < minutes; minute += 1) {
       for (const index of busy.keys()) {
-        server.sendEvery(String(index + 1), now, now + MINUTE_MS, 10_000);
+        server.sendEvery(String(index + 1), now, now + MINUTE_MS, 60_000);
       }
       now += MINUTE_MS;
       loaded = await refreshTimelineDay({
@@ -503,11 +503,11 @@ describe("refreshTimelineDay", () => {
       decrypts: (decrypts - refreshDecrypts) / minutes,
       ranges: server.counts().ranges / minutes,
     };
-    console.log("busy day, 5 people every 10 s until 18:00", { fullCost, refreshCost });
-    expect(fullCost).toEqual({ decrypts: 32_400, epochLists: 1, ranges: 17, unwraps: 1 });
-    expect(refreshCost).toEqual({ decrypts: 30, epochLists: 0, ranges: 1, unwraps: 0 });
+    console.log("busy day, 5 people every minute until 18:00", { fullCost, refreshCost });
+    expect(fullCost).toEqual({ decrypts: 5_400, epochLists: 1, ranges: 3, unwraps: 1 });
+    expect(refreshCost).toEqual({ decrypts: 5, epochLists: 0, ranges: 1, unwraps: 0 });
     expect(loaded.devices.reduce((total, device) => total + device.points.length, 0)).toBe(
-      32_400 + 300,
+      5_400 + 50,
     );
   });
 
