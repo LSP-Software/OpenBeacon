@@ -38,7 +38,6 @@ mock.module("@tanstack/react-query", () => ({
   useQuery: () => ({ data: undefined }),
 }));
 mock.module("../components/AppUpdateSheet.tsx", () => ({ AppUpdateSheet: () => null }));
-mock.module("../components/HistoryShareNotice.tsx", () => ({ HistoryShareNotice: () => null }));
 mock.module("../components/LoadingIndicator.tsx", () => ({ LoadingIndicator: () => null }));
 mock.module("../hooks/useAppForeground.ts", () => ({ useAppForeground: () => {} }));
 mock.module("../hooks/useRefetchWhileFocused.ts", () => ({ useRefetchWhileFocused: () => {} }));

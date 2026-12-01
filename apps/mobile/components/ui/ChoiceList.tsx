@@ -56,10 +56,9 @@ const RadioMark = ({ selected }: { selected: boolean }) => {
       className="size-5 items-center justify-center rounded-full border-2"
       style={{ borderColor: color }}
     >
-      <View
-        className="size-2.5 rounded-full"
-        style={{ backgroundColor: selected ? color : "transparent" }}
-      />
+      {selected ? (
+        <View className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
+      ) : null}
     </View>
   );
 };

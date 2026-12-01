@@ -68,6 +68,8 @@ const RootLayout = () => {
                       <Stack.Screen name="onboarding/notifications" />
                       <Stack.Screen name="onboarding/location" />
                       <Stack.Screen name="onboarding/background" />
+                      <Stack.Screen name="onboarding/drives" />
+                      <Stack.Screen name="onboarding/history" />
                       <Stack.Screen name="onboarding/recovery" />
                       <Stack.Screen name="onboarding/app-lock" />
                       <Stack.Screen name="onboarding/done" />
