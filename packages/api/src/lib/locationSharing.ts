@@ -75,7 +75,8 @@ export const getWakeableSharingDeviceIds = async (
       AND EXISTS (SELECT 1 FROM "PushToken" WHERE "PushToken"."deviceId" = "device"."id")
       AND EXISTS (
         SELECT 1 FROM "Session"
-        WHERE "Session"."deviceId" = "device"."id" AND "Session"."expiresAt" > NOW()
+        WHERE "Session"."deviceId" = "device"."id" AND "Session"."kind" = 'PHONE'
+          AND "Session"."expiresAt" > NOW()
       )
   `);
   const now = Date.now();

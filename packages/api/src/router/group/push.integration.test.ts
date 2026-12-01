@@ -806,6 +806,29 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("push wake-ups", 
       expect(kinds).toEqual([`${f.bob}-phone-token:locate`]);
     });
 
+    test("skip a signed-out phone whose web viewer is still signed in, without using up the person's minute", async () => {
+      const f = await setup();
+      await prisma.userDevice.update({
+        where: { id: `${f.bob}-tablet` },
+        data: { revokedAt: new Date() },
+      });
+      await prisma.session.update({
+        where: { id: `${f.bob}-phone-session` },
+        data: { kind: "VIEWER" },
+      });
+      const alice = f.caller(`${f.alice}-phone`, f.alice);
+      await alice.groupTracking.requestUpdate({ userId: f.bob });
+      expect(timers).toEqual([]);
+      expect(await f.updateRequests()).toEqual([]);
+      await prisma.session.update({
+        where: { id: `${f.bob}-phone-session` },
+        data: { kind: "PHONE" },
+      });
+      await alice.groupTracking.requestUpdate({ userId: f.bob });
+      await runTimers(1_000);
+      expect(kinds).toEqual([`${f.bob}-phone-token:locate`]);
+    });
+
     test("wake a person once a minute across servers, whoever asks", async () => {
       const f = await setup();
       await f.caller(`${f.alice}-phone`, f.alice).groupTracking.requestUpdate({ userId: f.dave });
