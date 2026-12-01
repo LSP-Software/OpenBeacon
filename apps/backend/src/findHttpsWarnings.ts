@@ -1,9 +1,4 @@
-const isLocalDevelopmentHost = (hostname: string) =>
-  hostname === "localhost" ||
-  hostname.endsWith(".localhost") ||
-  hostname === "[::1]" ||
-  hostname === "10.0.2.2" ||
-  /^127\.\d+\.\d+\.\d+$/.test(hostname);
+import { isLocalDevelopmentHost } from "@openbeacon/schemas";
 
 export const findHttpsWarnings = (urls: {
   BETTER_AUTH_URL: string;

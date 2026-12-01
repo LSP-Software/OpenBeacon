@@ -1,5 +1,10 @@
 export { DeviceIcon, GroupRole, HistoryShare, NotificationType } from "./enums.ts";
-import { optionalEnvString, serverNameSchema, viewerOriginSchema } from "./env.ts";
+import {
+  isLocalDevelopmentHost,
+  optionalEnvString,
+  serverNameSchema,
+  viewerOriginSchema,
+} from "./env.ts";
 export {
   historyShareSchema,
   setGroupHistoryShareSchema,
@@ -182,6 +187,7 @@ export {
   reEncryptPlacesSchema,
   recentPlaceTransitionsSchema,
   serverNameSchema,
+  isLocalDevelopmentHost,
   viewerOriginSchema,
   setDriveAlertMuteSchema,
   setPlaceAlertMuteSchema,

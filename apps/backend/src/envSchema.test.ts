@@ -60,8 +60,41 @@ test("keeps only the origin of VIEWER_ORIGIN and treats blank as unset", () => {
   expect(schema.parse(undefined)).toBeUndefined();
   expect(schema.parse("")).toBeUndefined();
   expect(schema.parse("https://Viewer.OpenBeacon.net/")).toBe("https://viewer.openbeacon.net");
-  expect(schema.parse("https://viewer.example:8443/path")).toBe("https://viewer.example:8443");
+  expect(schema.parse("https://viewer.example:8443")).toBe("https://viewer.example:8443");
   expect(() => schema.parse("ftp://viewer.example")).toThrow();
+});
+
+test("takes VIEWER_ORIGIN only as one exact https origin, or http on a localhost address", () => {
+  const schema = envSchema.VIEWER_ORIGIN;
+  for (const origin of [
+    "http://localhost:5173",
+    "http://viewer.localhost",
+    "http://127.0.0.1:5173",
+    "http://[::1]:5173",
+    "https://192.168.1.20:8443",
+  ]) {
+    expect({ origin, valid: schema.safeParse(origin).success }).toEqual({ origin, valid: true });
+  }
+  for (const origin of [
+    "https://*.example.com",
+    "https://*",
+    "https://%2A.example.com",
+    "https://viewer.example.com/viewer",
+    "https://viewer.example:8443/path",
+    "https://viewer.example.com/?tab=map",
+    "https://viewer.example.com/#map",
+    "https://user:password@viewer.example.com",
+    "http://viewer.example.com",
+    "http://192.168.1.20:5173",
+  ]) {
+    expect({ origin, valid: schema.safeParse(origin).success }).toEqual({ origin, valid: false });
+  }
+  expect(schema.safeParse("https://*.example.com").error?.issues[0]?.message).toBe(
+    "VIEWER_ORIGIN must be an origin such as https://viewer.example.com, with no path or wildcard",
+  );
+  expect(schema.safeParse("http://viewer.example.com").error?.issues[0]?.message).toBe(
+    "VIEWER_ORIGIN must use https unless it's a localhost address",
+  );
 });
 
 test("listens on an IPv4 or IPv6 address", () => {
