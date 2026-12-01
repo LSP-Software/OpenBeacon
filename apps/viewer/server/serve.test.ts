@@ -143,6 +143,15 @@ describe("web viewer server", () => {
     }
   });
 
+  test("asks browsers to keep using HTTPS only on the hosted service", async () => {
+    for (const path of ["/", "/config.json", "/missing"]) {
+      expect((await get(hosted, path)).headers.get("Strict-Transport-Security")).toBe(
+        "max-age=31536000",
+      );
+      expect((await get(selfHosted, path)).headers.has("Strict-Transport-Security")).toBe(false);
+    }
+  });
+
   test("caches hashed assets for good and checks the page every time", async () => {
     const page = await get(hosted, "/");
     expect(await page.text()).toContain("<title>viewer</title>");

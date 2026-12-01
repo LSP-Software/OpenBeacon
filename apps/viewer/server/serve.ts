@@ -51,14 +51,15 @@ export const createViewerHandler = async ({
   if (index) files.set("/", index);
 
   const server = settings.OPENBEACON_SERVER_URL;
-  const config = JSON.stringify({ server, selfHosted: server !== "https://api.openbeacon.net" });
+  const selfHosted = server !== "https://api.openbeacon.net";
+  const config = JSON.stringify({ server, selfHosted });
   const securityHeaders = {
     "Content-Security-Policy": `${contentSecurityPolicy([server, ...settings.OPENBEACON_STORAGE_ORIGINS])}; frame-ancestors 'none'`,
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     "Referrer-Policy": "no-referrer",
-    "Strict-Transport-Security": "max-age=31536000",
+    ...(selfHosted ? {} : { "Strict-Transport-Security": "max-age=31536000" }),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
   };
