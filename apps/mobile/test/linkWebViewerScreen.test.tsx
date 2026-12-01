@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, setSystemTime, test } from "bun:test";
 import {
   createDeviceKeyPair,
   createHistoryKeyPair,
@@ -191,6 +191,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setSystemTime();
   if (root) await act(async () => root?.unmount());
   root = null;
 });
@@ -351,4 +352,19 @@ test("the in-app opening is used once and only by the scanner it was meant for",
   openScannerFromApp("linkWebViewer");
   expect(takeScannerOpening("linkWebViewer")).toBe(true);
   expect(takeScannerOpening("linkWebViewer")).toBe(false);
+});
+
+test("an in-app opening that was never used expires after a moment", async () => {
+  setSystemTime(new Date("2026-12-01T12:00:00Z"));
+  openScannerFromApp("linkWebViewer");
+  setSystemTime(new Date("2026-12-01T12:00:01.900Z"));
+  expect(takeScannerOpening("linkWebViewer")).toBe(true);
+
+  openScannerFromApp("linkWebViewer");
+  setSystemTime(new Date("2026-12-01T12:00:04Z"));
+  root = createRoot();
+  await act(async () => root?.render(<LinkWebViewerScreen />));
+
+  expect(root?.container.queryAll((item) => item.type === "mock-camera")).toHaveLength(0);
+  expect(dismissedTo).toEqual(["/account/devices"]);
 });

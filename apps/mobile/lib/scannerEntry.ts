@@ -3,14 +3,14 @@ import { useEffect, useState } from "react";
 
 type Scanner = "addDevice" | "linkWebViewer";
 
-let opening: Scanner | null = null;
+let opening: { scanner: Scanner; at: number } | null = null;
 
 export const openScannerFromApp = (scanner: Scanner) => {
-  opening = scanner;
+  opening = { scanner, at: Date.now() };
 };
 
 export const takeScannerOpening = (scanner: Scanner) => {
-  const opened = opening === scanner;
+  const opened = opening?.scanner === scanner && Date.now() - opening.at < 2_000;
   opening = null;
   return opened;
 };
