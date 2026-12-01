@@ -47,4 +47,5 @@ export const signOutViewerSchema = z.object({
 export const collectViewerLinkSchema = z.object({
   linkId: z.uuid().toLowerCase(),
   collectToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  sharedComputer: z.boolean().optional(),
 });

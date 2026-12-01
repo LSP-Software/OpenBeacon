@@ -107,11 +107,13 @@ const collect = async ({
   cookie,
   linkId,
   origin = server,
+  sharedComputer,
 }: {
   collectToken: string;
   cookie?: string;
   linkId: string;
   origin?: string;
+  sharedComputer?: boolean;
 }) => {
   const response = await viewerAuth.handler(
     new Request(`${authUrl}/viewer-link/collect`, {
@@ -122,7 +124,7 @@ const collect = async ({
         "user-agent": chromeOnWindows,
         ...(cookie ? { cookie } : {}),
       },
-      body: JSON.stringify({ collectToken, linkId }),
+      body: JSON.stringify({ collectToken, linkId, sharedComputer }),
     }),
   );
   const body = (await response.json()) as
@@ -140,7 +142,14 @@ const collect = async ({
         userId: string;
       };
   await settle();
-  return { body, setCookie: response.headers.get("set-cookie"), status: response.status };
+  return {
+    body,
+    sessionCookie: response.headers
+      .getSetCookie()
+      .find((cookie) => cookie.includes("session_token=")),
+    setCookie: response.headers.get("set-cookie"),
+    status: response.status,
+  };
 };
 
 let accountCounter = 0;
@@ -318,6 +327,61 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     expect(
       (await call({ path: "viewerLink.upload", cookie, input: sealFor(account, request) })).error,
     ).toMatchObject({ code: "FORBIDDEN", message: "A web viewer can only read." });
+  });
+
+  test("gives a shared computer a 12-hour Viewer session and a cookie that ends with the browser", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    const collected = await collect({ ...request, sharedComputer: true });
+
+    if (!collected.body.linked) throw new Error("The link wasn't collected.");
+    const session = await prisma.session.findFirstOrThrow({
+      where: { userId: account.userId, kind: "VIEWER" },
+    });
+    expect(session.expiresAt.getTime() - session.createdAt.getTime()).toBe(12 * 60 * 60_000);
+    expect(new Date(collected.body.expiresAt).getTime()).toBe(session.expiresAt.getTime());
+    expect(collected.sessionCookie).toBeDefined();
+    expect(collected.sessionCookie).not.toMatch(/max-age|expires/i);
+  });
+
+  test("gives a computer that isn't shared the usual 30-day session and cookie", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    const collected = await collect({ ...request, sharedComputer: false });
+
+    if (!collected.body.linked) throw new Error("The link wasn't collected.");
+    const session = await prisma.session.findFirstOrThrow({
+      where: { userId: account.userId, kind: "VIEWER" },
+    });
+    expect(session.expiresAt.getTime() - session.createdAt.getTime()).toBe(30 * 24 * 60 * 60_000);
+    expect(collected.sessionCookie).toContain("Max-Age=2592000");
+  });
+
+  test("refuses a shared computer's Viewer session after 12 hours, however much it was used", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+    const collected = await collect({ ...request, sharedComputer: true });
+    const cookie = collected.sessionCookie?.split(";")[0] ?? "";
+    const session = await prisma.session.findFirstOrThrow({
+      where: { userId: account.userId, kind: "VIEWER" },
+    });
+
+    const twelveHoursLater = session.createdAt.getTime() + 12 * 60 * 60_000;
+    setSystemTime(new Date(twelveHoursLater - 60_000));
+    expect((await call({ path: "groupMembership.list", cookie })).error).toBeNull();
+    expect(
+      (await prisma.session.findUniqueOrThrow({ where: { id: session.id } })).expiresAt,
+    ).toEqual(session.expiresAt);
+
+    setSystemTime(new Date(twelveHoursLater + 60_000));
+    expect((await call({ path: "groupMembership.list", cookie })).error).toMatchObject({
+      code: "UNAUTHORIZED",
+    });
   });
 
   test("hands the session over only once", async () => {

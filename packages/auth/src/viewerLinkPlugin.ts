@@ -8,6 +8,7 @@ import { setSessionCookie } from "better-auth/cookies";
 import type { SecurityAlerts } from "./securityAlerts.ts";
 
 export const viewerSessionLifetimeMs = 30 * 24 * 60 * 60_000;
+export const sharedComputerViewerSessionLifetimeMs = 12 * 60 * 60_000;
 export const viewerLinkCollectPath = "/viewer-link/collect";
 
 export const viewerLinkPlugin = (securityAlerts: SecurityAlerts | null) =>
@@ -72,9 +73,13 @@ export const viewerLinkPlugin = (securityAlerts: SecurityAlerts | null) =>
             { kind: SessionKind.VIEWER, deviceId: device.id },
             true,
           );
-          await setSessionCookie(ctx, { session, user }, false, {
-            maxAge: viewerSessionLifetimeMs / 1000,
-          });
+          const sharedComputer = ctx.body.sharedComputer === true;
+          await setSessionCookie(
+            ctx,
+            { session, user },
+            sharedComputer,
+            sharedComputer ? {} : { maxAge: viewerSessionLifetimeMs / 1000 },
+          );
           securityAlerts?.send(
             device.userId,
             {

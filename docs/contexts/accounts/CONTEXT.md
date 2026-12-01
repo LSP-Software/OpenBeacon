@@ -21,7 +21,7 @@ The read-only website that shows a person's live map, Timeline, Places and Histo
 _Avoid_: Web app, dashboard, web client
 
 **Viewer session**:
-A Session a phone creates for a Web viewer. It uses that phone's device, can only read, and lasts 30 days with no refresh. It ends when it signs out, when a phone signs it out in Account › Devices, with Sign out other sessions, a password change or reset, removing the phone or a Recovery reset. Signing the phone out doesn't end it. A Viewer session whose phone was removed or reset gets `VIEWER_RELINK_NEEDED`, and the Web viewer asks to be linked again.
+A Session a phone creates for a Web viewer. It uses that phone's device, can only read, and lasts 30 days with no refresh, or 12 hours if the browser was marked as a shared computer, with a cookie that ends when the browser closes. It ends when it signs out, when a phone signs it out in Account › Devices, with Sign out other sessions, a password change or reset, removing the phone or a Recovery reset. Signing the phone out doesn't end it. A Viewer session whose phone was removed or reset gets `VIEWER_RELINK_NEEDED`, and the Web viewer asks to be linked again.
 _Avoid_: Web session, browser login
 
 **Viewer link**:

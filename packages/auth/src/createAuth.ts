@@ -27,6 +27,7 @@ import { getPublicUrl } from "./publicUrl.ts";
 import type { SecurityAlerts } from "./securityAlerts.ts";
 import { checkSignInCode } from "./signInCodeGate.ts";
 import {
+  sharedComputerViewerSessionLifetimeMs,
   viewerLinkCollectPath,
   viewerLinkPlugin,
   viewerSessionLifetimeMs,
@@ -194,12 +195,16 @@ export const createAuth = ({
               });
             }
             const createdAt = await readDatabaseTime(db);
+            const viewerLifetimeMs =
+              context?.path === viewerLinkCollectPath && context.body?.sharedComputer === true
+                ? sharedComputerViewerSessionLifetimeMs
+                : viewerSessionLifetimeMs;
             return {
               data: {
                 ...session,
                 createdAt,
                 ...(session["kind"] === SessionKind.VIEWER
-                  ? { expiresAt: new Date(createdAt.getTime() + viewerSessionLifetimeMs) }
+                  ? { expiresAt: new Date(createdAt.getTime() + viewerLifetimeMs) }
                   : {}),
               },
             };
