@@ -91,6 +91,57 @@ describe("decrypted pictures", () => {
     revoked.mockRestore();
   });
 
+  test("a picture decrypted twice at once keeps only the newer copy", async () => {
+    const revoked = spyOn(URL, "revokeObjectURL");
+    const epochKey = generateGroupEpochKey();
+    const { blob, key } = encryptImage({
+      bytes,
+      fileName: fileA,
+      ownerId: groupId,
+      purpose: "group-image",
+    });
+    const wrapped = () =>
+      encryptImageKey({
+        epochId,
+        epochKey,
+        fileName: fileA,
+        groupId,
+        imageKey: key,
+        kind: "group-image-key",
+        ownerId: groupId,
+        senderDeviceId: "device-1",
+      });
+    let finishDownloads = () => {};
+    const downloadsFinished = new Promise<void>((resolve) => {
+      finishDownloads = resolve;
+    });
+    const loader = createPictureLoader({
+      download: async () => {
+        await downloadsFinished;
+        return blob;
+      },
+      resolveEpochKey: async () => epochKey,
+    });
+    const loadWith = (imageKey: ReturnType<typeof wrapped>) =>
+      loader.load({
+        groups: [{ id: groupId, image: urlFor(fileA), imageKey, members: [] }],
+        url: urlFor(fileA),
+      });
+
+    const loads = [loadWith(wrapped()), loadWith(wrapped())];
+    finishDownloads();
+    const uris = (await Promise.all(loads)).flatMap((result) =>
+      result.status === "ready" ? [result.uri] : [],
+    );
+    const kept = await loadWith(wrapped());
+    const keptUri = kept.status === "ready" ? kept.uri : "";
+
+    expect(uris).toHaveLength(2);
+    expect(uris).toContain(keptUri);
+    expect(revoked.mock.calls.map(([uri]) => uri)).toEqual(uris.filter((uri) => uri !== keptUri));
+    revoked.mockRestore();
+  });
+
   test("signing out frees every picture", async () => {
     const revoked = spyOn(URL, "revokeObjectURL");
     const { load, loader } = pictureLoader();
