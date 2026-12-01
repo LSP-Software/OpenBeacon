@@ -770,6 +770,28 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     ]);
   });
 
+  test("Sign out other sessions counts live web viewers but not ended ones, and deletes both", async () => {
+    const account = await createAccount();
+    await prisma.session.deleteMany({
+      where: { userId: account.userId, id: { not: account.phone.sessionId } },
+    });
+    await createViewerSession({ userId: account.userId, deviceId: account.phone.deviceId });
+    const ended = await createViewerSession({
+      userId: account.userId,
+      deviceId: account.phone.deviceId,
+    });
+    await prisma.session.update({ where: { id: ended.id }, data: { deviceId: null } });
+
+    const signedOut = await call({
+      path: "account.signOutOtherSessions",
+      cookie: account.phone.cookie,
+      deviceId: account.phone.deviceId,
+    });
+
+    expect(signedOut.data).toEqual({ signedOut: 1 });
+    expect(await viewerSessions(account.userId)).toEqual([]);
+  });
+
   test("signing a web viewer out from a phone ends its session at once", async () => {
     const account = await createAccount();
     const request = createViewerLinkRequest({ server });

@@ -1,4 +1,5 @@
-import { type Prisma, type PrismaClient, SessionKind } from "@openbeacon/database";
+import { Prisma, type PrismaClient, SessionKind } from "@openbeacon/database";
+import { tryCatch } from "@openbeacon/shared";
 import { TRPCError } from "@trpc/server";
 import { ReasonError } from "./reasonError.ts";
 
@@ -40,7 +41,7 @@ export const viewerRequestDevice = async ({
   session,
   now = new Date(),
 }: {
-  db: Pick<PrismaClient, "session" | "userDevice">;
+  db: Pick<PrismaClient, "$executeRaw" | "userDevice">;
   session: {
     id: string;
     userId: string;
@@ -62,13 +63,15 @@ export const viewerRequestDevice = async ({
   if (!device) return null;
   const lastUsedBefore = new Date(now.getTime() - 60 * 60_000);
   if (!session.lastUsedAt || session.lastUsedAt <= lastUsedBefore) {
-    await db.session.updateMany({
-      where: {
-        id: session.id,
-        OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: lastUsedBefore } }],
-      },
-      data: { lastUsedAt: now },
-    });
+    const used = await tryCatch(
+      db.$executeRaw(
+        Prisma.sql`UPDATE "Session" SET "lastUsedAt" = (clock_timestamp() AT TIME ZONE 'UTC')
+          WHERE id = ${session.id}
+            AND ("lastUsedAt" IS NULL
+              OR "lastUsedAt" <= (clock_timestamp() AT TIME ZONE 'UTC') - INTERVAL '1 hour')`,
+      ),
+    );
+    if (used.error) console.error("[viewer-sessions] failed to record when a web viewer was used");
   }
   return device.id;
 };

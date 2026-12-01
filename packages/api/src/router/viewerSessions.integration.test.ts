@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, setSystemTime, test } from "bun:
 import { auth } from "@openbeacon/auth";
 import { createViewerSession } from "@openbeacon/auth/testing";
 import { createIntegrationTestCache } from "@openbeacon/cache/integration";
-import { prisma } from "@openbeacon/database";
+import { prisma, readDatabaseTime } from "@openbeacon/database";
 import {
   createDeviceKeyPair,
   createHistoryKeyPair,
@@ -401,26 +401,39 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer sessions"
     expect((await readGroupMap(account)).error).toBeNull();
   });
 
-  test("move their own last used time at most hourly and never the phone's last seen time", async () => {
+  test("move their own last used time at most hourly by the database clock, never the phone's last seen time", async () => {
     const account = await createAccount();
     const { lastSeenAt } = await prisma.userDevice.findUniqueOrThrow({
       where: { id: account.deviceId },
     });
     const lastUsedAt = async () =>
       (await prisma.session.findUniqueOrThrow({ where: { id: account.viewer.id } })).lastUsedAt;
-    const start = Date.now();
+    const setLastUsed = async (minutesAgo: number) => {
+      const lastUsed = new Date((await readDatabaseTime(prisma)).getTime() - minutesAgo * 60_000);
+      await prisma.session.update({
+        where: { id: account.viewer.id },
+        data: { lastUsedAt: lastUsed },
+      });
+      return lastUsed;
+    };
 
+    setSystemTime(new Date(Date.now() + 2 * day));
+    const before = await readDatabaseTime(prisma);
     expect((await readGroupMap(account)).error).toBeNull();
-    const firstUse = await lastUsedAt();
-    expect(firstUse).not.toBeNull();
+    const after = await readDatabaseTime(prisma);
+    const firstUse = (await lastUsedAt())?.getTime() ?? 0;
+    expect(firstUse).toBeGreaterThanOrEqual(before.getTime());
+    expect(firstUse).toBeLessThanOrEqual(after.getTime() + 1);
+    setSystemTime();
 
-    setSystemTime(new Date(start + 59 * 60_000));
+    const recent = await setLastUsed(59);
     expect((await readGroupMap(account)).error).toBeNull();
-    expect(await lastUsedAt()).toEqual(firstUse);
+    expect(await lastUsedAt()).toEqual(recent);
 
-    setSystemTime(new Date(start + 61 * 60_000));
+    await setLastUsed(61);
+    const stale = await readDatabaseTime(prisma);
     expect((await readGroupMap(account)).error).toBeNull();
-    expect((await lastUsedAt())?.getTime()).toBeGreaterThan(firstUse?.getTime() ?? 0);
+    expect((await lastUsedAt())?.getTime()).toBeGreaterThanOrEqual(stale.getTime());
 
     expect(
       (await prisma.userDevice.findUniqueOrThrow({ where: { id: account.deviceId } })).lastSeenAt,
