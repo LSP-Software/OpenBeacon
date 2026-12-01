@@ -1,6 +1,8 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloseIcon } from "./icons.tsx";
+
+const phoneQuery = "(max-width: 719.98px)";
 
 export const Panel = ({
   actions,
@@ -16,6 +18,9 @@ export const Panel = ({
   wide?: boolean;
 }) => {
   const navigate = useNavigate();
+  const sectionRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [opener] = useState(() => document.activeElement);
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -25,8 +30,39 @@ export const Panel = ({
     return () => removeEventListener("keydown", closeOnEscape);
   }, [navigate]);
 
+  useEffect(() => {
+    const section = sectionRef.current;
+    const behind = [...(section?.parentElement?.children ?? [])].filter(
+      (element): element is HTMLElement => element !== section && element instanceof HTMLElement,
+    );
+    const media = matchMedia(phoneQuery);
+    const apply = () => {
+      for (const element of behind) element.inert = media.matches;
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => {
+      media.removeEventListener("change", apply);
+      for (const element of behind) element.inert = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        (document.activeElement === document.body || document.activeElement === null)
+      ) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [opener]);
+
   return (
     <section
+      ref={sectionRef}
       aria-label={title}
       className={`fixed inset-0 z-10 flex flex-col overflow-auto bg-background wide:absolute wide:inset-auto wide:top-[72px] wide:overflow-hidden wide:rounded-xl wide:bg-card wide:shadow-lift ${
         side === "left"
@@ -35,7 +71,13 @@ export const Panel = ({
       }`}
     >
       <header className="flex flex-none items-center justify-between border-b border-border py-2 pr-2 pl-4 wide:border-b-0">
-        <h1 className="font-display text-xl font-semibold">{title}</h1>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-display text-xl font-semibold outline-none"
+        >
+          {title}
+        </h1>
         {actions ? <div className="mr-1 ml-auto hidden wide:block">{actions}</div> : null}
         <Link
           to="/"

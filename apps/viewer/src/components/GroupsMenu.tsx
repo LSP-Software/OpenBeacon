@@ -9,7 +9,11 @@ export const GroupsMenu = ({ children, data }: { children: React.ReactNode; data
   const [open, setOpen] = useState(false);
   const settings = useSettings();
   const menuRef = useRef<HTMLDivElement>(null);
-  useEscape(open, () => setOpen(false));
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useEscape(open, () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  });
   const canHide = data.groups.length > 1;
   const shownColors = [
     ...new Set(
@@ -35,9 +39,9 @@ export const GroupsMenu = ({ children, data }: { children: React.ReactNode; data
           <Mark size={22} />
         </span>
         <button
+          ref={buttonRef}
           type="button"
           aria-expanded={open}
-          aria-haspopup="true"
           onClick={() => setOpen((current) => !current)}
           className="flex h-9 items-center gap-2 font-display text-[17px] font-semibold"
         >
@@ -60,7 +64,7 @@ export const GroupsMenu = ({ children, data }: { children: React.ReactNode; data
         </div>
       </div>
       {open ? (
-        <ul className="mt-2 min-w-[280px] rounded-xl bg-card p-1.5 shadow-lift">
+        <ul className="mt-2 max-h-[60dvh] min-w-[280px] overflow-auto rounded-xl bg-card p-1.5 shadow-lift">
           {data.groups.map((group) => {
             const shown = !data.hiddenGroupIds.has(group.id);
             return (

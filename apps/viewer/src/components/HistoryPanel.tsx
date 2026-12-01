@@ -38,7 +38,11 @@ const GroupPicker = ({
   const { data } = useFrame();
   const [open, setOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
-  useEscape(open, () => setOpen(false));
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useEscape(open, () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  });
   const group = data.groups.find((item) => item.id === groupId);
 
   useEffect(() => {
@@ -55,9 +59,9 @@ const GroupPicker = ({
   return (
     <div ref={pickerRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         aria-expanded={open}
-        aria-haspopup="true"
         aria-label={`Group: ${group?.name ?? ""}`}
         disabled={data.groups.length < 2}
         onClick={() => setOpen((current) => !current)}
@@ -76,7 +80,7 @@ const GroupPicker = ({
         ) : null}
       </button>
       {open ? (
-        <ul className="absolute top-10 left-0 z-20 min-w-[240px] rounded-xl bg-card p-1.5 shadow-lift wide:right-0 wide:left-auto">
+        <ul className="absolute top-10 left-0 z-20 max-h-[60dvh] min-w-[240px] overflow-auto rounded-xl bg-card p-1.5 shadow-lift wide:right-0 wide:left-auto">
           {data.groups.map((item) => (
             <li key={item.id}>
               <button
@@ -85,6 +89,7 @@ const GroupPicker = ({
                 onClick={() => {
                   onChange(item.id);
                   setOpen(false);
+                  buttonRef.current?.focus();
                 }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-semibold hover:bg-tint ${
                   item.id === groupId ? "bg-tint" : ""
@@ -126,6 +131,7 @@ export const HistoryPanel = () => {
   const history = useInfiniteQuery({
     queryKey: ["viewerHistory", groupId, category],
     enabled: groupId !== "",
+    refetchInterval: 60_000,
     initialPageParam: null,
     queryFn: ({
       pageParam,
@@ -163,6 +169,7 @@ export const HistoryPanel = () => {
   const crashAlerts = useQuery({
     queryKey: ["viewerCrashAlerts", groupId],
     enabled: groupId !== "" && category === null,
+    refetchInterval: 60_000,
     queryFn: async () =>
       (
         await openCrashAlerts({
@@ -183,10 +190,9 @@ export const HistoryPanel = () => {
   ) : null;
 
   const filterBar = (
-    <div
-      role="tablist"
+    <fieldset
       aria-label="Filter history"
-      className="flex flex-none gap-4 overflow-x-auto border-b border-border px-4"
+      className="flex min-w-0 flex-none gap-4 overflow-x-auto border-b border-border px-4"
     >
       {historyFilters.map((filter) => {
         const selected = filter.category === category;
@@ -194,8 +200,7 @@ export const HistoryPanel = () => {
           <button
             key={filter.label}
             type="button"
-            role="tab"
-            aria-selected={selected}
+            aria-pressed={selected}
             onClick={() => setCategory(filter.category)}
             className={`border-b-2 py-2 whitespace-nowrap ${
               selected
@@ -207,7 +212,7 @@ export const HistoryPanel = () => {
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 
   const tryAgain = (
@@ -222,6 +227,13 @@ export const HistoryPanel = () => {
   );
 
   const body = () => {
+    if (groupId === "") {
+      return (
+        <p className="py-6 text-center text-tertiary-text">
+          You’re not in any groups yet. Join or create one in the app.
+        </p>
+      );
+    }
     if (history.isPending) {
       return (
         <p className="flex justify-center py-6">
@@ -409,7 +421,7 @@ export const HistoryPanel = () => {
 
   return (
     <Panel title="History" side="left" wide actions={groupPicker}>
-      {filterBar}
+      {groupId === "" ? null : filterBar}
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">{body()}</div>
     </Panel>
   );

@@ -13,6 +13,11 @@ export const PlacesPanel = () => {
   return (
     <Panel title="Places" side="left">
       <div className="min-h-0 flex-1 overflow-auto pb-4">
+        {data.groups.length === 0 ? (
+          <p className="px-4 py-6 text-center text-tertiary-text">
+            You’re not in any groups yet. Join or create one in the app.
+          </p>
+        ) : null}
         {data.shownGroups.map((group) => {
           const index = data.groups.findIndex((item) => item.id === group.id);
           const places = data.places[index];

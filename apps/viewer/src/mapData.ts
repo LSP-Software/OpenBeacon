@@ -82,6 +82,7 @@ export const useMapData = () => {
   const nicknames = useQueries({
     queries: groups.map((group) => ({
       queryKey: ["viewerNicknames", group.id],
+      refetchInterval: PERSONAL_DATA_STALE_MS,
       staleTime: PERSONAL_DATA_STALE_MS,
       queryFn: async () => {
         const records = await api.groupMembership.nicknames.query({ groupId: group.id });
@@ -107,6 +108,7 @@ export const useMapData = () => {
 
   const { data: colors } = useQuery({
     queryKey: ["viewerGroupColors"],
+    refetchInterval: PERSONAL_DATA_STALE_MS,
     staleTime: PERSONAL_DATA_STALE_MS,
     queryFn: async () => {
       const records = await api.groupMembership.colors.query();
@@ -130,6 +132,10 @@ export const useMapData = () => {
   const placeResults = useQueries({
     queries: groups.map((group) => ({
       queryKey: ["viewerPlaces", group.id],
+      refetchInterval: (query: { state: { data: GroupPlace[] | undefined } }) =>
+        query.state.data?.some((place) => !place.geometry)
+          ? PERSONAL_DATA_STALE_MS
+          : PLACES_STALE_MS,
       staleTime: PLACES_STALE_MS,
       queryFn: async (): Promise<GroupPlace[]> => {
         const list = await api.groupPlaces.list.query({ groupId: group.id });
@@ -158,9 +164,10 @@ export const useMapData = () => {
   const places = placeResults.data;
 
   const memberDeviceLists = useQueries({
-    queries: groups.map((group) =>
-      trpc.groupMembership.listMemberDevices.queryOptions({ groupId: group.id }),
-    ),
+    queries: groups.map((group) => ({
+      ...trpc.groupMembership.listMemberDevices.queryOptions({ groupId: group.id }),
+      refetchInterval: PERSONAL_DATA_STALE_MS,
+    })),
     combine: (results) => results.map((result) => result.data),
   });
   const memberDevices = useMemo(
