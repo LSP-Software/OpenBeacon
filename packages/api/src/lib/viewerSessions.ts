@@ -79,5 +79,5 @@ export const endViewerSessions = (
 ) =>
   tx.session.updateMany({
     where: { ...where, kind: SessionKind.VIEWER },
-    data: { deviceId: null },
+    data: { deviceId: null, ipAddress: null, userAgent: null },
   });

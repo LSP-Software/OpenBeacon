@@ -141,6 +141,18 @@ const readGroupMap = (account: Awaited<ReturnType<typeof createAccount>>) =>
 
 const relinkNeeded = { code: "UNAUTHORIZED", reason: "VIEWER_RELINK_NEEDED" };
 
+const recordBrowser = (sessionIds: string[]) =>
+  prisma.session.updateMany({
+    where: { id: { in: sessionIds } },
+    data: { ipAddress: "203.0.113.7", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+  });
+
+const endedViewers = (sessionIds: string[]) =>
+  prisma.session.findMany({
+    where: { id: { in: sessionIds } },
+    select: { deviceId: true, ipAddress: true, userAgent: true },
+  });
+
 const historyKeyInput = (phrase: RecoveryPhrase, userId: string, version: number) => {
   const historyKey = createHistoryKeyPair();
   return {
@@ -288,6 +300,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer sessions"
   test("ask to link again once the phone that linked them is removed", async () => {
     const account = await createAccount();
     const other = await createViewerSession({ userId: account.userId, deviceId: account.deviceId });
+    await recordBrowser([account.viewer.id, other.id]);
 
     const removed = await call({
       path: "account.removeThisDevice",
@@ -301,6 +314,10 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer sessions"
     expect(
       (await call({ path: "groupMembership.list", cookie: other.cookie })).error,
     ).toMatchObject(relinkNeeded);
+    expect(await endedViewers([account.viewer.id, other.id])).toEqual([
+      { deviceId: null, ipAddress: null, userAgent: null },
+      { deviceId: null, ipAddress: null, userAgent: null },
+    ]);
   });
 
   test("ask to link again once the phone's device row is deleted", async () => {
@@ -337,6 +354,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer sessions"
       ).error,
     ).toBeNull();
     expect((await readGroupMap(account)).error).toBeNull();
+    await recordBrowser([account.viewer.id]);
 
     const newPhrase = generateRecoveryPhrase();
     const reset = await phone("accountRecovery.reset", {
@@ -347,6 +365,9 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer sessions"
     expect(reset.error).toBeNull();
 
     expect((await readGroupMap(account)).error).toMatchObject(relinkNeeded);
+    expect(await endedViewers([account.viewer.id])).toEqual([
+      { deviceId: null, ipAddress: null, userAgent: null },
+    ]);
     expect((await phone("groupMembership.list")).error).toBeNull();
   });
 
