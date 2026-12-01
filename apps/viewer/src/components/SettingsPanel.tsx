@@ -92,6 +92,14 @@ export const SettingsPanel = () => {
             Sign out
           </button>
         </div>
+        <a
+          href="licences.txt"
+          target="_blank"
+          rel="noreferrer"
+          className="mt-4 inline-block text-secondary-text underline underline-offset-3"
+        >
+          Licences
+        </a>
       </div>
     </Panel>
   );

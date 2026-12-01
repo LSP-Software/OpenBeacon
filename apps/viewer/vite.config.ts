@@ -1,4 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -9,7 +10,7 @@ const mapAssetsDir = join(import.meta.dirname, "../../packages/client-core/asset
 
 const mapAssetFiles = async () =>
   (await readdir(mapAssetsDir, { recursive: true, withFileTypes: true }))
-    .filter((entry) => entry.isFile() && /\.(pbf|png|json)$/.test(entry.name))
+    .filter((entry) => entry.isFile() && /\.(pbf|png|json)$|-LICENSE\.txt$/.test(entry.name))
     .map((entry) =>
       relative(mapAssetsDir, join(entry.parentPath, entry.name)).split(sep).join("/"),
     );
@@ -37,15 +38,43 @@ const mapAssets = (): Plugin => ({
   },
 });
 
+const resolvePackageFile = createRequire(join(import.meta.dirname, "package.json")).resolve;
+
+const bundledAssetLicences = [
+  ["Figtree", resolvePackageFile("@fontsource-variable/figtree/LICENSE")],
+  ["Red Hat Display", resolvePackageFile("@fontsource-variable/red-hat-display/LICENSE")],
+  ["Map glyphs (Noto)", join(mapAssetsDir, "FONT-LICENSE.txt")],
+  ["Map sprites (Protomaps basemaps-assets)", join(mapAssetsDir, "SPRITE-LICENSE.txt")],
+] as const;
+
+const licences = (): Plugin => ({
+  name: "openbeacon-licences",
+  apply: "build",
+  generateBundle: {
+    order: "post",
+    async handler(_, bundle) {
+      const file = bundle["licences.txt"];
+      if (file?.type !== "asset") throw new Error("Vite didn't write licences.txt.");
+      const sections = await Promise.all(
+        bundledAssetLicences.map(
+          async ([name, path]) => `## ${name}\n\n${(await readFile(path, "utf8")).trim()}\n`,
+        ),
+      );
+      file.source = `${String(file.source).trimEnd()}\n\n${sections.join("\n")}`;
+    },
+  },
+});
+
 export const metaContentSecurityPolicy = contentSecurityPolicy(["https:"]);
 
 export default defineConfig({
   base: "./",
-  build: { assetsInlineLimit: 0 },
+  build: { assetsInlineLimit: 0, license: { fileName: "licences.txt" } },
   plugins: [
     react(),
     tailwindcss(),
     mapAssets(),
+    licences(),
     {
       name: "content-security-policy",
       apply: "build",

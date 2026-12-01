@@ -50,6 +50,25 @@ describe("built web viewer", () => {
     }
   });
 
+  test("ships the licences of everything it bundles", async () => {
+    const licences = await readFile(join(outDir, "licences.txt"), "utf8");
+    for (const name of [
+      "## maplibre-gl",
+      "## react ",
+      "## Figtree",
+      "## Red Hat Display",
+      "## Map glyphs (Noto)",
+      "## Map sprites (Protomaps basemaps-assets)",
+    ]) {
+      expect(licences).toContain(name);
+    }
+    expect(licences).toContain("SIL Open Font License");
+    expect(licences).toContain("Copyright (c) 2017 Mapzen");
+    for (const file of ["FONT-LICENSE.txt", "SPRITE-LICENSE.txt"]) {
+      expect((await readdir(join(outDir, "map"))).includes(file)).toBe(true);
+    }
+  });
+
   test("uses relative paths so it works at / and at /viewer", async () => {
     expect(html).not.toMatch(/(?:src|href)="\//);
     const css = (await readdir(join(outDir, "assets"))).filter((file) => file.endsWith(".css"));
