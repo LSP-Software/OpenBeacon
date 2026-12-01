@@ -4,6 +4,7 @@ import {
   sealViewerLinkHandover,
 } from "@openbeacon/encryption";
 import { tryCatch } from "@openbeacon/shared";
+import { TRPCClientError } from "@trpc/client";
 import { startAccountRound } from "./accountSession.ts";
 import { trpcClient } from "./api.ts";
 import { confirmWithPhoneLock } from "./appLock.ts";
@@ -52,25 +53,36 @@ export const approveViewerLink = async (
     userId: phone.userId,
     viewerPublicKey: link.publicKey,
   });
-  await trpcClient.viewerLink.upload.mutate({
-    collectTokenHash: link.collectTokenHash,
-    linkId: link.linkId,
-    ...sealed,
-  });
+  const upload = () =>
+    tryCatch(
+      trpcClient.viewerLink.upload.mutate({
+        collectTokenHash: link.collectTokenHash,
+        linkId: link.linkId,
+        ...sealed,
+      }),
+    );
+  const first = await upload();
+  const uploaded = first.error && isOutcomeUnknown(first.error) ? await upload() : first;
+  if (uploaded.error && !isOutcomeUnknown(uploaded.error)) throw uploaded.error;
+  const confirmed = !uploaded.error;
   const linkedAt = new Date().toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
   });
   await tryCatch(
     showEventNotice({
-      body: `This ${thisDeviceNoun()} linked a web viewer at ${linkedAt}. If this wasn’t you, sign it out in Devices.`,
+      body: confirmed
+        ? `This ${thisDeviceNoun()} linked a web viewer at ${linkedAt}. If this wasn’t you, sign it out in Devices.`
+        : `This ${thisDeviceNoun()} may have linked a web viewer at ${linkedAt}. Check Devices.`,
       groupName: null,
       key: `viewer-linked-${link.linkId}`,
       kind: "accountAlert",
       link: { href: "/account/devices", url: "openbeacon:///account/devices" },
       round: startAccountRound(phone.userId),
-      title: "Web viewer linked",
+      title: confirmed ? "Web viewer linked" : "Web viewer may be linked",
     }),
   );
-  return "linked" as const;
+  return confirmed ? ("linked" as const) : ("unconfirmed" as const);
 };
+
+const isOutcomeUnknown = (error: Error) => error instanceof TRPCClientError && !error.data;

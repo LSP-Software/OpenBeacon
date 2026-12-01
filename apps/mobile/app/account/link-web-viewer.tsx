@@ -28,7 +28,9 @@ const LinkWebViewerScreen = () => {
   const openedFromApp = useScannerOpenedFromApp("linkWebViewer");
   const queryClient = useQueryClient();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
-  const [step, setStep] = useState<"scan" | "confirm" | "approving" | "done">("scan");
+  const [step, setStep] = useState<"scan" | "confirm" | "approving" | "done" | "unconfirmed">(
+    "scan",
+  );
   const [link, setLink] = useState<
     Extract<ReturnType<typeof readViewerLinkCode>, { kind: "viewerCode" }>["link"] | null
   >(null);
@@ -127,6 +129,11 @@ const LinkWebViewerScreen = () => {
         "Couldn’t link the web viewer",
         `Your ${thisDeviceNoun()} couldn’t show its screen lock. Try again, or check your screen lock in your ${thisDeviceNoun()}’s settings.`,
       );
+      return;
+    }
+    if (result.data === "unconfirmed") {
+      setStep("unconfirmed");
+      AccessibilityInfo.announceForAccessibility("Web viewer may be linked");
       return;
     }
     if (result.data !== "linked") {
@@ -253,6 +260,20 @@ const LinkWebViewerScreen = () => {
             </Text>
             <Text className="text-secondary px-1 text-[15px] leading-5">
               Your map will open in the browser in a moment.
+            </Text>
+            <Button onPress={finish}>
+              <Text>Done</Text>
+            </Button>
+          </View>
+        )}
+
+        {step === "unconfirmed" && (
+          <View className="gap-4">
+            <Text accessibilityRole="header" className="text-foreground px-1 text-2xl font-bold">
+              Web viewer may be linked
+            </Text>
+            <Text className="text-secondary px-1 text-[15px] leading-5">
+              Couldn’t confirm the web viewer was linked. Check Account → Devices.
             </Text>
             <Button onPress={finish}>
               <Text>Done</Text>

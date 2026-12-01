@@ -6,6 +6,7 @@ import {
   type HistoryPrivateKeyMaterial,
   openViewerLinkHandover,
 } from "@openbeacon/encryption";
+import { TRPCClientError } from "@trpc/client";
 import { expectNoSecretsIn } from "../test/secretLeaks.testUtil.ts";
 
 const phone = {
@@ -26,7 +27,7 @@ const uploads: {
 const serverInputs: unknown[] = [];
 let phoneLock: "confirmed" | "noScreenLock" | "lockedOut" | "failed" = "confirmed";
 const lockPrompts: { promptMessage: string; strongBiometrics?: boolean }[] = [];
-let failUpload = false;
+let uploadFailures: Error[] = [];
 let afterLockPrompt = () => {};
 const notices: {
   body: string | null;
@@ -59,9 +60,11 @@ mock.module("./api.ts", () => ({
       upload: {
         mutate: async (input: (typeof uploads)[number]) => {
           serverInputs.push(input);
-          if (failUpload) throw new Error("This code has already been used.");
+          const failure = uploadFailures.shift();
+          if (failure instanceof TRPCClientError && !failure.data) uploads.push(input);
+          if (failure) throw failure;
           uploads.push(input);
-          return { expiresAt: new Date() };
+          return { expiresAt: new Date(), outcome: "pending" };
         },
       },
     },
@@ -97,6 +100,19 @@ mock.module("./historyKeys.ts", () => ({
 
 const { approveViewerLink, readViewerLinkCode, viewerAddress } = await import("./viewerLink.ts");
 const { setServerUrl } = await import("./currentServer.ts");
+const { RequestTimeoutError } = await import("./timeoutLink.ts");
+
+const timedOut = () => TRPCClientError.from(new RequestTimeoutError());
+const refused = () =>
+  new TRPCClientError("This code has already been used. Scan the new code in the web viewer.", {
+    result: {
+      error: {
+        code: -32009,
+        message: "This code has already been used. Scan the new code in the web viewer.",
+        data: { code: "CONFLICT", httpStatus: 409 },
+      },
+    },
+  });
 
 const scanAndApprove = async (code: string) => {
   const read = readViewerLinkCode(code);
@@ -112,7 +128,7 @@ describe("linking a web viewer on the phone", () => {
     serverInputs.length = 0;
     phoneLock = "confirmed";
     lockPrompts.length = 0;
-    failUpload = false;
+    uploadFailures = [];
     afterLockPrompt = () => {};
     notices.length = 0;
     delete process.env.EXPO_PUBLIC_DEV_API_URL;
@@ -273,10 +289,51 @@ describe("linking a web viewer on the phone", () => {
     },
   );
 
-  test("posts no notification when the upload fails", async () => {
-    failUpload = true;
+  test("posts no notification and doesn't retry when the server refuses the upload", async () => {
+    uploadFailures = [refused()];
 
-    await expect(approveViewerLink(scannedLink())).rejects.toThrow();
+    await expect(approveViewerLink(scannedLink())).rejects.toThrow("already been used");
+    expect(serverInputs).toHaveLength(1);
+    expect(notices).toEqual([]);
+  });
+
+  test.each([
+    ["times out", timedOut],
+    ["loses its connection", () => new TRPCClientError("Network request failed")],
+  ])("sends the same upload again once when it %s and then says it linked", async (_, failure) => {
+    uploadFailures = [failure()];
+
+    expect(await approveViewerLink(scannedLink())).toBe("linked");
+
+    expect(serverInputs).toHaveLength(2);
+    expect(serverInputs[1]).toEqual(serverInputs[0]);
+    expect(notices).toEqual([expect.objectContaining({ title: "Web viewer linked" })]);
+  });
+
+  test("says the phone may have linked a web viewer when the retry's answer is lost too", async () => {
+    uploadFailures = [timedOut(), timedOut()];
+
+    expect(await approveViewerLink(scannedLink())).toBe("unconfirmed");
+
+    expect(serverInputs).toHaveLength(2);
+    expect(uploads).toHaveLength(2);
+    expect(notices).toEqual([
+      expect.objectContaining({
+        kind: "accountAlert",
+        link: { href: "/account/devices", url: "openbeacon:///account/devices" },
+        title: "Web viewer may be linked",
+      }),
+    ]);
+    expect(notices[0]?.body).toMatch(
+      /^This phone may have linked a web viewer at .+\. Check Devices\.$/,
+    );
+  });
+
+  test("fails without a notification when the retry is refused", async () => {
+    uploadFailures = [timedOut(), refused()];
+
+    await expect(approveViewerLink(scannedLink())).rejects.toThrow("already been used");
+    expect(serverInputs).toHaveLength(2);
     expect(notices).toEqual([]);
   });
 

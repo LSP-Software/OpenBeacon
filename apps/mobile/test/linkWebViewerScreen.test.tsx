@@ -4,6 +4,7 @@ import {
   createHistoryKeyPair,
   createViewerLinkRequest,
 } from "@openbeacon/encryption";
+import { TRPCClientError } from "@trpc/client";
 import React, { act } from "react";
 import { createRoot, type Root } from "test-renderer";
 
@@ -33,6 +34,7 @@ const historyKey = createHistoryKeyPair();
 let hasCurrentHistoryKey = true;
 let lockResult: "confirmed" | "noScreenLock" | "lockedOut" | "failed" | "error" = "confirmed";
 let keysChecked = Promise.resolve();
+let uploadAnswerLost = false;
 
 const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 mock.module("expo-router", () => ({
@@ -115,7 +117,8 @@ mock.module("../lib/api.ts", () => ({
       upload: {
         mutate: async (input: unknown) => {
           uploads.push(input);
-          return { expiresAt: new Date() };
+          if (uploadAnswerLost) throw new TRPCClientError("Network request failed");
+          return { expiresAt: new Date(), outcome: "pending" };
         },
       },
     },
@@ -188,6 +191,7 @@ beforeEach(() => {
   hasCurrentHistoryKey = true;
   lockResult = "confirmed";
   keysChecked = Promise.resolve();
+  uploadAnswerLost = false;
 });
 
 afterEach(async () => {
@@ -367,4 +371,20 @@ test("an in-app opening that was never used expires after a moment", async () =>
 
   expect(root?.container.queryAll((item) => item.type === "mock-camera")).toHaveLength(0);
   expect(dismissedTo).toEqual(["/account/devices"]);
+});
+
+test("when the upload's answer is lost twice, it says to check Devices instead of saying it failed", async () => {
+  uploadAnswerLost = true;
+  await scanValidCode();
+
+  await pressButton("Link");
+
+  expect(uploads).toHaveLength(2);
+  expect(alerts).toEqual([]);
+  expect(rendered()).toContain("Web viewer may be linked");
+  expect(rendered()).toContain(
+    "Couldn’t confirm the web viewer was linked. Check Account → Devices.",
+  );
+  expect(rendered()).not.toContain("Link this web viewer?");
+  expect(announcements).toEqual(["Link this web viewer?", "Web viewer may be linked"]);
 });
