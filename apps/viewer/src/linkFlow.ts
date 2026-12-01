@@ -52,6 +52,7 @@ export const collectLink = async ({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ collectToken: request.collectToken, linkId: request.linkId }),
+        signal: AbortSignal.timeout(15_000),
       },
       onCompatibility,
     ),

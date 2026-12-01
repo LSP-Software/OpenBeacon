@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { IDBFactory } from "fake-indexeddb";
 import { createKeyStore, type ViewerKeys } from "./keyStore.ts";
+import { collectLink, newLinkRequest } from "./linkFlow.ts";
 import { createViewerSession } from "./session.ts";
 
 const server = "https://api.example.test";
@@ -24,7 +25,8 @@ const keysFor = (linkId: string, overrides: Partial<ViewerKeys> = {}): ViewerKey
 const realFetch = globalThis.fetch;
 const sendBeacon = mock((_url: string) => true);
 let requests: { url: string; init: RequestInit | undefined }[] = [];
-let answer: () => Promise<Response> = async () => new Response(null, { status: 200 });
+let answer: (url: string, init?: RequestInit) => Promise<Response> = async () =>
+  new Response(null, { status: 200 });
 const channels: BroadcastChannel[] = [];
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
@@ -77,7 +79,7 @@ beforeEach(() => {
   });
   globalThis.fetch = mock(async (input: string | URL | Request, init?: RequestInit) => {
     requests.push({ url: String(input), init });
-    return answer();
+    return answer(String(input), init);
   }) as unknown as typeof fetch;
 });
 
@@ -329,6 +331,50 @@ describe("one tab's sign-outs and links", () => {
 
     expect(sentWhileCollecting).toBe(0);
     expect(requests).toEqual([]);
+    expect(tab.session.signOutState()).toBe("none");
+  });
+});
+
+describe("a collect the server never answers", () => {
+  test("gives up in time, so a sign-out queued behind it still goes out", async () => {
+    const timers: AbortController[] = [];
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const timer = new AbortController();
+      timers.push(timer);
+      return timer.signal;
+    });
+    const browser = openBrowser();
+    const tab = browser.openTab();
+    await tab.session.linked(keysFor("link-a"));
+    answer = (url, init) =>
+      url.endsWith("/viewer-link/collect")
+        ? new Promise((_, reject) =>
+            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+          )
+        : Promise.resolve(new Response(null, { status: 200 }));
+
+    const collecting = tab.session.collect(() =>
+      collectLink({
+        onCompatibility: () => {},
+        request: newLinkRequest(server),
+        server,
+        sharedComputer: false,
+      }),
+    );
+    await tab.session.end({ signOut: true });
+    await tick();
+    const sentWhileCollecting = requests.filter(({ url }) => url === signOutUrl).length;
+    for (const timer of timers) timer.abort(new DOMException("Timed out", "TimeoutError"));
+    const collected = await Promise.race([
+      collecting,
+      new Promise((resolve) => setTimeout(() => resolve("still waiting"), 500)),
+    ]);
+    await tick();
+    timeout.mockRestore();
+
+    expect(sentWhileCollecting).toBe(0);
+    expect(collected).toBeNull();
+    expect(requests.filter(({ url }) => url === signOutUrl)).toHaveLength(1);
     expect(tab.session.signOutState()).toBe("none");
   });
 });
