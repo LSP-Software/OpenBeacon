@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createViewerHandler, readViewerSettings } from "./serve.ts";
@@ -27,7 +28,7 @@ const handlerFor = async (environment: Record<string, string>) => {
 };
 
 const get = async (environment: Record<string, string>, path: string, method = "GET") =>
-  (await handlerFor(environment))(new Request(`http://viewer.test${path}`, { method }));
+  (await handlerFor(environment)).fetch(new Request(`http://viewer.test${path}`, { method }));
 
 const hosted = {
   OPENBEACON_SERVER_URL: "https://api.openbeacon.net",
@@ -62,6 +63,32 @@ describe("web viewer settings", () => {
       readViewerSettings({ ...selfHosted, OPENBEACON_STORAGE_ORIGINS: "'unsafe-inline'" }).success,
     ).toBe(false);
   });
+
+  test("refuse addresses that would change the Content Security Policy", () => {
+    for (const address of [
+      "https://a;script-src*.example.com",
+      "https://cdn.example.com;img-src",
+      "https://x'unsafe-inline'.example.com",
+      "https://a;script-src-elem*",
+    ]) {
+      expect(readViewerSettings({ OPENBEACON_SERVER_URL: address }).success).toBe(false);
+      expect(
+        readViewerSettings({ ...selfHosted, OPENBEACON_STORAGE_ORIGINS: address }).success,
+      ).toBe(false);
+    }
+  });
+
+  test("accept names, ports and IP addresses", () => {
+    for (const address of [
+      "https://beacon.example.com:8443",
+      "http://localhost:3000",
+      "https://192.168.1.20",
+      "https://[::1]:3000",
+      "https://bücher.example",
+    ]) {
+      expect(readViewerSettings({ OPENBEACON_SERVER_URL: address }).success).toBe(true);
+    }
+  });
 });
 
 describe("web viewer server", () => {
@@ -89,6 +116,9 @@ describe("web viewer server", () => {
     expect(policy.get("script-src")).toEqual(["'self'"]);
     expect(policy.get("font-src")).toEqual(["'self'"]);
     expect(policy.get("frame-ancestors")).toEqual(["'none'"]);
+    expect(policy.get("worker-src")).toEqual(["'self'"]);
+    expect(policy.get("frame-src")).toEqual(["'none'"]);
+    expect(policy.get("base-uri")).toEqual(["'none'"]);
     expect(response.headers.get("Content-Security-Policy")).not.toContain("unsafe");
 
     expect(directives(await get(selfHosted, "/")).get("connect-src")).toEqual([
@@ -139,6 +169,35 @@ describe("web viewer server", () => {
     ]) {
       expect((await get(hosted, path)).status).toBe(404);
     }
+  });
+
+  test("answers a request with a broken Host header with a plain 400", async () => {
+    const handler = await handlerFor(hosted);
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", development: false, ...handler });
+    const reply = await new Promise<string>((resolve, reject) => {
+      const socket = connect(server.port ?? 0, "127.0.0.1", () => {
+        socket.write(
+          "GET / HTTP/1.1\r\nHost: beacon.example.com:99999\r\nConnection: close\r\n\r\n",
+        );
+      });
+      let data = "";
+      socket.on("data", (chunk) => {
+        data += chunk.toString();
+      });
+      socket.on("end", () => resolve(data));
+      socket.on("error", reject);
+    });
+    await server.stop(true);
+    expect(reply).toStartWith("HTTP/1.1 400");
+    expect(reply).toMatch(/^content-security-policy: .*frame-ancestors 'none'/im);
+    expect(reply).toMatch(/^x-content-type-options: nosniff/im);
+  });
+
+  test("answers an unexpected failure with a plain 500 and the security headers", async () => {
+    const response = await (await handlerFor(hosted)).error();
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("Something went wrong");
+    expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
   });
 
   test("refuses anything but reads", async () => {

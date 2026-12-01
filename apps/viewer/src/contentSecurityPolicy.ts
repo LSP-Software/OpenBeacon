@@ -6,8 +6,9 @@ export const contentSecurityPolicy = (connectSources: string[]) =>
     "font-src 'self'",
     "img-src 'self' data: blob:",
     ["connect-src 'self'", ...connectSources].join(" "),
-    "worker-src 'self' blob:",
+    "worker-src 'self'",
+    "frame-src 'none'",
     "object-src 'none'",
-    "base-uri 'self'",
+    "base-uri 'none'",
     "form-action 'none'",
   ].join("; ");

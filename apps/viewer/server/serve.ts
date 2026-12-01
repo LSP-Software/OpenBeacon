@@ -3,7 +3,14 @@ import { join, relative, sep } from "node:path";
 import { z } from "zod";
 import { contentSecurityPolicy } from "../src/contentSecurityPolicy.ts";
 
-const originSchema = z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin);
+const originSchema = z
+  .url({ protocol: /^https?$/ })
+  .transform((url) => new URL(url))
+  .refine(
+    (url) => /^([a-z0-9-]+\.)*[a-z0-9-]+(:\d+)?$|^\[[0-9a-f:.]+\](:\d+)?$/.test(url.host),
+    "Use a plain web address, such as https://beacon.example.com",
+  )
+  .transform((url) => url.origin);
 
 const settingsSchema = z.object({
   OPENBEACON_SERVER_URL: originSchema,
@@ -62,11 +69,13 @@ export const createViewerHandler = async ({
       headers: { ...securityHeaders, "Content-Type": "text/plain; charset=utf-8", ...headers },
     });
 
-  return (request: Request) => {
+  const fetch = (request: Request) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return plain(405, "Method not allowed", { Allow: "GET, HEAD" });
     }
-    const path = decodePath(new URL(request.url).pathname);
+    const url = URL.parse(request.url);
+    if (!url) return plain(400, "Bad request");
+    const path = decodePath(url.pathname);
     if (path === "/config.json") {
       return new Response(config, {
         headers: {
@@ -89,6 +98,8 @@ export const createViewerHandler = async ({
       },
     });
   };
+
+  return { fetch, error: () => plain(500, "Something went wrong") };
 };
 
 if (import.meta.main) {
@@ -97,11 +108,11 @@ if (import.meta.main) {
     console.error(`The web viewer's settings are wrong:\n${z.prettifyError(settings.error)}`);
     process.exit(1);
   }
-  const fetch = await createViewerHandler({
+  const handler = await createViewerHandler({
     dist: join(import.meta.dir, "../dist"),
     settings: settings.data,
   });
-  Bun.serve({ hostname: "0.0.0.0", port: 8080, fetch });
+  Bun.serve({ hostname: "0.0.0.0", port: 8080, development: false, ...handler });
   process.on("SIGTERM", () => process.exit(0));
   console.log(`Web viewer for ${settings.data.OPENBEACON_SERVER_URL} on port 8080`);
 }
