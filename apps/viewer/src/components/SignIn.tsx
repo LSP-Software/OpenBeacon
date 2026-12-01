@@ -4,11 +4,10 @@ import { signOutViewerSession } from "../api.ts";
 import type { ViewerCompatibility } from "../compatibility.ts";
 import type { ViewerConfig } from "../config.ts";
 import type { ViewerKeys } from "../keyStore.ts";
-import { CODE_LIFETIME_MS, collectLink, type LinkRequest, newLinkRequest } from "../linkFlow.ts";
+import { CODE_LIFETIME_MS, collectLink, newLinkRequest } from "../linkFlow.ts";
+import { pollForLink } from "../linkPolling.ts";
 import { Door, DoorHeading, Lede } from "./Door.tsx";
 import { QrCode } from "./QrCode.tsx";
-
-const POLL_MS = 2_000;
 
 const formatCountdown = (ms: number) => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -26,10 +25,11 @@ export const SignIn = ({
   onCompatibility: (state: Exclude<ViewerCompatibility, "ok">) => void;
   onLinked: (keys: ViewerKeys) => void;
 }) => {
-  const [request, setRequest] = useState<LinkRequest>(() => newLinkRequest(config.server));
+  const [code, setCode] = useState(() => newLinkRequest(config.server));
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState(false);
   const [sharedComputer, setSharedComputer] = useState(false);
+  const firstCode = useRef(code);
   const sharedComputerRef = useRef(sharedComputer);
   sharedComputerRef.current = sharedComputer;
   const onLinkedRef = useRef(onLinked);
@@ -42,51 +42,37 @@ export const SignIn = ({
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    if (now - request.createdAt >= CODE_LIFETIME_MS) setRequest(newLinkRequest(config.server));
-  }, [now, request, config.server]);
-
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
-      const result = await tryCatch(
-        collectLink({
-          onCompatibility: (state) => onCompatibilityRef.current(state),
-          request,
-          server: config.server,
-          sharedComputer: sharedComputerRef.current,
-        }),
-      );
-      if (stopped) return;
-      if (result.error) {
-        setFailed(true);
-        void tryCatch(signOutViewerSession(config.server));
-        setRequest(newLinkRequest(config.server));
-        return;
-      }
-      if (result.data) {
-        onLinkedRef.current(result.data);
-        return;
-      }
-      timer = setTimeout(poll, POLL_MS);
-    };
-    timer = setTimeout(poll, POLL_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [request, config.server]);
+  useEffect(
+    () =>
+      pollForLink({
+        collect: (request) =>
+          collectLink({
+            onCompatibility: (state) => onCompatibilityRef.current(state),
+            request,
+            server: config.server,
+            sharedComputer: sharedComputerRef.current,
+          }),
+        first: firstCode.current,
+        newCode: () => newLinkRequest(config.server),
+        onCode: setCode,
+        onFailed: async () => {
+          setFailed(true);
+          await tryCatch(signOutViewerSession(config.server));
+        },
+        onLinked: (keys) => onLinkedRef.current(keys),
+      }),
+    [config.server],
+  );
 
   return (
     <Door
       aside={
         <>
-          <QrCode value={request.code} />
+          <QrCode value={code.code} />
           <p className="mt-4 text-center text-secondary-text">
             New code in{" "}
             <b className="font-display text-base font-semibold text-foreground tabular-nums">
-              {formatCountdown(request.createdAt + CODE_LIFETIME_MS - now)}
+              {formatCountdown(code.createdAt + CODE_LIFETIME_MS - now)}
             </b>
           </p>
         </>
