@@ -55,6 +55,23 @@ describe("CORS for the web viewer", () => {
     }
   });
 
+  test("keeps API answers out of the browser cache without changing what the viewer can read", async () => {
+    for (const response of [
+      await app.request("/api/trpc/places.fromTheFuture", {
+        headers: { origin: viewer, ...levelHeader },
+      }),
+      await app.request("/api/trpc/groupMembership.list", { headers: { origin: viewer } }),
+      await app.request("/api/auth/get-session", { headers: { origin: viewer, ...levelHeader } }),
+    ]) {
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("access-control-allow-origin")).toBe(viewer);
+      expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+      expect(response.headers.get("access-control-expose-headers")).toBe(
+        "x-openbeacon-api-compatibility-level,x-openbeacon-min-client-api-compatibility-level",
+      );
+    }
+  });
+
   test("lets the viewer read a too-old answer so it can say why", async () => {
     const response = await app.request("/api/trpc/groupMembership.list", {
       headers: { origin: viewer },

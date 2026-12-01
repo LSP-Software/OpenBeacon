@@ -28,6 +28,10 @@ if (env.VIEWER_ORIGIN) {
   );
 }
 app.route("/", healthRouter);
+app.use("/api/*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store");
+});
 app.use("/api/*", apiCompatibility);
 app.route("/api", authRouter);
 app.route("/api", trpcRouter);

@@ -126,6 +126,26 @@ describe("app", () => {
     await refreshAnnouncements({ announcement: { findMany: async () => [] } });
   });
 
+  test("tells browsers and proxies not to keep any API answer", async () => {
+    const levelHeader = { "x-openbeacon-api-compatibility-level": String(apiCompatibilityLevel) };
+    for (const response of [
+      await app.request(
+        "/api/trpc/account.version",
+        { headers: levelHeader },
+        { cache: {} as never, db: {} as never },
+      ),
+      await app.request("/api/trpc/places.fromTheFuture", { headers: levelHeader }),
+      await app.request("/api/trpc/account.version"),
+      await app.request("/api/auth/get-session"),
+      await app.request("/api/auth/sign-out", { method: "POST" }),
+    ]) {
+      expect({ url: response.url, cacheControl: response.headers.get("cache-control") }).toEqual({
+        url: response.url,
+        cacheControl: "no-store",
+      });
+    }
+  });
+
   test("answers no other origin when VIEWER_ORIGIN is unset", async () => {
     const read = await app.request("/api/auth/get-session", {
       headers: { origin: "https://viewer.example.com" },
