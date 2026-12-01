@@ -23,7 +23,11 @@ let viewers: { data: Viewer[] | undefined; isError: boolean; isPending: boolean 
 let pendingSignOuts: { isPaused: boolean; variables: { sessionId: string } }[] = [];
 
 const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
-mock.module("expo-router", () => ({ Link: View, useFocusEffect: () => {} }));
+mock.module("expo-router", () => ({
+  Link: View,
+  router: { dismissTo: () => {} },
+  useFocusEffect: () => {},
+}));
 mock.module("lucide-react-native", () => ({ MonitorIcon: () => null, PlusIcon: () => null }));
 mock.module("react-hook-form", () => ({
   useForm: () => ({
@@ -76,14 +80,16 @@ mock.module("../components/ui/Input.tsx", () => ({ Input: () => null }));
 mock.module("../components/ui/List.tsx", () => ({
   ListSection: View,
   ListRow: ({
+    onPress,
     subtitle,
     title,
     trailing,
   }: {
+    onPress?: () => void;
     subtitle?: string;
     title: string;
     trailing?: React.ReactNode;
-  }) => React.createElement("mock-row", { subtitle, title }, trailing),
+  }) => React.createElement("mock-row", { onPress, subtitle, title }, trailing),
 }));
 mock.module("../components/ui/Text.tsx", () => ({ Text: View }));
 mock.module("../hooks/useLiveTrackingPositions.ts", () => ({
@@ -118,6 +124,7 @@ mock.module("../lib/locationSharing.ts", () => ({ serverNow: () => Date.now() })
 mock.module("../lib/thisDeviceNoun.ts", () => ({ thisDeviceNoun: () => "phone" }));
 
 const { default: DevicesScreen } = await import("../app/account/devices.tsx");
+const { takeScannerOpening } = await import("../lib/scannerEntry.ts");
 
 let root: Root | null = null;
 
@@ -128,7 +135,7 @@ const renderScreen = async () => {
 
 const rows = () =>
   (root?.container.queryAll((item) => item.type === "mock-row") ?? []).map((row) => ({
-    ...(row.props as { subtitle?: string; title: string }),
+    ...(row.props as { onPress?: () => void; subtitle?: string; title: string }),
     button: row.queryAll((item) => item.type === "mock-button")[0],
   }));
 
@@ -221,4 +228,17 @@ test("a sign-out waiting for a connection says so and disables only that row", a
   expect(waiting?.button?.props).toMatchObject({ disabled: true });
   expect(other?.subtitle).not.toContain("Waiting for connection");
   expect(other?.button?.props).toMatchObject({ disabled: false });
+});
+
+test("Add a device and Link a web viewer open their scanners from the app", async () => {
+  await renderScreen();
+  const press = (title: string) =>
+    rows()
+      .find((row) => row.title === title)
+      ?.onPress?.();
+
+  press("Link a web viewer");
+  expect(takeScannerOpening("linkWebViewer")).toBe(true);
+  press("Add a device");
+  expect(takeScannerOpening("addDevice")).toBe(true);
 });

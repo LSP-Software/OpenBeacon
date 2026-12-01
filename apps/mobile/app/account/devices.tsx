@@ -26,6 +26,7 @@ import { cn } from "../../lib/cn.ts";
 import { serverNow } from "../../lib/locationSharing.ts";
 import { deviceIconFor, selectableDeviceIcons } from "../../lib/deviceIcons.ts";
 import { shortTimeSince } from "@openbeacon/client-core/timeSince.ts";
+import { openScannerFromApp } from "../../lib/scannerEntry.ts";
 import { userMessage } from "../../lib/userMessage.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 
@@ -259,6 +260,7 @@ const DevicesScreen = () => {
               icon={PlusIcon}
               iconColor="blue"
               href="/account/add-device"
+              onPress={() => openScannerFromApp("addDevice")}
             />
           </ListSection>
           <ListSection title="Web viewers">
@@ -267,6 +269,7 @@ const DevicesScreen = () => {
               icon={PlusIcon}
               iconColor="blue"
               href="/account/link-web-viewer"
+              onPress={() => openScannerFromApp("linkWebViewer")}
             />
             {viewers.isPending ? (
               <ListRow title="Loading web viewers…" icon={MonitorIcon} iconColor="gray" />

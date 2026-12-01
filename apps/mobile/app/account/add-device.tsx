@@ -12,10 +12,12 @@ import { Alert } from "../../lib/alert.ts";
 import { trpc, trpcClient } from "../../lib/api.ts";
 import { approveDeviceLink, lookUpDeviceLink } from "../../lib/deviceLink.ts";
 import { errorReason } from "../../lib/errorReason.ts";
+import { useScannerOpenedFromApp } from "../../lib/scannerEntry.ts";
 import { withOwnScreen } from "../../lib/ownScreen.ts";
 import { userMessage } from "../../lib/userMessage.ts";
 
 const AddDeviceScreen = () => {
+  const openedFromApp = useScannerOpenedFromApp("addDevice");
   const queryClient = useQueryClient();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [step, setStep] = useState<"scan" | "checking" | "confirm" | "approving" | "done">("scan");
@@ -94,6 +96,8 @@ const AddDeviceScreen = () => {
     );
     router.back();
   };
+
+  if (!openedFromApp) return <View className="flex-1 bg-background" />;
 
   return (
     <View className="flex-1 bg-background">

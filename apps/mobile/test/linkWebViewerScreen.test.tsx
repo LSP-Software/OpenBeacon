@@ -14,6 +14,7 @@ import { createRoot, type Root } from "test-renderer";
 const alerts: unknown[][] = [];
 const announcements: string[] = [];
 const pushed: string[] = [];
+const dismissedTo: string[] = [];
 const uploads: unknown[] = [];
 const lockPrompts: string[] = [];
 let scan: ((event: { data: string }) => void) | undefined;
@@ -37,6 +38,9 @@ const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 mock.module("expo-router", () => ({
   router: {
     back: () => {},
+    dismissTo: (route: string) => {
+      dismissedTo.push(route);
+    },
     push: (route: string) => {
       pushed.push(route);
     },
@@ -137,6 +141,7 @@ mock.module("../lib/accountSession.ts", () => ({ startAccountRound: () => ({}) }
 mock.module("../lib/notifications.ts", () => ({ showEventNotice: async () => true }));
 
 const { default: LinkWebViewerScreen } = await import("../app/account/link-web-viewer.tsx");
+const { openScannerFromApp, takeScannerOpening } = await import("../lib/scannerEntry.ts");
 
 let root: Root | null = null;
 const rendered = () => JSON.stringify(root?.container.toJSON());
@@ -151,6 +156,7 @@ const pressButton = async (label: string) => {
 };
 
 const openScanner = async () => {
+  openScannerFromApp("linkWebViewer");
   root = createRoot();
   await act(async () => root?.render(<LinkWebViewerScreen />));
 };
@@ -173,6 +179,8 @@ beforeEach(() => {
   alerts.length = 0;
   announcements.length = 0;
   pushed.length = 0;
+  dismissedTo.length = 0;
+  takeScannerOpening("linkWebViewer");
   uploads.length = 0;
   lockPrompts.length = 0;
   camera.atStart = { canAskAgain: true, granted: true };
@@ -318,4 +326,29 @@ test("camera access turned on in Settings is picked up on coming back to the app
 
   expect(rendered()).not.toContain("Open settings");
   expect(root?.container.queryAll((item) => item.type === "mock-camera")).toHaveLength(1);
+});
+
+test("opened from the app the scanner shows, and without that it goes to Devices with no camera", async () => {
+  await openScanner();
+  expect(root?.container.queryAll((item) => item.type === "mock-camera")).toHaveLength(1);
+  expect(dismissedTo).toEqual([]);
+  await act(async () => root?.unmount());
+
+  root = createRoot();
+  await act(async () => root?.render(<LinkWebViewerScreen />));
+  expect(root?.container.queryAll((item) => item.type === "mock-camera")).toHaveLength(0);
+  expect(rendered()).not.toContain("Open");
+  expect(dismissedTo).toEqual(["/account/devices"]);
+});
+
+test("the in-app opening is used once and only by the scanner it was meant for", async () => {
+  openScannerFromApp("addDevice");
+  root = createRoot();
+  await act(async () => root?.render(<LinkWebViewerScreen />));
+  expect(dismissedTo).toEqual(["/account/devices"]);
+  expect(takeScannerOpening("addDevice")).toBe(false);
+
+  openScannerFromApp("linkWebViewer");
+  expect(takeScannerOpening("linkWebViewer")).toBe(true);
+  expect(takeScannerOpening("linkWebViewer")).toBe(false);
 });

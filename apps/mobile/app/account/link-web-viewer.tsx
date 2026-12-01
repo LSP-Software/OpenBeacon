@@ -13,6 +13,7 @@ import { Alert } from "../../lib/alert.ts";
 import { trpc } from "../../lib/api.ts";
 import { checkServerCompatibility } from "@openbeacon/client-core/apiCompatibility.ts";
 import { getBaseUrl } from "../../lib/currentServer.ts";
+import { useScannerOpenedFromApp } from "../../lib/scannerEntry.ts";
 import { withOwnScreen } from "../../lib/ownScreen.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 import { userMessage } from "../../lib/userMessage.ts";
@@ -24,6 +25,7 @@ import {
 } from "../../lib/viewerLink.ts";
 
 const LinkWebViewerScreen = () => {
+  const openedFromApp = useScannerOpenedFromApp("linkWebViewer");
   const queryClient = useQueryClient();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [step, setStep] = useState<"scan" | "confirm" | "approving" | "done">("scan");
@@ -43,6 +45,7 @@ const LinkWebViewerScreen = () => {
       return viewerAddress(health.viewerUrl);
     },
     staleTime: 5 * 60_000,
+    enabled: openedFromApp,
   });
 
   useEffect(() => {
@@ -135,6 +138,8 @@ const LinkWebViewerScreen = () => {
     void queryClient.invalidateQueries({ queryKey: trpc.viewerLink.list.queryKey() });
     router.back();
   };
+
+  if (!openedFromApp) return <View className="flex-1 bg-background" />;
 
   return (
     <View className="flex-1 bg-background">
