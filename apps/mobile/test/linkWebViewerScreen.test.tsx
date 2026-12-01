@@ -286,7 +286,7 @@ test("a screen lock that can't run says so, while a cancel stays quiet", async (
   lockResult = "error";
   await pressButton("Link");
   expect(alertTitles()).toEqual([
-    "Couldn’t link the web viewer|Couldn’t check your screen lock. Try again.",
+    "Couldn’t link the web viewer|Your phone couldn’t show its screen lock. Try again, or check your screen lock in your phone’s settings.",
   ]);
   expect(uploads).toEqual([]);
   expect(rendered()).toContain("Link this web viewer?");

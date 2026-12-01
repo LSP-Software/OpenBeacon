@@ -123,7 +123,10 @@ const LinkWebViewerScreen = () => {
     }
     if (result.data === "error") {
       setStep("confirm");
-      Alert.alert("Couldn’t link the web viewer", "Couldn’t check your screen lock. Try again.");
+      Alert.alert(
+        "Couldn’t link the web viewer",
+        `Your ${thisDeviceNoun()} couldn’t show its screen lock. Try again, or check your screen lock in your ${thisDeviceNoun()}’s settings.`,
+      );
       return;
     }
     if (result.data !== "linked") {
