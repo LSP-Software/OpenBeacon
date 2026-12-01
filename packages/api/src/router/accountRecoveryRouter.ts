@@ -307,6 +307,7 @@ export const accountRecoveryRouter = createTRPCRouter({
           throw new TRPCError({ code: "NOT_FOUND", message: "This phone isn't registered yet." });
         }
         await endViewerSessions(tx, { userId });
+        await tx.viewerLink.deleteMany({ where: { device: { userId } } });
         await tx.accountHistoryKey.deleteMany({ where: { userId } });
         await tx.recoveryKey.deleteMany({ where: { userId } });
         await tx.recoveryKey.create({ data: { ...input.recoveryKey, userId } });

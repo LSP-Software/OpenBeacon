@@ -9,10 +9,13 @@ import {
   createDeviceKeyPair,
   createHistoryKeyPair,
   createViewerLinkRequest,
+  deriveRecoveryKeyPair,
   encodeBase64,
+  generateRecoveryPhrase,
   hashViewerCollectToken,
   openViewerLinkHandover,
   parseViewerLinkCode,
+  sealHistoryKeyEscrow,
   sealViewerLinkHandover,
 } from "@openbeacon/encryption";
 import { deviceIdHeader } from "@openbeacon/shared";
@@ -408,6 +411,126 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     expect(await collect(request)).toMatchObject({ body: { linked: false }, setCookie: null });
     expect(await viewerSessions(account.userId)).toEqual([]);
   });
+
+  const endings: {
+    name: string;
+    end: (account: Awaited<ReturnType<typeof createAccount>>) => Promise<unknown>;
+  }[] = [
+    {
+      name: "the phone is removed",
+      end: (account) =>
+        call({
+          path: "account.removeThisDevice",
+          cookie: account.phone.cookie,
+          deviceId: account.phone.deviceId,
+        }),
+    },
+    {
+      name: "the account signs out other sessions",
+      end: (account) =>
+        call({
+          path: "account.signOutOtherSessions",
+          cookie: account.phone.cookie,
+          deviceId: account.phone.deviceId,
+        }),
+    },
+    {
+      name: "the recovery phrase is reset",
+      end: (account) => {
+        const historyKey = createHistoryKeyPair();
+        const recoveryKey = deriveRecoveryKeyPair(generateRecoveryPhrase());
+        return call({
+          path: "accountRecovery.reset",
+          cookie: account.phone.cookie,
+          deviceId: account.phone.deviceId,
+          input: {
+            confirmReset: true,
+            historyKey: {
+              algorithm: historyKey.algorithm,
+              escrow: sealHistoryKeyEscrow({
+                historyPrivateKey: historyKey.privateKey,
+                recoveryPrivateKey: recoveryKey.privateKey,
+                userId: account.userId,
+                version: 2,
+              }),
+              id: crypto.randomUUID(),
+              publicKey: historyKey.publicKey,
+              version: 2,
+            },
+            recoveryKey: {
+              algorithm: recoveryKey.algorithm,
+              derivationVersion: recoveryKey.derivationVersion,
+              publicKey: recoveryKey.publicKey,
+            },
+          },
+        });
+      },
+    },
+    {
+      name: "the password is changed",
+      end: (account) =>
+        auth.handler(
+          new Request(`${authUrl}/change-password`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              cookie: account.phone.cookie,
+              origin: server,
+            },
+            body: JSON.stringify({
+              currentPassword: password,
+              newPassword: "another-password-456",
+              revokeOtherSessions: true,
+            }),
+          }),
+        ),
+    },
+    {
+      name: "the password is reset",
+      end: async (account) => {
+        const token = crypto.randomUUID();
+        const context = await auth.$context;
+        await context.internalAdapter.createVerificationValue({
+          identifier: `reset-password:${token}`,
+          value: account.userId,
+          expiresAt: new Date(Date.now() + 5 * 60_000),
+        });
+        await auth.api.resetPassword({ body: { token, newPassword: "reset-password-789" } });
+      },
+    },
+    {
+      name: "the account is scheduled for deletion",
+      end: (account) =>
+        call({
+          path: "account.requestDeletion",
+          cookie: account.phone.cookie,
+          deviceId: account.phone.deviceId,
+          input: { password },
+        }),
+    },
+  ];
+
+  for (const { name, end } of endings) {
+    test(`deletes the account's uncollected links when ${name}`, async () => {
+      const account = await createAccount();
+      const stranger = await createAccount();
+      const request = createViewerLinkRequest({ server });
+      const strangerRequest = createViewerLinkRequest({ server });
+      expect((await upload(account, request)).error).toBeNull();
+      expect((await upload(stranger, strangerRequest)).error).toBeNull();
+
+      const ended = await end(account);
+
+      if (ended instanceof Response) expect(ended.status).toBe(200);
+      else if (ended) expect(ended).toMatchObject({ error: null });
+      expect(await prisma.viewerLink.findUnique({ where: { id: request.linkId } })).toBeNull();
+      expect(await collect(request)).toMatchObject({ body: { linked: false }, setCookie: null });
+      expect(await viewerSessions(account.userId)).toEqual([]);
+      expect(
+        await prisma.viewerLink.findUnique({ where: { id: strangerRequest.linkId } }),
+      ).not.toBeNull();
+    });
+  }
 
   test("refuses a second upload for the same link", async () => {
     const account = await createAccount();

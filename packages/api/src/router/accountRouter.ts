@@ -413,6 +413,7 @@ export const accountRouter = {
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`,
         );
+        await tx.viewerLink.deleteMany({ where: { device: { userId } } });
         const live = await tx.session.deleteMany({ where: { ...others, expiresAt: { gt: now } } });
         await tx.session.deleteMany({ where: { ...others, expiresAt: { lte: now } } });
         const current = await tx.session.findUnique({

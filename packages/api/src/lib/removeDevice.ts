@@ -74,6 +74,7 @@ export const removeUserDevice = async ({
         });
       }
       await tx.deviceLink.deleteMany({ where: { deviceId } });
+      await tx.viewerLink.deleteMany({ where: { deviceId } });
       await tx.pushToken.deleteMany({ where: { deviceId } });
       await tx.trackingLatestPoint.deleteMany({ where: { senderDeviceId: deviceId } });
       await endViewerSessions(tx, { userId, deviceId });
