@@ -28,6 +28,8 @@ const serverInputs: unknown[] = [];
 let phoneLock: "confirmed" | "noScreenLock" | "lockedOut" | "failed" = "confirmed";
 const lockPrompts: { promptMessage: string; strongBiometrics?: boolean }[] = [];
 let uploadFailures: Error[] = [];
+const uploadTimes: number[] = [];
+let offline = false;
 let afterLockPrompt = () => {};
 const notices: {
   body: string | null;
@@ -60,6 +62,7 @@ mock.module("./api.ts", () => ({
       upload: {
         mutate: async (input: (typeof uploads)[number]) => {
           serverInputs.push(input);
+          uploadTimes.push(Date.now());
           const failure = uploadFailures.shift();
           if (failure instanceof TRPCClientError && !failure.data) uploads.push(input);
           if (failure) throw failure;
@@ -88,6 +91,8 @@ mock.module("./notifications.ts", () => ({
     return true;
   },
 }));
+
+mock.module("./networkStatus.ts", () => ({ isDeviceOffline: async () => offline }));
 
 mock.module("./deviceKeys.ts", () => ({
   ensureDeviceKeyRegistration: async () => phone,
@@ -129,6 +134,8 @@ describe("linking a web viewer on the phone", () => {
     phoneLock = "confirmed";
     lockPrompts.length = 0;
     uploadFailures = [];
+    uploadTimes.length = 0;
+    offline = false;
     afterLockPrompt = () => {};
     notices.length = 0;
     delete process.env.EXPO_PUBLIC_DEV_API_URL;
@@ -307,7 +314,25 @@ describe("linking a web viewer on the phone", () => {
 
     expect(serverInputs).toHaveLength(2);
     expect(serverInputs[1]).toEqual(serverInputs[0]);
+    expect((uploadTimes[1] ?? 0) - (uploadTimes[0] ?? 0)).toBeGreaterThanOrEqual(1_900);
     expect(notices).toEqual([expect.objectContaining({ title: "Web viewer linked" })]);
+  });
+
+  test("fails as before, without a retry or a notification, when the phone is offline", async () => {
+    offline = true;
+    uploadFailures = [new TRPCClientError("Network request failed")];
+
+    await expect(approveViewerLink(scannedLink())).rejects.toThrow("Network request failed");
+    expect(serverInputs).toHaveLength(1);
+    expect(notices).toEqual([]);
+  });
+
+  test("still retries a timed-out upload when the phone reports it is offline", async () => {
+    offline = true;
+    uploadFailures = [timedOut()];
+
+    expect(await approveViewerLink(scannedLink())).toBe("linked");
+    expect(serverInputs).toHaveLength(2);
   });
 
   test("says the phone may have linked a web viewer when the retry's answer is lost too", async () => {

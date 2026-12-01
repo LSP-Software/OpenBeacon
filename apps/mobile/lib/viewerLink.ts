@@ -13,6 +13,7 @@ import { ensureDeviceKeyRegistration } from "./deviceKeys.ts";
 import { readHeldHistoryKeys } from "./heldHistoryKeys.ts";
 import { showEventNotice } from "./notifications.ts";
 import { thisDeviceNoun } from "./thisDeviceNoun.ts";
+import { RequestTimeoutError } from "./timeoutLink.ts";
 
 export const VIEWER_MISSING_HISTORY_KEY_MESSAGE = `This ${thisDeviceNoun()} doesn’t have your account’s current history key, so it can’t link a web viewer. Restore your recovery phrase in Account → Recovery phrase first.`;
 
@@ -61,8 +62,17 @@ export const approveViewerLink = async (
         ...sealed,
       }),
     );
-  const first = await upload();
-  const uploaded = first.error && isOutcomeUnknown(first.error) ? await upload() : first;
+  let uploaded = await upload();
+  if (uploaded.error && isOutcomeUnknown(uploaded.error)) {
+    if (
+      !(uploaded.error.cause instanceof RequestTimeoutError) &&
+      (await (await import("./networkStatus.ts")).isDeviceOffline())
+    ) {
+      throw uploaded.error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    uploaded = await upload();
+  }
   if (uploaded.error && !isOutcomeUnknown(uploaded.error)) throw uploaded.error;
   const confirmed = !uploaded.error;
   const linkedAt = new Date().toLocaleTimeString(undefined, {

@@ -35,6 +35,7 @@ let hasCurrentHistoryKey = true;
 let lockResult: "confirmed" | "noScreenLock" | "lockedOut" | "failed" | "error" = "confirmed";
 let keysChecked = Promise.resolve();
 let uploadAnswerLost = false;
+let offline = false;
 
 const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 mock.module("expo-router", () => ({
@@ -130,6 +131,7 @@ mock.module("../lib/appLock.ts", () => ({
     return lockResult;
   },
 }));
+mock.module("../lib/networkStatus.ts", () => ({ isDeviceOffline: async () => offline }));
 mock.module("../lib/deviceKeys.ts", () => ({ ensureDeviceKeyRegistration: async () => phone }));
 mock.module("../lib/heldHistoryKeys.ts", () => ({
   readHeldHistoryKeys: async () => {
@@ -192,6 +194,7 @@ beforeEach(() => {
   lockResult = "confirmed";
   keysChecked = Promise.resolve();
   uploadAnswerLost = false;
+  offline = false;
 });
 
 afterEach(async () => {
@@ -387,4 +390,18 @@ test("when the upload's answer is lost twice, it says to check Devices instead o
   );
   expect(rendered()).not.toContain("Link this web viewer?");
   expect(announcements).toEqual(["Link this web viewer?", "Web viewer may be linked"]);
+});
+
+test("with no connection, Link says it can't reach the server and doesn't say it may be linked", async () => {
+  uploadAnswerLost = true;
+  offline = true;
+  await scanValidCode();
+
+  await pressButton("Link");
+
+  expect(uploads).toHaveLength(1);
+  expect(alertTitles()).toEqual([
+    "Couldn’t link the web viewer|Can’t reach the server. Check your connection and try again.",
+  ]);
+  expect(rendered()).not.toContain("Web viewer may be linked");
 });
