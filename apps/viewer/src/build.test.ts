@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build } from "vite";
+import { build, type Plugin } from "vite";
 import { metaContentSecurityPolicy } from "../vite.config.ts";
+import { readBuildId } from "./newBuild.ts";
 
 let outDir = "";
 let html = "";
@@ -34,6 +35,37 @@ describe("built web viewer", () => {
     expect(html).not.toMatch(/\sstyle=/);
     expect(html).not.toMatch(/\son[a-z]+=/);
   });
+
+  test("carries a build id before anything loads", () => {
+    const id = readBuildId(html);
+    expect(id).toMatch(/^[0-9a-f]{16}$/);
+    expect(html.indexOf(`content="${id}"`)).toBeLessThan(html.indexOf("<script"));
+  });
+
+  test("gets the same build id from the same code and a new one when the code changes", async () => {
+    const rebuild = async (plugins: Plugin[]) => {
+      const dir = await mkdtemp(join(tmpdir(), "openbeacon-viewer-build-"));
+      await build({
+        root: join(import.meta.dir, ".."),
+        logLevel: "silent",
+        build: { outDir: dir, emptyOutDir: true },
+        plugins,
+      });
+      const id = readBuildId(await readFile(join(dir, "index.html"), "utf8"));
+      await rm(dir, { recursive: true, force: true });
+      return id;
+    };
+    expect(await rebuild([])).toBe(readBuildId(html));
+    const changed = await rebuild([
+      {
+        name: "change-the-code",
+        transform: (code, id) =>
+          id.endsWith("/src/main.tsx") ? `${code}\nconsole.info(1);` : null,
+      },
+    ]);
+    expect(changed).not.toBeNull();
+    expect(changed).not.toBe(readBuildId(html));
+  }, 60_000);
 
   test("sets the Content Security Policy before anything loads", () => {
     const policy = html.indexOf(`content="${metaContentSecurityPolicy}"`);

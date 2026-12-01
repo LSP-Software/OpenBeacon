@@ -20,6 +20,7 @@ import { DayPicker } from "./DayPicker.tsx";
 import { GroupsMenu } from "./GroupsMenu.tsx";
 import { SettingsIcon } from "./icons.tsx";
 import { fitPins, LiveMap, MapControls } from "./LiveMap.tsx";
+import { NewBuildNotice } from "./NewBuildNotice.tsx";
 import { PlaceCircleLayer } from "./PlaceCircleLayer.tsx";
 
 const sectionClass = "py-2 font-medium text-secondary-text";
@@ -41,7 +42,7 @@ export const AppFrame = () => {
   const settings = useSettings();
   const phone = useSyncExternalStore(subscribeToWidth, () => matchMedia(phoneQuery).matches);
   const data = useMapData();
-  const { api, keys, resolveEpochKey } = useViewer();
+  const { api, keys, newBuild, resolveEpochKey } = useViewer();
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [boardHeight, setBoardHeight] = useState(0);
@@ -319,17 +320,22 @@ export const AppFrame = () => {
         </Link>
       </nav>
       <MapControls bottomInset={boardHeight} map={map} pins={shownPins} />
-      {waiting ? (
-        <p
-          role="status"
-          className="absolute top-[116px] left-3 flex items-center gap-2 rounded-xl bg-card px-3.5 py-2 text-sm font-medium shadow-lift wide:top-4 wide:left-1/2 wide:-translate-x-1/2"
-        >
-          <span
-            aria-hidden="true"
-            className="size-3.5 animate-spin rounded-full border-2 border-tertiary-text border-t-transparent"
-          />
-          Waiting for connection
-        </p>
+      {waiting || newBuild ? (
+        <div className="pointer-events-none absolute top-[116px] right-16 left-3 flex flex-col items-start gap-2 wide:top-4 wide:right-auto wide:left-1/2 wide:-translate-x-1/2 wide:items-center">
+          {waiting ? (
+            <p
+              role="status"
+              className="pointer-events-auto flex items-center gap-2 rounded-xl bg-card px-3.5 py-2 text-sm font-medium shadow-lift"
+            >
+              <span
+                aria-hidden="true"
+                className="size-3.5 animate-spin rounded-full border-2 border-tertiary-text border-t-transparent"
+              />
+              Waiting for connection
+            </p>
+          ) : null}
+          {newBuild ? <NewBuildNotice className="pointer-events-auto" /> : null}
+        </div>
       ) : null}
       <DayBoard
         board={board}

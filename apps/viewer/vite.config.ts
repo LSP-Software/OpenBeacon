@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
@@ -5,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { contentSecurityPolicy } from "./src/contentSecurityPolicy.ts";
+import { buildIdMetaName } from "./src/newBuild.ts";
 
 const mapAssetsDir = join(import.meta.dirname, "../../packages/client-core/assets/map");
 
@@ -74,6 +76,26 @@ const licences = (): Plugin => ({
   },
 });
 
+const buildId = (): Plugin => ({
+  name: "openbeacon-build-id",
+  apply: "build",
+  transformIndexHtml: {
+    order: "post",
+    handler: (html, { bundle }) => {
+      const hash = createHash("sha256");
+      for (const [name, output] of Object.entries(bundle ?? {}).sort(([a], [b]) =>
+        a.localeCompare(b),
+      )) {
+        hash.update(name).update(output.type === "chunk" ? output.code : output.source);
+      }
+      return html.replace(
+        '<meta charset="UTF-8" />',
+        `<meta charset="UTF-8" />\n    <meta name="${buildIdMetaName}" content="${hash.digest("hex").slice(0, 16)}" />`,
+      );
+    },
+  },
+});
+
 export const metaContentSecurityPolicy = contentSecurityPolicy(["https:"]);
 
 export default defineConfig({
@@ -85,6 +107,7 @@ export default defineConfig({
     tailwindcss(),
     mapAssets(),
     licences(),
+    buildId(),
     {
       name: "content-security-policy",
       apply: "build",

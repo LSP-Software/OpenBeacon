@@ -17,6 +17,7 @@ import { createApi, type ViewerApi } from "./api.ts";
 import { type ViewerCompatibility, viewerCompatibility } from "./compatibility.ts";
 import { type ViewerConfig, loadConfig } from "./config.ts";
 import { Door, DoorButton, DoorHeading, Lede } from "./components/Door.tsx";
+import { NewBuildNotice } from "./components/NewBuildNotice.tsx";
 import { SignIn } from "./components/SignIn.tsx";
 import {
   createEpochKeyResolver,
@@ -26,6 +27,7 @@ import {
 } from "./groups.ts";
 import { createKeyStore, type ViewerKeys } from "./keyStore.ts";
 import { isNetworkFailure } from "./networkFailure.ts";
+import { fetchLatestBuildId, reloadAdvice, runningBuildId, watchForNewBuild } from "./newBuild.ts";
 import { createPictureLoader, type PictureLoader, releaseRemovedPictures } from "./pictures.ts";
 import { EpochKeyUnreadableError, isPastExpiry, needsRelink, sessionEnded } from "./relink.ts";
 import { createViewerSession } from "./session.ts";
@@ -56,6 +58,7 @@ const ViewerContext = createContext<{
   epochUnreadable: (epoch: { epochId: string; groupId: string }) => boolean;
   groups: LoadedGroup[];
   keys: ViewerKeys;
+  newBuild: boolean;
   pictures: PictureLoader;
   reportError: (error: unknown) => void;
   resolveEpochKey: EpochKeyResolver;
@@ -84,6 +87,55 @@ type State =
       resolveEpochKey: EpochKeyResolver;
       trpc: ReturnType<typeof createTRPCOptionsProxy<AppRouter>>;
     };
+
+const ReloadPage = () => {
+  const [advice, setAdvice] = useState<"checking" | "reload" | "wait">("checking");
+  useEffect(() => {
+    let stopWatching = () => {};
+    let stopped = false;
+    void (async () => {
+      const running = runningBuildId();
+      const next = reloadAdvice({ latest: await fetchLatestBuildId(), running });
+      if (stopped) return;
+      setAdvice(next);
+      if (next === "reload") return;
+      stopWatching = watchForNewBuild({
+        checkEveryMs: 30_000,
+        latestBuildId: fetchLatestBuildId,
+        onNewBuild: () => location.reload(),
+        running,
+      });
+    })();
+    return () => {
+      stopped = true;
+      stopWatching();
+    };
+  }, []);
+
+  if (advice === "checking") {
+    return (
+      <Door>
+        <Lede status>Loading.</Lede>
+      </Door>
+    );
+  }
+  if (advice === "wait") {
+    return (
+      <Door>
+        <DoorHeading>Updating the web viewer</DoorHeading>
+        <Lede status>The web viewer is being updated. Try again in a few minutes.</Lede>
+        <DoorButton onClick={() => location.reload()}>Try again</DoorButton>
+      </Door>
+    );
+  }
+  return (
+    <Door>
+      <DoorHeading>Reload the page</DoorHeading>
+      <Lede>A newer version of the web viewer is ready.</Lede>
+      <DoorButton onClick={() => location.reload()}>Reload</DoorButton>
+    </Door>
+  );
+};
 
 const darkQuery = "(prefers-color-scheme: dark)";
 
@@ -116,7 +168,19 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
     null,
   );
   const signOutState = useSyncExternalStore(viewerSession.subscribe, viewerSession.signOutState);
+  const [newBuild, setNewBuild] = useState(false);
   useTheme();
+
+  useEffect(
+    () =>
+      watchForNewBuild({
+        checkEveryMs: 10 * 60_000,
+        latestBuildId: fetchLatestBuildId,
+        onNewBuild: () => setNewBuild(true),
+        running: runningBuildId(),
+      }),
+    [],
+  );
 
   const relink = useCallback(async (error?: unknown) => {
     if (!(await viewerSession.end({ signOut: !sessionEnded(error) }))) return;
@@ -280,16 +344,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   }, [relink]);
 
   if (compatibility) {
-    const reload = () => location.reload();
-    if (compatibility === "reloadPage") {
-      return (
-        <Door>
-          <DoorHeading>Reload the page</DoorHeading>
-          <Lede>A newer version of the web viewer is ready.</Lede>
-          <DoorButton onClick={reload}>Reload</DoorButton>
-        </Door>
-      );
-    }
+    if (compatibility === "reloadPage") return <ReloadPage />;
     return (
       <Door>
         <DoorHeading>
@@ -298,7 +353,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
             : "Your server needs updating"}
         </DoorHeading>
         <Lede>This web viewer needs a newer version of the server. Try again later.</Lede>
-        <DoorButton onClick={reload}>Try again</DoorButton>
+        <DoorButton onClick={() => location.reload()}>Try again</DoorButton>
       </Door>
     );
   }
@@ -333,20 +388,25 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
 
   if (state.kind === "signIn") {
     return (
-      <SignIn
-        again={state.again}
-        collect={viewerSession.collect}
-        config={config}
-        onCompatibility={setCompatibility}
-        onLinked={(linked) => {
-          void (async () => {
-            await viewerSession.linked(linked);
-            setState({ kind: "loading", keys: linked, fresh: true });
-          })();
-        }}
-        onUnusableLink={(link) => viewerSession.unusable({ ...link, server: config.server })}
-        signOutState={signOutState}
-      />
+      <>
+        <SignIn
+          again={state.again}
+          collect={viewerSession.collect}
+          config={config}
+          onCompatibility={setCompatibility}
+          onLinked={(linked) => {
+            void (async () => {
+              await viewerSession.linked(linked);
+              setState({ kind: "loading", keys: linked, fresh: true });
+            })();
+          }}
+          onUnusableLink={(link) => viewerSession.unusable({ ...link, server: config.server })}
+          signOutState={signOutState}
+        />
+        {newBuild ? (
+          <NewBuildNotice className="fixed right-3 bottom-3 left-3 wide:right-auto wide:left-1/2 wide:-translate-x-1/2" />
+        ) : null}
+      </>
     );
   }
 
@@ -368,6 +428,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
           epochUnreadable: unreadableEpochs.stopped,
           groups: state.groups,
           keys: state.keys,
+          newBuild,
           pictures: state.pictures,
           reportError,
           resolveEpochKey: state.resolveEpochKey,
