@@ -16,3 +16,4 @@ scripts
 apps/mobile
 packages/database/generated
 packages/client-core
+apps/viewer
