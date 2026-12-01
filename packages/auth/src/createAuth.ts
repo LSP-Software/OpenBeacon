@@ -158,7 +158,7 @@ export const createAuth = ({
         const changedOn = sessionId ? passwordChangeDevices.get(sessionId) : undefined;
         if (sessionId) passwordChangeDevices.delete(sessionId);
         if (ctx.path === "/change-password" && userId && !isAPIError(ctx.context.returned)) {
-          await db.viewerLink.deleteMany({ where: { device: { userId } } });
+          await db.viewerLink.deleteMany({ where: { device: { userId }, collectedAt: null } });
           securityAlerts?.send(userId, { type: "password-changed" }, changedOn ?? null);
         }
       }),
@@ -320,7 +320,9 @@ export const createAuth = ({
       requireEmailVerification: emailCodes !== null,
       revokeSessionsOnPasswordReset: true,
       onPasswordReset: async ({ user }) => {
-        await db.viewerLink.deleteMany({ where: { device: { userId: user.id } } });
+        await db.viewerLink.deleteMany({
+          where: { device: { userId: user.id }, collectedAt: null },
+        });
         securityAlerts?.send(user.id, { type: "password-reset" });
       },
     },

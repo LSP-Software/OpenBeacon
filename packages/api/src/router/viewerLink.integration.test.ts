@@ -395,7 +395,23 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     expect(second.body).toEqual({ linked: false });
     expect(second.setCookie).toBeNull();
     expect(await viewerSessions(account.userId)).toHaveLength(1);
-    expect(await prisma.viewerLink.findUnique({ where: { id: request.linkId } })).toBeNull();
+    expect(
+      await prisma.viewerLink.findUniqueOrThrow({
+        where: { id: request.linkId },
+        select: { ciphertext: true, collectedAt: true, enc: true },
+      }),
+    ).toEqual({ ciphertext: null, collectedAt: expect.any(Date), enc: null });
+  });
+
+  test("hands the session over only once when two collects race", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+
+    const results = await Promise.all(Array.from({ length: 5 }, () => collect(request)));
+
+    expect(results.filter(({ body }) => body.linked)).toHaveLength(1);
+    expect(await viewerSessions(account.userId)).toHaveLength(1);
   });
 
   test("refuses a wrong collect token and keeps the link for the right one", async () => {
@@ -598,6 +614,22 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
         await prisma.viewerLink.findUnique({ where: { id: strangerRequest.linkId } }),
       ).not.toBeNull();
     });
+
+    test(`keeps the account's collected links until they expire when ${name}`, async () => {
+      const account = await createAccount();
+      const request = createViewerLinkRequest({ server });
+      expect((await upload(account, request)).error).toBeNull();
+      expect((await collect(request)).body.linked).toBe(true);
+
+      await end(account);
+
+      expect(
+        await prisma.viewerLink.findUnique({
+          where: { id: request.linkId },
+          select: { ciphertext: true, collectedAt: true },
+        }),
+      ).toEqual({ ciphertext: null, collectedAt: expect.any(Date) });
+    });
   }
 
   test("never links a web viewer while the account is scheduled for deletion", async () => {
@@ -624,12 +656,111 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     ).toEqual({ pendingDeletion: true, deletionDate, deletionCancellationPending: false });
   });
 
-  test("refuses a second upload for the same link", async () => {
+  test("answers the same phone sending the same link again while it waits, without a second row", async () => {
     const account = await createAccount();
     const request = createViewerLinkRequest({ server });
-    await upload(account, request);
+    const input = sealFor(account, request);
+    const send = () =>
+      call({
+        path: "viewerLink.upload",
+        cookie: account.phone.cookie,
+        deviceId: account.phone.deviceId,
+        input,
+      });
+    const first = await send();
+    const second = await send();
 
-    expect((await upload(account, request)).error).toMatchObject({ code: "CONFLICT" });
+    expect(first).toMatchObject({ error: null, data: { outcome: "pending" } });
+    expect(second).toEqual(first);
+    expect(await prisma.viewerLink.count({ where: { id: request.linkId } })).toBe(1);
+    expect((await collect(request)).body.linked).toBe(true);
+    expect((await collect(request)).body).toEqual({ linked: false });
+    expect(await viewerSessions(account.userId)).toHaveLength(1);
+  });
+
+  test("tells the same phone a collected link is linked and never makes it collectable again", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    const input = sealFor(account, request);
+    expect((await upload(account, request)).error).toBeNull();
+    expect((await collect(request)).body.linked).toBe(true);
+
+    const again = await call({
+      path: "viewerLink.upload",
+      cookie: account.phone.cookie,
+      deviceId: account.phone.deviceId,
+      input,
+    });
+
+    expect(again).toMatchObject({ error: null, data: { outcome: "linked" } });
+    expect(
+      await prisma.viewerLink.findUniqueOrThrow({
+        where: { id: request.linkId },
+        select: { ciphertext: true, enc: true },
+      }),
+    ).toEqual({ ciphertext: null, enc: null });
+    expect(await collect(request)).toMatchObject({ body: { linked: false }, setCookie: null });
+    expect(await viewerSessions(account.userId)).toHaveLength(1);
+  });
+
+  test("refuses the same link from another phone, account or collect token, waiting or collected", async () => {
+    for (const collected of [false, true]) {
+      const account = await createAccount();
+      const tablet = await createPhone({ userId: account.userId, name: "Sam’s tablet" });
+      const stranger = await createAccount();
+      const request = createViewerLinkRequest({ server });
+      await upload(account, request);
+      if (collected) expect((await collect(request)).body.linked).toBe(true);
+      const conflict = {
+        code: "CONFLICT",
+        message: "This code has already been used. Scan the new code in the web viewer.",
+      };
+
+      expect((await upload(account, request, tablet)).error).toEqual(conflict);
+      expect((await upload(stranger, request)).error).toEqual(conflict);
+      expect(
+        (
+          await call({
+            path: "viewerLink.upload",
+            cookie: account.phone.cookie,
+            deviceId: account.phone.deviceId,
+            input: {
+              ...sealFor(account, request),
+              collectTokenHash: hashViewerCollectToken(
+                createViewerLinkRequest({ server }).collectToken,
+              ),
+            },
+          })
+        ).error,
+      ).toEqual(conflict);
+      expect(
+        await prisma.viewerLink.findUniqueOrThrow({
+          where: { id: request.linkId },
+          select: { deviceId: true, collectedAt: true },
+        }),
+      ).toEqual({
+        deviceId: account.phone.deviceId,
+        collectedAt: collected ? expect.any(Date) : null,
+      });
+    }
+  });
+
+  test("counts only uncollected links towards the 10 waiting", async () => {
+    const account = await createAccount();
+    const now = await readDatabaseTime(prisma);
+    await prisma.viewerLink.createMany({
+      data: Array.from({ length: 12 }, () => ({
+        collectTokenHash: "hash",
+        collectedAt: now,
+        deviceId: account.phone.deviceId,
+        expiresAt: new Date(now.getTime() + 4 * 60_000),
+        id: crypto.randomUUID(),
+      })),
+    });
+    const request = createViewerLinkRequest({ server });
+
+    expect((await upload(account, request)).error).toBeNull();
+    expect((await collect(request)).body.linked).toBe(true);
   });
 
   test("keeps at most 10 uncollected links per account and drops expired ones on upload", async () => {

@@ -25,11 +25,20 @@ export const viewerLinkPlugin = (securityAlerts: SecurityAlerts | null) =>
           const [link] = await db.$queryRaw<
             Array<{ ciphertext: string; deviceId: string; enc: string }>
           >(
-            Prisma.sql`DELETE FROM "ViewerLink"
-              WHERE id = ${ctx.body.linkId}
-                AND "collectTokenHash" = ${collectTokenHash}
-                AND "expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')
-              RETURNING "ciphertext", "deviceId", "enc"`,
+            Prisma.sql`UPDATE "ViewerLink" AS link
+              SET "ciphertext" = NULL,
+                "enc" = NULL,
+                "collectedAt" = (clock_timestamp() AT TIME ZONE 'UTC')
+              FROM (
+                SELECT id, "ciphertext", "enc" FROM "ViewerLink"
+                WHERE id = ${ctx.body.linkId}
+                  AND "collectTokenHash" = ${collectTokenHash}
+                  AND "collectedAt" IS NULL
+                  AND "expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')
+                FOR UPDATE
+              ) AS waiting
+              WHERE link.id = waiting.id AND link."collectedAt" IS NULL
+              RETURNING waiting."ciphertext", link."deviceId", waiting."enc"`,
           );
           const device =
             link &&

@@ -76,13 +76,24 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Pending device c
     });
     await prisma.viewerLink.createMany({
       data: [
-        { name: "expired", expiresAt: new Date(clock.now.getTime() - 60_000) },
-        { name: "live", expiresAt: new Date(clock.now.getTime() + 60_000) },
-      ].map(({ expiresAt, name }) => ({
-        ciphertext: "sealed",
+        { name: "expired", expiresAt: new Date(clock.now.getTime() - 60_000), collected: false },
+        { name: "live", expiresAt: new Date(clock.now.getTime() + 60_000), collected: false },
+        {
+          name: "expired-collected",
+          expiresAt: new Date(clock.now.getTime() - 60_000),
+          collected: true,
+        },
+        {
+          name: "live-collected",
+          expiresAt: new Date(clock.now.getTime() + 60_000),
+          collected: true,
+        },
+      ].map(({ collected, expiresAt, name }) => ({
+        ciphertext: collected ? null : "sealed",
+        collectedAt: collected ? new Date(clock.now.getTime() - 2 * 60_000) : null,
         collectTokenHash: "hash",
         deviceId: `${prefix}-oldActive`,
-        enc: "enc",
+        enc: collected ? null : "enc",
         expiresAt,
         id: `${prefix}-${name}-viewer-link`,
       })),
@@ -134,11 +145,15 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Pending device c
     expect(challenges.map(({ id }) => id)).toEqual([`${prefix}-live-challenge`]);
   });
 
-  test("deletes expired Viewer links and keeps live ones", async () => {
+  test("deletes expired Viewer links, collected or not, and keeps live ones", async () => {
     const links = await prisma.viewerLink.findMany({
       where: { deviceId: `${prefix}-oldActive` },
+      orderBy: { id: "asc" },
       select: { id: true },
     });
-    expect(links.map(({ id }) => id)).toEqual([`${prefix}-live-viewer-link`]);
+    expect(links.map(({ id }) => id)).toEqual([
+      `${prefix}-live-collected-viewer-link`,
+      `${prefix}-live-viewer-link`,
+    ]);
   });
 });

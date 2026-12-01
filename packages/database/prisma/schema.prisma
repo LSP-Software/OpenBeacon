@@ -507,9 +507,10 @@ model ViewerLink {
   deviceId         String
   device           UserDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   collectTokenHash String
-  enc              String
-  ciphertext       String
+  enc              String?
+  ciphertext       String?
   expiresAt        DateTime
+  collectedAt      DateTime?
 
   @@index([deviceId])
   @@index([expiresAt])

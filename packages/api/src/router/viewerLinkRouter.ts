@@ -5,6 +5,12 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure } from "../procedures/auth/runtime.ts";
 import { createTRPCRouter } from "../trpcRuntime.ts";
 
+const codeAlreadyUsed = () =>
+  new TRPCError({
+    code: "CONFLICT",
+    message: "This code has already been used. Scan the new code in the web viewer.",
+  });
+
 export const viewerLinkRouter = createTRPCRouter({
   upload: protectedProcedure
     .meta({ rateLimit: { limit: 10, windowMs: 60_000 } })
@@ -20,14 +26,32 @@ export const viewerLinkRouter = createTRPCRouter({
           await tx.viewerLink.deleteMany({
             where: { device: { userId }, expiresAt: { lte: now } },
           });
-          if ((await tx.viewerLink.count({ where: { device: { userId } } })) >= 10) {
+          const existing = await tx.viewerLink.findUnique({
+            where: { id: input.linkId },
+            select: { collectedAt: true, collectTokenHash: true, deviceId: true, expiresAt: true },
+          });
+          if (existing) {
+            if (
+              existing.deviceId !== ctx.deviceId ||
+              existing.collectTokenHash !== input.collectTokenHash
+            ) {
+              throw codeAlreadyUsed();
+            }
+            return {
+              expiresAt: existing.expiresAt,
+              outcome: existing.collectedAt ? ("linked" as const) : ("pending" as const),
+            };
+          }
+          if (
+            (await tx.viewerLink.count({ where: { device: { userId }, collectedAt: null } })) >= 10
+          ) {
             throw new TRPCError({
               code: "TOO_MANY_REQUESTS",
               message:
                 "Too many web viewer codes are waiting to be used. Try again in a few minutes.",
             });
           }
-          return tx.viewerLink.create({
+          const created = await tx.viewerLink.create({
             data: {
               ciphertext: input.ciphertext,
               collectTokenHash: input.collectTokenHash,
@@ -38,6 +62,7 @@ export const viewerLinkRouter = createTRPCRouter({
             },
             select: { expiresAt: true },
           });
+          return { expiresAt: created.expiresAt, outcome: "pending" as const };
         }),
       );
       if (!created.error) return created.data;
@@ -46,10 +71,7 @@ export const viewerLinkRouter = createTRPCRouter({
         created.error instanceof Prisma.PrismaClientKnownRequestError &&
         created.error.code === "P2002"
       ) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "This code has already been used. Scan the new code in the web viewer.",
-        });
+        throw codeAlreadyUsed();
       }
       throw created.error;
     }),

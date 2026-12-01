@@ -413,7 +413,7 @@ export const accountRouter = {
           Prisma.sql`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`,
         );
         const now = await readDatabaseTime(tx);
-        await tx.viewerLink.deleteMany({ where: { device: { userId } } });
+        await tx.viewerLink.deleteMany({ where: { device: { userId }, collectedAt: null } });
         const live = await tx.session.deleteMany({
           where: {
             ...others,
