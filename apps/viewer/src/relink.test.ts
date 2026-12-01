@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { TRPCClientError } from "@trpc/client";
-import { EpochKeyUnreadableError, isPastExpiry, needsRelink, sessionEnded } from "./relink.ts";
+import {
+  describeExpiryTime,
+  EpochKeyUnreadableError,
+  isPastExpiry,
+  needsRelink,
+  sessionEnded,
+} from "./relink.ts";
 
 const trpcError = (data: { code: string; httpStatus: number; reason?: string | null }) =>
   TRPCClientError.from({ error: { code: -32001, message: data.code, data } });
@@ -49,5 +55,28 @@ describe("relink triggers", () => {
     expect(isPastExpiry("2026-12-30T11:59:59.999Z", now)).toBe(true);
     expect(isPastExpiry("2026-12-30T12:00:00.000Z", now)).toBe(true);
     expect(isPastExpiry("2026-12-30T12:00:00.001Z", now)).toBe(false);
+  });
+});
+
+describe("when a shared computer's session ends", () => {
+  const now = new Date(2026, 11, 1, 21, 30);
+  const timeOf = (date: Date) =>
+    date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+  test("later today shows only the time", () => {
+    const expiry = new Date(2026, 11, 1, 23, 45);
+    expect(describeExpiryTime(expiry.toISOString(), now)).toBe(timeOf(expiry));
+  });
+
+  test("after midnight says tomorrow", () => {
+    const expiry = new Date(2026, 11, 2, 9, 30);
+    expect(describeExpiryTime(expiry.toISOString(), now)).toBe(`${timeOf(expiry)} tomorrow`);
+  });
+
+  test("any later day names the date", () => {
+    const expiry = new Date(2026, 11, 31, 9, 30);
+    expect(describeExpiryTime(expiry.toISOString(), now)).toBe(
+      `${timeOf(expiry)} on ${expiry.toLocaleDateString(undefined, { day: "numeric", month: "long" })}`,
+    );
   });
 });

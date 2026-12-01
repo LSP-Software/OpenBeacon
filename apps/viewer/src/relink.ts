@@ -14,6 +14,15 @@ export class EpochKeyUnreadableError extends Error {
 export const isPastExpiry = (expiresAt: string, now = new Date()) =>
   new Date(expiresAt).getTime() <= now.getTime();
 
+export const describeExpiryTime = (expiresAt: string, now = new Date()) => {
+  const expiry = new Date(expiresAt);
+  const time = expiry.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (expiry.toDateString() === now.toDateString()) return time;
+  if (expiry.toDateString() === tomorrow.toDateString()) return `${time} tomorrow`;
+  return `${time} on ${expiry.toLocaleDateString(undefined, { day: "numeric", month: "long" })}`;
+};
+
 export const sessionEnded = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return false;
   const data: unknown = error.data;

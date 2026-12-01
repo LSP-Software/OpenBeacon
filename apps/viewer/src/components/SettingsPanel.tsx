@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { describeExpiryTime } from "../relink.ts";
 import { type ViewerSettings, updateSettings, useSettings } from "../settings.ts";
 import { useViewer } from "../viewer.tsx";
 import { Panel } from "./Panel.tsx";
@@ -35,9 +36,6 @@ const RadioList = <T extends string>({
 
 const formatDay = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long" });
-
-const formatTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 export const SettingsPanel = () => {
   const settings = useSettings();
@@ -82,7 +80,7 @@ export const SettingsPanel = () => {
           <p className="mb-3 text-secondary-text">
             Linked by {keys.phoneName ?? "your phone"} on {formatDay(keys.linkedAt)}.{" "}
             {keys.sharedComputer
-              ? `This web viewer signs out when you close this tab, or at ${formatTime(keys.expiresAt)} at the latest. To be sure, sign out here before you go.`
+              ? `This web viewer signs out when you close this tab, or at ${describeExpiryTime(keys.expiresAt)} at the latest. To be sure, sign out here before you go.`
               : `This web viewer signs out on ${formatDay(keys.expiresAt)}.`}
           </p>
           <button

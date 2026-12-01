@@ -99,7 +99,7 @@ export const SignIn = ({
           ? signOutState === "none"
             ? "This web viewer was signed out. Scan the code with your phone to carry on."
             : "Scan the code with your phone to carry on."
-          : "The web viewer shows everything your phone can see, including history, for 30 days. It can’t change anything."}
+          : "The web viewer shows everything your phone can see, including history, for up to 30 days. It can’t change anything."}
       </Lede>
       {signOutState === "failed" ? (
         <p className="mt-4 text-destructive-text" role="alert">
