@@ -50,6 +50,7 @@ services:
       MAP_S3_ACCESS_KEY: ${STORAGE_MAP_SECRET_KEY:?}
       MAP_S3_BUCKET_NAME: openbeacon-map
       MAP_S3_FORCE_PATH_STYLE: true
+      VIEWER_ORIGIN: ${VIEWER_ORIGIN:-}
     networks: [internet, database, cache, storage]
     depends_on:
       db:
@@ -64,6 +65,9 @@ services:
     restart: unless-stopped
     environment:
       OPENBEACON_SERVER_URL: https://${OPENBEACON_DOMAIN:?}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     networks: [viewer]
 
   scheduled-jobs:
@@ -181,8 +185,10 @@ configs:
   caddyfile:
     content: |
       {$$SITE_ADDRESS} {
+        header >X-Content-Type-Options nosniff
         @storage path /openbeacon-pictures/* /openbeacon-map/*
         handle @storage {
+          header Content-Security-Policy "default-src 'none'; sandbox"
           @notAllowed {
             not method GET HEAD PUT
           }
@@ -193,6 +199,7 @@ configs:
         }
         redir /viewer /viewer/ 308
         handle_path /viewer/* {
+          encode zstd gzip
           reverse_proxy viewer:8080
         }
         handle {
