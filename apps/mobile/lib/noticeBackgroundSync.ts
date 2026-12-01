@@ -55,7 +55,7 @@ export const describeAccountNotice = (notice: AccountNotices["notices"][number])
     case "PASSWORD_RESET":
       return {
         title: "Password reset",
-        body: "Your password was reset and every phone and tablet was signed out.",
+        body: "Your password was reset and every phone, tablet and web viewer was signed out.",
         link: accountLink("password"),
       };
     case "RECOVERY_PHRASE_CHANGED":
@@ -68,7 +68,7 @@ export const describeAccountNotice = (notice: AccountNotices["notices"][number])
     case "OTHER_SESSIONS_SIGNED_OUT":
       return {
         title: "Other sessions signed out",
-        body: `${notice.device?.name ?? "One of your phones or tablets"} signed out your other phones and tablets. If this wasn’t you, change your password.`,
+        body: `${notice.device?.name ?? "One of your phones or tablets"} signed out your other phones, tablets and web viewers. If this wasn’t you, change your password.`,
         link: accountLink("devices"),
       };
     case "DEVICE_REMOVED":

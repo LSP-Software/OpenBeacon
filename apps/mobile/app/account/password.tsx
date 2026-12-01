@@ -67,7 +67,7 @@ const PasswordScreen = () => {
     }
     Alert.alert(
       "Password changed",
-      "Your other devices have been signed out. Use your new password next time you sign in.",
+      "Your other devices and web viewers have been signed out. Use your new password next time you sign in.",
     );
     router.back();
   };

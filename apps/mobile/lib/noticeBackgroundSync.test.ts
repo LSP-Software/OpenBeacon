@@ -210,10 +210,10 @@ describe("account notices", () => {
       body: "Old tablet was removed from your account. It was signed out and won’t receive new locations.",
     });
     expect(describeAccountNotice(account("OTHER_SESSIONS_SIGNED_OUT", { device }))?.body).toBe(
-      "Old tablet signed out your other phones and tablets. If this wasn’t you, change your password.",
+      "Old tablet signed out your other phones, tablets and web viewers. If this wasn’t you, change your password.",
     );
     expect(describeAccountNotice(account("OTHER_SESSIONS_SIGNED_OUT"))?.body).toBe(
-      "One of your phones or tablets signed out your other phones and tablets. If this wasn’t you, change your password.",
+      "One of your phones or tablets signed out your other phones, tablets and web viewers. If this wasn’t you, change your password.",
     );
   });
 

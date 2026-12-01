@@ -115,6 +115,7 @@ const AccountScreen = () => {
   const unitsLabel = `${units.distance === "mi" ? "Miles" : "Kilometres"}, ${units.speed === "mph" ? "mph" : "km/h"}`;
   const [signOutPhase, setSignOutPhase] = useState<"uploading" | "signingOut" | null>(null);
   const signingOut = useRef(false);
+  const viewers = useQuery({ ...trpc.viewerLink.list.queryOptions(), subscribed: isFocused });
   const recoveryStatus = useQuery({
     ...trpc.accountRecovery.status.queryOptions(),
     subscribed: isFocused,
@@ -245,7 +246,11 @@ const AccountScreen = () => {
   const confirmSignOut = () =>
     Alert.alert(
       "Sign out?",
-      `Signing out keeps this ${thisDeviceNoun()} in Account → Devices and keeps your keys on it, so you can sign in again and carry on. If you’re giving it away or won’t use it again, remove it too. That deletes your keys from it.`,
+      `Signing out keeps this ${thisDeviceNoun()} in Account → Devices and keeps your keys on it, so you can sign in again and carry on. If you’re giving it away or won’t use it again, remove it too. That deletes your keys from it.${
+        viewers.data?.some(({ linkedBy }) => linkedBy.isCurrent)
+          ? `\n\nWeb viewers linked from this ${thisDeviceNoun()} stay signed in. Sign them out in Account → Devices, or remove this ${thisDeviceNoun()} too.`
+          : ""
+      }`,
       [
         { text: "Cancel", style: "cancel" },
         {
