@@ -97,6 +97,15 @@ test("takes VIEWER_ORIGIN only as one exact https origin, or http on a localhost
   );
 });
 
+test("refuses a VIEWER_ORIGIN that isn't a URL with a message instead of throwing", () => {
+  for (const origin of ["viewer.example.com", "not a url", "https://", " "]) {
+    expect({
+      origin,
+      message: envSchema.VIEWER_ORIGIN.safeParse(origin).error?.issues[0]?.message,
+    }).toEqual({ origin, message: "Invalid URL" });
+  }
+});
+
 test("listens on an IPv4 or IPv6 address", () => {
   const schema = envSchema.OPENBEACON_API_HOSTNAME;
   expect(schema.parse(undefined)).toBe("0.0.0.0");

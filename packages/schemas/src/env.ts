@@ -27,8 +27,9 @@ export const viewerOriginSchema = z.preprocess(
     .url({ protocol: /^https?$/ })
     .refine(
       (value) => {
-        const url = new URL(value);
+        const url = URL.parse(value);
         return (
+          url !== null &&
           url.username === "" &&
           url.password === "" &&
           url.pathname === "/" &&
@@ -44,8 +45,8 @@ export const viewerOriginSchema = z.preprocess(
     )
     .refine(
       (value) => {
-        const url = new URL(value);
-        return url.protocol === "https:" || isLocalDevelopmentHost(url.hostname);
+        const url = URL.parse(value);
+        return url !== null && (url.protocol === "https:" || isLocalDevelopmentHost(url.hostname));
       },
       { message: "VIEWER_ORIGIN must use https unless it's a localhost address" },
     )
