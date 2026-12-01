@@ -107,17 +107,17 @@ const RootLayout = () => {
                   {session ? <InAppNoticeBanner /> : null}
                 </View>
               </View>
+              <View
+                className="absolute inset-0"
+                pointerEvents="box-none"
+                importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+                accessibilityElementsHidden={covered}
+              >
+                <AlertHost />
+                <PortalHost />
+              </View>
             </TrackingProvider>
           </LocationPermissionProvider>
-          <View
-            className="absolute inset-0"
-            pointerEvents="box-none"
-            importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
-            accessibilityElementsHidden={covered}
-          >
-            <AlertHost />
-            <PortalHost />
-          </View>
           <AppLockScreen />
           <CrashCountdownScreen />
         </ThemeProvider>
