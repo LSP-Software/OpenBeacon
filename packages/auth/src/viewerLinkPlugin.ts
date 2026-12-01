@@ -43,6 +43,7 @@ export const viewerLinkPlugin = (securityAlerts: SecurityAlerts | null) =>
                 userId: true,
                 user: {
                   select: {
+                    pendingDeletion: true,
                     historyKeys: {
                       orderBy: { version: "asc" },
                       select: { publicKey: true, version: true },
@@ -51,7 +52,9 @@ export const viewerLinkPlugin = (securityAlerts: SecurityAlerts | null) =>
                 },
               },
             }));
-          if (!link || !device) return ctx.json({ linked: false as const });
+          if (!link || !device || device.user.pendingDeletion) {
+            return ctx.json({ linked: false as const });
+          }
           const user = await ctx.context.internalAdapter.findUserById(device.userId);
           if (!user) throw new APIError("UNAUTHORIZED");
           const previousToken = await ctx.getSignedCookie(

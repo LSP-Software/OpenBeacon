@@ -220,7 +220,10 @@ export const createAuth = ({
                 throw new APIError("UNAUTHORIZED", {
                   message: "Session is no longer valid.",
                 });
-              if (user.pendingDeletion && user.deletionExpired) {
+              if (
+                user.pendingDeletion &&
+                (user.deletionExpired || session["kind"] === SessionKind.VIEWER)
+              ) {
                 await tx.session.deleteMany({ where: { id: session.id } });
                 return true;
               }

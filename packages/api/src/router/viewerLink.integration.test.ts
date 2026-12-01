@@ -532,6 +532,30 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     });
   }
 
+  test("never links a web viewer while the account is scheduled for deletion", async () => {
+    const account = await createAccount();
+    const request = createViewerLinkRequest({ server });
+    await upload(account, request);
+    const deletionDate = new Date(Date.now() + 24 * 60 * 60_000);
+    await prisma.user.update({
+      where: { id: account.userId },
+      data: { pendingDeletion: true, deletionDate },
+    });
+
+    expect(await collect(request)).toMatchObject({ body: { linked: false }, setCookie: null });
+    await expect(
+      createViewerSession({ userId: account.userId, deviceId: account.phone.deviceId }),
+    ).rejects.toThrow();
+
+    expect(await viewerSessions(account.userId)).toEqual([]);
+    expect(
+      await prisma.user.findUniqueOrThrow({
+        where: { id: account.userId },
+        select: { pendingDeletion: true, deletionDate: true, deletionCancellationPending: true },
+      }),
+    ).toEqual({ pendingDeletion: true, deletionDate, deletionCancellationPending: false });
+  });
+
   test("refuses a second upload for the same link", async () => {
     const account = await createAccount();
     const request = createViewerLinkRequest({ server });
