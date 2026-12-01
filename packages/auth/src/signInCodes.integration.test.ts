@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { createIntegrationTestCache } from "@openbeacon/cache/integration";
 import { prisma } from "@openbeacon/database";
 import type { EmailCodePurpose } from "@openbeacon/email";
-import { signInCodeHeader, signInTokenHeader } from "@openbeacon/shared";
+import { signInCodeHeader, signInTokenHeader, tryCatch } from "@openbeacon/shared";
 import { z } from "zod";
 import { clientIpHeader, createAuth } from "./createAuth.ts";
 import {
@@ -12,6 +12,7 @@ import {
   emailCodeWrongGuessLimit,
 } from "./emailCode.ts";
 import { passwordFailureLimit } from "./passwordAttempts.ts";
+import { createViewerSession } from "./viewerSession.testUtil.ts";
 
 const prefix = `sign-in-codes-${crypto.randomUUID()}`;
 const password = "correct horse battery";
@@ -329,6 +330,22 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("sign-in codes", 
     const again = await signIn(email, { cookie: first.cookie ?? "" });
     expect(again.status).toBe(403);
     expect(again.body).toMatchObject({ code: "SIGN_IN_CODE_REQUIRED" });
+  });
+
+  test("a web viewer's session doesn't skip the code, even on the server where the web viewer check doesn't run", async () => {
+    const { email, userId } = await createAccount("reconfirm-viewer");
+    const first = await signInWithCode(email);
+    const viewer = await createViewerSession({
+      userId,
+      deviceId: await linkDevice(userId, first.cookie ?? ""),
+    });
+    const again = await tryCatch(
+      auth.api.signInEmail({
+        body: { email, password },
+        headers: new Headers({ cookie: viewer.cookie, [clientIpHeader]: nextIp() }),
+      }),
+    );
+    expect(again.error).toMatchObject({ body: { code: "SIGN_IN_CODE_REQUIRED" } });
   });
 
   test("another account's session doesn't skip the code", async () => {

@@ -96,7 +96,7 @@ export const createAuth = ({
           const session = token
             ? await db.session.findUnique({ where: { token }, select: { kind: true } })
             : null;
-          if (session?.kind === SessionKind.VIEWER) {
+          if (session && session.kind !== SessionKind.PHONE) {
             throw new APIError("FORBIDDEN", { message: "A web viewer can only read." });
           }
         }
@@ -112,7 +112,7 @@ export const createAuth = ({
           const linked =
             session &&
             (await db.session.findUnique({
-              where: { id: session.session.id },
+              where: { id: session.session.id, kind: SessionKind.PHONE },
               select: { device: { select: { id: true, activatedAt: true, revokedAt: true } } },
             }));
           if (session && (!linked?.device?.activatedAt || linked.device.revokedAt)) {

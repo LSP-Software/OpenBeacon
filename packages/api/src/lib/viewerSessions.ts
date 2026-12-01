@@ -4,17 +4,13 @@ import { TRPCError } from "@trpc/server";
 import { ReasonError } from "./reasonError.ts";
 
 export const viewerProcedures: ReadonlySet<string> = new Set([
-  "auth.deviceKeyContext",
   "crashAlerts.group",
   "groupEpoch.getEpochKeyWraps",
-  "groupEpoch.getLatest",
   "groupEpoch.listEpochKeyWraps",
-  "groupHistory.latest",
   "groupHistory.list",
   "groupMembership.colors",
   "groupMembership.list",
   "groupMembership.listMemberDevices",
-  "groupMembership.members",
   "groupMembership.nicknames",
   "groupPlaces.list",
   "groupTracking.drives",
@@ -23,7 +19,6 @@ export const viewerProcedures: ReadonlySet<string> = new Set([
   "groupTracking.historyRange",
   "groupTracking.poll",
   "maps.getSignedPmtilesUrl",
-  "placeTransitions.recent",
 ]);
 
 export const viewerReadOnlyError = () =>

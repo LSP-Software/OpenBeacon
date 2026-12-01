@@ -31,7 +31,7 @@ export const createTRPCContext = async (opts: {
     headers: opts.headers,
     query: { disableRefresh: true },
   });
-  const viewer = session?.session.kind === SessionKind.VIEWER;
+  const viewer = session !== null && session.session.kind !== SessionKind.PHONE;
   const requestDeviceId = viewer ? null : opts.headers.get(deviceIdHeader);
   const device = requestDeviceId
     ? await tryCatch(

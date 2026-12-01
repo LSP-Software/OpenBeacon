@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@openbeacon/database";
+import { type PrismaClient, SessionKind } from "@openbeacon/database";
 import { signInCodeHeader, signInTokenHeader, tryCatch } from "@openbeacon/shared";
 import { APIError, getAuthoritativeSessionFromCtx } from "better-auth/api";
 import type { EmailCodes } from "./emailCode.ts";
@@ -25,7 +25,7 @@ export const checkSignInCode = async ({
   const current = await tryCatch(getAuthoritativeSessionFromCtx(context));
   if (current.data?.user.id === userId) {
     const linked = await db.session.findUnique({
-      where: { id: current.data.session.id },
+      where: { id: current.data.session.id, kind: SessionKind.PHONE },
       select: { device: { select: { activatedAt: true, revokedAt: true } } },
     });
     if (linked?.device?.activatedAt && !linked.device.revokedAt) return;

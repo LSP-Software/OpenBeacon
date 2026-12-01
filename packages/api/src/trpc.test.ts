@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { auth } from "@openbeacon/auth";
+import { deviceIdHeader } from "@openbeacon/shared";
 import { TRPCError } from "@trpc/server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { deviceRemovedError } from "./lib/deviceRemoved.ts";
 import { ReasonError } from "./lib/reasonError.ts";
-import { createTRPCComponents, type TRPCContext } from "./trpc.ts";
+import { createTRPCComponents, createTRPCContext, type TRPCContext } from "./trpc.ts";
 
 const prismaMessage =
   "Invalid `prisma.user.findUnique()` invocation: Can't reach database server at `db:5432`";
@@ -116,5 +118,27 @@ describe("tRPC error formatter", () => {
       cause: "DEVICE_REMOVED",
       reason: "DEVICE_REMOVED",
     });
+  });
+});
+
+describe("tRPC context", () => {
+  test("treats a session that doesn't say it's a phone as a web viewer", async () => {
+    const getSession = spyOn(auth.api, "getSession").mockResolvedValue({
+      session: { id: "session-1", userId: "user-1", deviceId: null },
+      user: { id: "user-1" },
+    } as never);
+    const context = createTRPCContext({
+      cache: {} as never,
+      db: {} as never,
+      headers: new Headers({ [deviceIdHeader]: "phone-1" }),
+      serverVersion: "test",
+      serverName: "test",
+      selfHosted: true,
+    });
+    await expect(context).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+      cause: { reason: "VIEWER_RELINK_NEEDED" },
+    });
+    getSession.mockRestore();
   });
 });

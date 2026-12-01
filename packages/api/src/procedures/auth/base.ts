@@ -11,8 +11,10 @@ export const createAuthProcedures = ({
   t: ReturnType<typeof createTRPCComponents>["t"];
 }) => {
   const rateLimitMiddleware = createRateLimitMiddleware({ t });
-  const procedure = t.procedure.use(({ ctx, path, next }) => {
-    if (ctx.viewer && !viewerProcedures.has(path)) throw viewerReadOnlyError();
+  const procedure = t.procedure.use(({ ctx, path, type, next }) => {
+    if (ctx.viewer && (type !== "query" || !viewerProcedures.has(path))) {
+      throw viewerReadOnlyError();
+    }
     return next();
   });
   const publicProcedure = procedure.use(rateLimitMiddleware);

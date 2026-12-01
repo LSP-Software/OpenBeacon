@@ -232,20 +232,15 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer sessions"
 
     for (const [path, input] of [
       ["groupMembership.list", undefined],
-      ["groupMembership.members", { groupId }],
       ["groupMembership.listMemberDevices", { groupId }],
       ["groupMembership.nicknames", { groupId }],
       ["groupMembership.colors", undefined],
       ["groupTracking.getLatest", { groupId }],
       ["groupTracking.historyDays", { groupId }],
       ["groupPlaces.list", { groupId }],
-      ["placeTransitions.recent", { groupId }],
       ["groupHistory.list", { groupId }],
-      ["groupHistory.latest", undefined],
       ["groupTracking.drives", { groupId, fromHour: 0, toHour: 1 }],
       ["crashAlerts.group", { groupId }],
-      ["groupEpoch.getLatest", { groupId }],
-      ["auth.deviceKeyContext", undefined],
     ] as const) {
       expect({ path, ...(await read(path, input)) }).toEqual({ path, status: 200, error: null });
     }
