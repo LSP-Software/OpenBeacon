@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { TRPCClientError } from "@trpc/client";
-import { EpochKeyUnreadableError, isPastExpiry, needsRelink } from "./relink.ts";
+import { EpochKeyUnreadableError, isPastExpiry, needsRelink, sessionEnded } from "./relink.ts";
 
 const trpcError = (data: { code: string; httpStatus: number; reason?: string | null }) =>
   TRPCClientError.from({ error: { code: -32001, message: data.code, data } });
@@ -20,6 +20,17 @@ describe("relink triggers", () => {
 
   test("a group's latest Epoch key that won't open asks for a new link", () => {
     expect(needsRelink(new EpochKeyUnreadableError("group-1"))).toBe(true);
+  });
+
+  test("only a session the server already ended skips signing out", () => {
+    expect(
+      sessionEnded(
+        trpcError({ code: "UNAUTHORIZED", httpStatus: 401, reason: "VIEWER_RELINK_NEEDED" }),
+      ),
+    ).toBe(true);
+    expect(sessionEnded(trpcError({ code: "UNAUTHORIZED", httpStatus: 401 }))).toBe(true);
+    expect(sessionEnded(new EpochKeyUnreadableError("group-1"))).toBe(false);
+    expect(sessionEnded(trpcError({ code: "INTERNAL_SERVER_ERROR", httpStatus: 500 }))).toBe(false);
   });
 
   test("other failures keep the keys", () => {

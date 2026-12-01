@@ -12,7 +12,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { createApi, signOutViewerSession, type ViewerApi } from "./api.ts";
+import { flushSync } from "react-dom";
+import { createApi, type ViewerApi } from "./api.ts";
 import { type ViewerCompatibility, viewerCompatibility } from "./compatibility.ts";
 import { type ViewerConfig, loadConfig } from "./config.ts";
 import { Door, DoorButton, DoorHeading, Lede } from "./components/Door.tsx";
@@ -26,10 +27,16 @@ import {
 import { createKeyStore, type ViewerKeys } from "./keyStore.ts";
 import { isNetworkFailure } from "./networkFailure.ts";
 import { createPictureLoader, type PictureLoader, releaseRemovedPictures } from "./pictures.ts";
-import { isPastExpiry, needsRelink } from "./relink.ts";
-import { useSettings, wipeSettings } from "./settings.ts";
+import { isPastExpiry, needsRelink, sessionEnded } from "./relink.ts";
+import { createViewerSession } from "./session.ts";
+import { keepSettingsInMemory, useSettings, wipeSettings } from "./settings.ts";
 
-const keyStore = createKeyStore({ indexedDB });
+const viewerSession = createViewerSession({
+  channel: new BroadcastChannel("openbeacon-viewer"),
+  keyStore: createKeyStore({ indexedDB }),
+  settings: { keepInMemory: keepSettingsInMemory, wipe: wipeSettings },
+  storage: localStorage,
+});
 
 let handleQueryError: (error: unknown) => void = () => {};
 
@@ -104,11 +111,14 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   const [compatibility, setCompatibility] = useState<Exclude<ViewerCompatibility, "ok"> | null>(
     null,
   );
+  const signOutPending = useSyncExternalStore(
+    viewerSession.subscribe,
+    viewerSession.signOutPending,
+  );
   useTheme();
 
-  const relink = useCallback(async () => {
-    await tryCatch(keyStore.wipe());
-    wipeSettings();
+  const relink = useCallback(async (error?: unknown) => {
+    if (!(await viewerSession.end({ signOut: !sessionEnded(error) }))) return;
     queryClient.clear();
     history.replaceState(null, "", location.pathname + location.search);
     setState({ kind: "signIn", again: true });
@@ -117,9 +127,27 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   const relinkRef = useRef(relink);
   relinkRef.current = relink;
 
+  const showStoredKeys = useCallback(
+    async ({ again, server }: { again: boolean; server: string }) => {
+      const stored = await viewerSession.storedKeys();
+      if (stored) viewerSession.use(stored);
+      const keys =
+        stored && stored.server === server && !isPastExpiry(stored.expiresAt) ? stored : null;
+      if (stored && !keys) await viewerSession.end({ signOut: true });
+      queryClient.clear();
+      if (keys) setState({ kind: "loading", keys, fresh: false });
+      else {
+        setState((current) =>
+          current.kind === "signIn" ? current : { kind: "signIn", again: again || stored !== null },
+        );
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     handleQueryError = (error) => {
-      if (needsRelink(error)) void relinkRef.current();
+      if (needsRelink(error)) void relinkRef.current(error);
     };
   }, []);
 
@@ -140,19 +168,10 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
         setCompatibility(check);
         return;
       }
-      const stored = await tryCatch(keyStore.load());
-      const keys = stored.error ? null : stored.data;
-      if (!keys) {
-        setState({ kind: "signIn", again: false });
-        return;
-      }
-      if (keys.server !== loaded.server || isPastExpiry(keys.expiresAt)) {
-        await relinkRef.current();
-        return;
-      }
-      setState({ kind: "loading", keys, fresh: false });
+      await viewerSession.retryPendingSignOut(loaded.server);
+      await showStoredKeys({ again: false, server: loaded.server });
     })();
-  }, []);
+  }, [showStoredKeys]);
 
   useEffect(() => {
     if (state.kind !== "loading" || !config) return;
@@ -167,7 +186,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
       const groups = await tryCatch(loadGroups({ api, resolveEpochKey }));
       if (cancelled) return;
       if (groups.error) {
-        if (needsRelink(groups.error)) await relinkRef.current();
+        if (needsRelink(groups.error)) await relinkRef.current(groups.error);
         else setState({ kind: isNetworkFailure(groups.error) ? "unreachable" : "failed" });
         return;
       }
@@ -212,16 +231,47 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   }, [keys]);
 
   useEffect(() => {
-    if (!keys?.sharedComputer) return;
-    const signOutOnClose = () => navigator.sendBeacon(`${keys.server}/api/auth/sign-out`);
-    addEventListener("pagehide", signOutOnClose);
-    return () => removeEventListener("pagehide", signOutOnClose);
-  }, [keys]);
+    if (!config) return;
+    const retry = () => void viewerSession.retryPendingSignOut(config.server);
+    let closed = false;
+    const onPageHide = () => {
+      if (!viewerSession.closeTab()) return;
+      closed = true;
+      flushSync(() => setState({ kind: "signIn", again: true }));
+      queryClient.clear();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted || !closed) return;
+      closed = false;
+      retry();
+    };
+    const stopListening = viewerSession.listen((next) => {
+      history.replaceState(null, "", location.pathname + location.search);
+      if (next === "reload") {
+        void showStoredKeys({ again: true, server: config.server });
+        return;
+      }
+      queryClient.clear();
+      setState({ kind: "signIn", again: true });
+    });
+    addEventListener("online", retry);
+    addEventListener("pagehide", onPageHide);
+    addEventListener("pageshow", onPageShow);
+    return () => {
+      stopListening();
+      removeEventListener("online", retry);
+      removeEventListener("pagehide", onPageHide);
+      removeEventListener("pageshow", onPageShow);
+    };
+  }, [config, showStoredKeys]);
 
-  const signOut = useCallback(async () => {
-    if (config) await tryCatch(signOutViewerSession(config.server));
-    await relinkRef.current();
-  }, [config]);
+  useEffect(() => {
+    if (!config || !signOutPending) return;
+    const timer = setInterval(() => void viewerSession.retryPendingSignOut(config.server), 60_000);
+    return () => clearInterval(timer);
+  }, [config, signOutPending]);
+
+  const signOut = useCallback(() => relink(), [relink]);
 
   if (compatibility) {
     const reload = () => location.reload();
@@ -283,10 +333,12 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
         onCompatibility={setCompatibility}
         onLinked={(linked) => {
           void (async () => {
-            await tryCatch(keyStore.save(linked));
+            await viewerSession.linked(linked);
             setState({ kind: "loading", keys: linked, fresh: true });
           })();
         }}
+        onUnusableLink={(linkId) => viewerSession.unusable({ linkId, server: config.server })}
+        signOutPending={signOutPending}
       />
     );
   }

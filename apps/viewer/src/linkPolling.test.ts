@@ -34,6 +34,7 @@ const keysFor = (code: LinkRequest): ViewerKeys => ({
   devicePublicKey: "cHVibGlj",
   expiresAt: "2026-12-31T12:00:00.000Z",
   historyKeys: [],
+  linkId: code.linkId,
   linkedAt: "2026-12-01T12:00:00.000Z",
   phoneName: null,
   server: "https://api.example.test",

@@ -8,6 +8,7 @@ const viewerKeysSchema = z
     devicePublicKey: z.string().min(1),
     expiresAt: z.iso.datetime(),
     historyKeys: z.array(z.object({ privateKey: z.string().min(1), version: z.number().int() })),
+    linkId: z.string().min(1),
     linkedAt: z.iso.datetime(),
     phoneName: z.string().nullable(),
     server: z.string().min(1),
@@ -22,18 +23,12 @@ const DATABASE_NAME = "openbeacon-viewer";
 const STORE_NAME = "keys";
 const WRAPPING_KEY = "wrappingKey";
 const SEALED_KEYS = "sealedKeys";
+const LINK_ID = "linkId";
 
 const sealedKeysSchema = z.object({
   ciphertext: z.instanceof(ArrayBuffer),
   iv: z.instanceof(Uint8Array),
 });
-
-const request = <T>(run: () => IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    const pending = run();
-    pending.onsuccess = () => resolve(pending.result);
-    pending.onerror = () => reject(pending.error);
-  });
 
 export const createKeyStore = ({ indexedDB }: { indexedDB: IDBFactory }) => {
   let memory: ViewerKeys | null = null;
@@ -46,31 +41,46 @@ export const createKeyStore = ({ indexedDB }: { indexedDB: IDBFactory }) => {
       opening.onerror = () => reject(opening.error);
     });
 
-  const withStore = async <T>(
+  const inTransaction = async <T>(
     mode: IDBTransactionMode,
-    run: (store: IDBObjectStore) => IDBRequest<T>,
+    run: (store: IDBObjectStore) => () => T,
   ) => {
     const database = await openDatabase();
     const result = await tryCatch(
-      request(() => run(database.transaction(STORE_NAME, mode).objectStore(STORE_NAME))),
+      new Promise<T>((resolve, reject) => {
+        const transaction = database.transaction(STORE_NAME, mode);
+        const read = run(transaction.objectStore(STORE_NAME));
+        transaction.oncomplete = () => resolve(read());
+        transaction.onabort = () => reject(transaction.error);
+      }),
     );
     database.close();
     if (result.error) throw result.error;
     return result.data;
   };
 
-  const wipeStorage = () => withStore("readwrite", (store) => store.clear());
+  const wipeIfLinkedTo = (linkId: unknown) =>
+    inTransaction("readwrite", (store) => {
+      const stored = store.get(LINK_ID);
+      stored.onsuccess = () => {
+        if (stored.result === linkId) store.clear();
+      };
+      return () => undefined;
+    });
 
-  const wipe = async () => {
-    memory = null;
-    await wipeStorage();
+  const wipe = async (linkId: string) => {
+    if (memory?.linkId === linkId) memory = null;
+    await wipeIfLinkedTo(linkId);
   };
 
   const save = async (keys: ViewerKeys) => {
     viewerKeysSchema.parse(keys);
-    await wipeStorage();
     if (keys.sharedComputer) {
       memory = keys;
+      await inTransaction("readwrite", (store) => {
+        store.clear();
+        return () => undefined;
+      });
       return;
     }
     memory = null;
@@ -84,29 +94,41 @@ export const createKeyStore = ({ indexedDB }: { indexedDB: IDBFactory }) => {
       wrappingKey,
       new TextEncoder().encode(JSON.stringify(keys)),
     );
-    await withStore("readwrite", (store) => store.put(wrappingKey, WRAPPING_KEY));
-    await withStore("readwrite", (store) => store.put({ ciphertext, iv }, SEALED_KEYS));
+    await inTransaction("readwrite", (store) => {
+      store.clear();
+      store.put(wrappingKey, WRAPPING_KEY);
+      store.put({ ciphertext, iv }, SEALED_KEYS);
+      store.put(keys.linkId, LINK_ID);
+      return () => undefined;
+    });
   };
 
   const load = async (): Promise<ViewerKeys | null> => {
     if (memory) return memory;
-    const wrappingKey = await withStore("readonly", (store) => store.get(WRAPPING_KEY));
-    const sealed = sealedKeysSchema.safeParse(
-      await withStore("readonly", (store) => store.get(SEALED_KEYS)),
-    );
-    if (!(wrappingKey instanceof CryptoKey) || !sealed.success) return null;
+    const stored = await inTransaction("readonly", (store) => {
+      const wrappingKey = store.get(WRAPPING_KEY);
+      const sealedKeys = store.get(SEALED_KEYS);
+      const linkId = store.get(LINK_ID);
+      return () => ({
+        linkId: linkId.result,
+        sealed: sealedKeys.result,
+        wrappingKey: wrappingKey.result,
+      });
+    });
+    const sealed = sealedKeysSchema.safeParse(stored.sealed);
+    if (!(stored.wrappingKey instanceof CryptoKey) || !sealed.success) return null;
     const opened = await tryCatch(
       crypto.subtle.decrypt(
         { name: "AES-GCM", iv: sealed.data.iv },
-        wrappingKey,
+        stored.wrappingKey,
         sealed.data.ciphertext,
       ),
     );
     const keys = opened.error
       ? null
       : viewerKeysSchema.safeParse(JSON.parse(new TextDecoder().decode(opened.data))).data;
-    if (!keys) {
-      await wipeStorage();
+    if (!keys || keys.linkId !== stored.linkId) {
+      await wipeIfLinkedTo(stored.linkId);
       return null;
     }
     return keys;

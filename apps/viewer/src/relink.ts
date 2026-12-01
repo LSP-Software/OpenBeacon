@@ -9,8 +9,7 @@ export class EpochKeyUnreadableError extends Error {
 export const isPastExpiry = (expiresAt: string, now = new Date()) =>
   new Date(expiresAt).getTime() <= now.getTime();
 
-export const needsRelink = (error: unknown) => {
-  if (error instanceof EpochKeyUnreadableError) return true;
+export const sessionEnded = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return false;
   const data: unknown = error.data;
   if (typeof data !== "object" || data === null) return false;
@@ -20,3 +19,6 @@ export const needsRelink = (error: unknown) => {
     ("httpStatus" in data && data.httpStatus === 401)
   );
 };
+
+export const needsRelink = (error: unknown) =>
+  error instanceof EpochKeyUnreadableError || sessionEnded(error);

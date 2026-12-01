@@ -25,7 +25,10 @@ const defaults: ViewerSettings = {
 };
 const listeners = new Set<() => void>();
 
+let inMemory = false;
+
 const read = (): ViewerSettings => {
+  if (inMemory) return defaults;
   const stored = localStorage.getItem(STORAGE_KEY);
   if (!stored) return defaults;
   const parsed = settingsSchema.safeParse(JSON.parse(stored));
@@ -46,12 +49,18 @@ const publish = (next: ViewerSettings | null) => {
 
 export const updateSettings = (change: Partial<ViewerSettings>) => {
   const next = { ...snapshot(), ...change };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  if (!inMemory) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   publish(next);
 };
 
 export const wipeSettings = () => {
   localStorage.removeItem(STORAGE_KEY);
+  publish(null);
+};
+
+export const keepSettingsInMemory = (memory: boolean) => {
+  if (memory === inMemory) return;
+  inMemory = memory;
   publish(null);
 };
 

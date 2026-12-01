@@ -62,4 +62,15 @@ export const signOutViewerSession = (server: string) =>
     credentials: "include",
     headers: { "content-type": "application/json" },
     body: "{}",
+    keepalive: true,
+    signal: AbortSignal.timeout(15_000),
+  });
+
+export const signOutViewerSessionOnClose = (server: string) =>
+  fetch(`${server}/api/auth/sign-out`, {
+    method: "POST",
+    mode: "no-cors",
+    credentials: "include",
+    keepalive: true,
+    referrerPolicy: "strict-origin",
   });

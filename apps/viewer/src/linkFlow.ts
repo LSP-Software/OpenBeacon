@@ -79,6 +79,7 @@ export const collectLink = async ({
       privateKey: encodeBase64(privateKey.expose()),
       version,
     })),
+    linkId: request.linkId,
     linkedAt: new Date().toISOString(),
     phoneName: body.deviceName,
     server,

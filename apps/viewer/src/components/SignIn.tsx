@@ -1,6 +1,4 @@
-import { tryCatch } from "@openbeacon/shared";
 import { useEffect, useRef, useState } from "react";
-import { signOutViewerSession } from "../api.ts";
 import type { ViewerCompatibility } from "../compatibility.ts";
 import type { ViewerConfig } from "../config.ts";
 import type { ViewerKeys } from "../keyStore.ts";
@@ -19,11 +17,15 @@ export const SignIn = ({
   config,
   onCompatibility,
   onLinked,
+  onUnusableLink,
+  signOutPending,
 }: {
   again: boolean;
   config: ViewerConfig;
   onCompatibility: (state: Exclude<ViewerCompatibility, "ok">) => void;
   onLinked: (keys: ViewerKeys) => void;
+  onUnusableLink: (linkId: string) => Promise<void>;
+  signOutPending: boolean;
 }) => {
   const [code, setCode] = useState(() => newLinkRequest(config.server));
   const [now, setNow] = useState(() => Date.now());
@@ -36,6 +38,8 @@ export const SignIn = ({
   onLinkedRef.current = onLinked;
   const onCompatibilityRef = useRef(onCompatibility);
   onCompatibilityRef.current = onCompatibility;
+  const onUnusableLinkRef = useRef(onUnusableLink);
+  onUnusableLinkRef.current = onUnusableLink;
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -55,9 +59,9 @@ export const SignIn = ({
         first: firstCode.current,
         newCode: () => newLinkRequest(config.server),
         onCode: setCode,
-        onFailed: async () => {
+        onFailed: async (request) => {
           setFailed(true);
-          await tryCatch(signOutViewerSession(config.server));
+          await onUnusableLinkRef.current(request.linkId);
         },
         onLinked: (keys) => onLinkedRef.current(keys),
       }),
@@ -83,9 +87,17 @@ export const SignIn = ({
       </DoorHeading>
       <Lede>
         {again
-          ? "This web viewer was signed out. Scan the code with your phone to carry on."
+          ? signOutPending
+            ? "Scan the code with your phone to carry on."
+            : "This web viewer was signed out. Scan the code with your phone to carry on."
           : "The web viewer shows everything your phone can see, including history, for 30 days. It can’t change anything."}
       </Lede>
+      {signOutPending ? (
+        <p className="mt-4 text-destructive-text" role="alert">
+          Couldn’t finish signing out. This web viewer will keep trying, or you can sign it out on
+          your phone in Account, then Devices.
+        </p>
+      ) : null}
       <ol className="my-5 text-[17px] wide:my-8">
         {[
           "Open OpenBeacon on your phone.",
