@@ -9,9 +9,9 @@ import {
   buildTimelineDayPicker,
   timelineWindowStart,
 } from "@openbeacon/client-core/timelineDays.ts";
-import { loadTimelineDay } from "@openbeacon/client-core/timelineLoad.ts";
+import { refreshTimelineDay } from "@openbeacon/client-core/timelineLoad.ts";
 import type { TimelineDay, TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type BoardBlock, boardBlocks } from "./boardBlocks.ts";
 import { keyMaterial } from "./groups.ts";
@@ -52,6 +52,7 @@ export const useDayRows = ({
   reload: boolean;
 }) => {
   const { api, keys, trpc } = useViewer();
+  const queryClient = useQueryClient();
   const daysQueries = useQueries({
     queries: groups.map((group) => ({
       ...trpc.groupTracking.historyDays.queryOptions({ groupId: group.id }),
@@ -74,18 +75,23 @@ export const useDayRows = ({
             ? ROWS_RELOAD_MS
             : false,
         staleTime: isToday ? ROWS_RELOAD_MS : Infinity,
-        queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        queryFn: async ({ queryKey, signal }: { queryKey: unknown[]; signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
+          const previous =
+            queryClient.getQueryData<Awaited<ReturnType<typeof refreshTimelineDay>>>(queryKey);
           const loadedAt = Date.now();
-          const loaded = await loadTimelineDay({
+          const loaded = await refreshTimelineDay({
             day,
             fetchRange: (input) => api.groupTracking.historyRange.query(input, { signal }),
             groupId: group.id,
+            held: previous?.held,
             listEpochs: (cursor) =>
               api.groupEpoch.listEpochKeyWraps.query(
                 { cursor, deviceId: keys.deviceId, groupId: group.id },
                 { signal },
               ),
+            now: loadedAt,
+            serverHours: days?.devices ?? [],
             signal,
             unwrapEpoch: (epoch) =>
               unwrapEpochKeyFromWraps({

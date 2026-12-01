@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import type { GroupPlace } from "@openbeacon/client-core/places.ts";
+
+const { QueryClient, QueryObserver } = await import("@tanstack/react-query");
 
 const HOUR = 3_600_000;
 const day = { start: Date.UTC(2026, 10, 30), end: Date.UTC(2026, 11, 1), key: "2026-11-30" };
@@ -7,7 +9,12 @@ const dayHour = day.start / HOUR;
 const home = { latitude: 51.5, longitude: -0.12 };
 
 type DaysFixture = {
-  devices: { firstHour: number; hours: { count: number; hour: number }[]; senderUserId: string }[];
+  devices: {
+    firstHour: number;
+    hours: { count: number; hour: number }[];
+    senderDeviceId: string;
+    senderUserId: string;
+  }[];
   senders: { firstHour: number | null; historyShare: string; userId: string }[];
   windowStart: Date;
 };
@@ -17,14 +24,31 @@ let loadedDays = new Map<string, unknown>();
 let failedDays = new Set<string>();
 let dayQueries: {
   enabled: (query: { state: { data: unknown } }) => boolean;
+  queryFn: (context: { queryKey: unknown[]; signal: AbortSignal }) => Promise<unknown>;
   queryKey: unknown[];
   refetchInterval: (query: { state: { data: unknown; status: string } }) => number | false;
+  staleTime: number;
 }[] = [];
+let queryClient = new QueryClient();
+let rangeRequests: { cursor?: { capturedHour: number }; fromHour: number; toHour: number }[] = [];
+const api = {
+  groupEpoch: {
+    listEpochKeyWraps: { query: async () => ({ epochs: [], nextCursor: null }) },
+  },
+  groupTracking: {
+    historyRange: {
+      query: async (input: (typeof rangeRequests)[number]) => {
+        rangeRequests.push(input);
+        return { cursor: null, hasMore: false, lookback: [], points: [], streams: [] };
+      },
+    },
+  },
+};
 
 mock.module("react", () => ({ useMemo: (make: () => unknown) => make() }));
 mock.module("./viewer.tsx", () => ({
   useViewer: () => ({
-    api: {},
+    api,
     keys: { deviceId: "alice-phone", devicePrivateKey: "", historyKeys: [], userId: "alice" },
     trpc: {
       groupTracking: {
@@ -38,6 +62,7 @@ mock.module("./viewer.tsx", () => ({
   }),
 }));
 mock.module("@tanstack/react-query", () => ({
+  useQueryClient: () => queryClient,
   useQueries: ({
     combine,
     queries,
@@ -87,6 +112,7 @@ const daysFor = (
   devices: people.map((person) => ({
     firstHour: dayHour - 24 * 14,
     hours: [{ count: person.points, hour: dayHour + 8 }],
+    senderDeviceId: `${person.userId}-phone`,
     senderUserId: person.userId,
   })),
   senders: people.map((person) => ({
@@ -136,10 +162,17 @@ const rowsFor = ({
   });
 
 beforeEach(() => {
+  queryClient = new QueryClient();
+  rangeRequests = [];
   historyDays = new Map();
   loadedDays = new Map();
   failedDays = new Set();
   dayQueries = [];
+});
+
+afterEach(() => {
+  setSystemTime();
+  queryClient.clear();
 });
 
 describe("day board rows", () => {
@@ -259,5 +292,56 @@ describe("day board rows", () => {
       60_000,
     );
     expect(shown?.enabled({ state: { data: loadedFor(["bob"]) } })).toBe(true);
+  });
+
+  test("reload today from the last loaded hour, keeping the day already loaded", async () => {
+    setSystemTime(new Date(day.start + 10.5 * HOUR));
+    historyDays.set("family", { ...daysFor([]), devices: [] });
+    rowsFor({ groups: [{ id: "family", members: [{ userId: "bob" }] }] });
+    const [query] = dayQueries;
+    if (!query) throw new Error("No day query");
+    const options = { queryFn: query.queryFn, queryKey: query.queryKey };
+
+    await queryClient.fetchQuery(options);
+    setSystemTime(new Date(day.start + 10.6 * HOUR));
+    await queryClient.fetchQuery({ ...options, staleTime: 0 });
+
+    expect(rangeRequests.map(({ cursor, fromHour }) => [fromHour, cursor?.capturedHour])).toEqual([
+      [dayHour, undefined],
+      [dayHour + 10, dayHour + 9],
+    ]);
+  });
+
+  test("make no request while folded and live, and reload as soon as the board shows", async () => {
+    setSystemTime(new Date(day.start + 10.5 * HOUR));
+    historyDays.set("family", daysFor([{ points: 3, userId: "bob" }]));
+    const groups = [{ id: "family", members: [{ userId: "bob" }] }];
+    let loads = 0;
+    const counted = (query: (typeof dayQueries)[number] | undefined) => {
+      if (!query) throw new Error("No day query");
+      return {
+        ...query,
+        queryFn: async () => {
+          loads += 1;
+          return loadedFor(["bob"]);
+        },
+      };
+    };
+    rowsFor({ groups, reload: false });
+    const folded = counted(dayQueries[0]);
+    queryClient.setQueryData(folded.queryKey, loadedFor(["bob"]), {
+      updatedAt: Date.now() - 5 * 60_000,
+    });
+
+    const observer = new QueryObserver(queryClient, folded);
+    const unsubscribe = observer.subscribe(() => {});
+    await Bun.sleep(0);
+    expect(loads).toBe(0);
+
+    rowsFor({ groups, reload: true });
+    observer.setOptions(counted(dayQueries[0]));
+    await Bun.sleep(0);
+    expect(loads).toBe(1);
+    unsubscribe();
   });
 });
