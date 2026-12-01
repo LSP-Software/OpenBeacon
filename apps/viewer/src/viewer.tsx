@@ -18,6 +18,7 @@ import { type ViewerCompatibility, viewerCompatibility } from "./compatibility.t
 import { type ViewerConfig, loadConfig } from "./config.ts";
 import { Door, DoorButton, DoorHeading, Lede } from "./components/Door.tsx";
 import { NewBuildNotice } from "./components/NewBuildNotice.tsx";
+import { ReloadPage } from "./components/ReloadPage.tsx";
 import { SignIn } from "./components/SignIn.tsx";
 import {
   createEpochKeyResolver,
@@ -27,7 +28,7 @@ import {
 } from "./groups.ts";
 import { createKeyStore, type ViewerKeys } from "./keyStore.ts";
 import { isNetworkFailure } from "./networkFailure.ts";
-import { fetchLatestBuildId, reloadAdvice, runningBuildId, watchForNewBuild } from "./newBuild.ts";
+import { fetchLatestBuildId, runningBuildId, watchForNewBuild } from "./newBuild.ts";
 import { createPictureLoader, type PictureLoader, releaseRemovedPictures } from "./pictures.ts";
 import { EpochKeyUnreadableError, isPastExpiry, needsRelink, sessionEnded } from "./relink.ts";
 import { createViewerSession } from "./session.ts";
@@ -87,55 +88,6 @@ type State =
       resolveEpochKey: EpochKeyResolver;
       trpc: ReturnType<typeof createTRPCOptionsProxy<AppRouter>>;
     };
-
-const ReloadPage = () => {
-  const [advice, setAdvice] = useState<"checking" | "reload" | "wait">("checking");
-  useEffect(() => {
-    let stopWatching = () => {};
-    let stopped = false;
-    void (async () => {
-      const running = runningBuildId();
-      const next = reloadAdvice({ latest: await fetchLatestBuildId(), running });
-      if (stopped) return;
-      setAdvice(next);
-      if (next === "reload") return;
-      stopWatching = watchForNewBuild({
-        checkEveryMs: 30_000,
-        latestBuildId: fetchLatestBuildId,
-        onNewBuild: () => location.reload(),
-        running,
-      });
-    })();
-    return () => {
-      stopped = true;
-      stopWatching();
-    };
-  }, []);
-
-  if (advice === "checking") {
-    return (
-      <Door>
-        <Lede status>Loading.</Lede>
-      </Door>
-    );
-  }
-  if (advice === "wait") {
-    return (
-      <Door>
-        <DoorHeading>Updating the web viewer</DoorHeading>
-        <Lede status>The web viewer is being updated. Try again in a few minutes.</Lede>
-        <DoorButton onClick={() => location.reload()}>Try again</DoorButton>
-      </Door>
-    );
-  }
-  return (
-    <Door>
-      <DoorHeading>Reload the page</DoorHeading>
-      <Lede>A newer version of the web viewer is ready.</Lede>
-      <DoorButton onClick={() => location.reload()}>Reload</DoorButton>
-    </Door>
-  );
-};
 
 const darkQuery = "(prefers-color-scheme: dark)";
 
@@ -344,7 +296,8 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   }, [relink]);
 
   if (compatibility) {
-    if (compatibility === "reloadPage") return <ReloadPage />;
+    if (compatibility === "reloadPage")
+      return <ReloadPage selfHosted={config?.selfHosted !== false} />;
     return (
       <Door>
         <DoorHeading>

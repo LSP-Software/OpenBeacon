@@ -82,7 +82,7 @@ const buildId = (): Plugin => ({
   transformIndexHtml: {
     order: "post",
     handler: (html, { bundle }) => {
-      const hash = createHash("sha256");
+      const hash = createHash("sha256").update(html);
       for (const [name, output] of Object.entries(bundle ?? {}).sort(([a], [b]) =>
         a.localeCompare(b),
       )) {

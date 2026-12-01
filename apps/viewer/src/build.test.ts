@@ -42,7 +42,7 @@ describe("built web viewer", () => {
     expect(html.indexOf(`content="${id}"`)).toBeLessThan(html.indexOf("<script"));
   });
 
-  test("gets the same build id from the same code and a new one when the code changes", async () => {
+  test("gets the same build id from the same code and a new one when the code or page changes", async () => {
     const rebuild = async (plugins: Plugin[]) => {
       const dir = await mkdtemp(join(tmpdir(), "openbeacon-viewer-build-"));
       await build({
@@ -65,6 +65,15 @@ describe("built web viewer", () => {
     ]);
     expect(changed).not.toBeNull();
     expect(changed).not.toBe(readBuildId(html));
+    const changedPage = await rebuild([
+      {
+        name: "change-the-page",
+        transformIndexHtml: (page) =>
+          page.replace("<title>", '<meta name="test" content="1" />\n    <title>'),
+      },
+    ]);
+    expect(changedPage).not.toBeNull();
+    expect(changedPage).not.toBe(readBuildId(html));
   }, 60_000);
 
   test("sets the Content Security Policy before anything loads", () => {
