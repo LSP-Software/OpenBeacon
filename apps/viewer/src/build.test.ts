@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "vite";
-import { contentSecurityPolicy } from "../vite.config.ts";
+import { metaContentSecurityPolicy } from "../vite.config.ts";
 
 let outDir = "";
 let html = "";
@@ -36,11 +36,11 @@ describe("built web viewer", () => {
   });
 
   test("sets the Content Security Policy before anything loads", () => {
-    const policy = html.indexOf(`content="${contentSecurityPolicy}"`);
+    const policy = html.indexOf(`content="${metaContentSecurityPolicy}"`);
     expect(policy).toBeGreaterThan(-1);
     expect(policy).toBeLessThan(html.indexOf("<script"));
-    expect(contentSecurityPolicy).toContain("script-src 'self';");
-    expect(contentSecurityPolicy).not.toContain("unsafe");
+    expect(metaContentSecurityPolicy).toContain("script-src 'self';");
+    expect(metaContentSecurityPolicy).not.toContain("unsafe");
   });
 
   test("uses relative paths so it works at / and at /viewer", async () => {

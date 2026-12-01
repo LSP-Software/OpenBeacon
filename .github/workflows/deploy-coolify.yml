@@ -32,7 +32,7 @@ jobs:
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
         run: |
           expected=
-          for image in openbeacon-backend openbeacon-scheduled-jobs openbeacon-map-tiles; do
+          for image in openbeacon-backend openbeacon-scheduled-jobs openbeacon-map-tiles openbeacon-viewer; do
             ref="docker.io/lspsoftware/${image}:latest-stable"
             labels=$(docker buildx imagetools inspect "$ref" --format '{{index .Image.Config.Labels "org.opencontainers.image.source"}} {{index .Image.Config.Labels "org.opencontainers.image.version"}} {{index .Image.Config.Labels "org.opencontainers.image.revision"}}')
             read -r source version revision <<< "$labels"
@@ -69,6 +69,7 @@ jobs:
           backend=$(find_application "OpenBeacon Backend")
           scheduled_jobs=$(find_application "OpenBeacon Scheduled Jobs")
           map_tiles=$(find_application "OpenBeacon Map Tiles")
+          viewer=$(find_application "OpenBeacon Viewer")
           {
             echo "## Deployed ${VERSION}"
             echo
@@ -97,3 +98,4 @@ jobs:
           deploy "OpenBeacon Backend" "$backend"
           deploy "OpenBeacon Scheduled Jobs" "$scheduled_jobs"
           deploy "OpenBeacon Map Tiles" "$map_tiles"
+          deploy "OpenBeacon Viewer" "$viewer"

@@ -69,6 +69,7 @@ console.log(result.data);
     e. Every PR body contains either `API compatibility: unchanged` or `API compatibility: raised because …`.
     f. Whenever `minClientApiCompatibilityLevel` goes up, set `oldestSupportedAppVersion` in `apps/backend/src/version.ts` to the oldest app version on the new minimum; for a brand-new level that is the new `expo.version`. The backend logs it at startup.
 15. Any timestamp that is compared with another row's timestamp, or used as a cursor, is stamped by the database clock: use `readDatabaseTime` from the database package, not `new Date()`, `Date.now()` or Prisma's `@default(now())`.
+16. The web viewer (`apps/viewer`) keeps parity with the app's live map, Timeline, Places and History. A PR that changes what the app shows in any of them updates the viewer to match in the same PR, or files a viewer ticket in Linear and links it from the PR body.
 
 # Testing
 

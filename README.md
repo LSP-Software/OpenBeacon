@@ -64,13 +64,14 @@ Install OpenBeacon from Google Play. See [Install the app](https://docs.openbeac
 
 ## Run your own server
 
-A server runs as three containers next to PostgreSQL, a Redis-compatible cache, and S3-compatible storage for pictures and the map:
+A server runs as four containers next to PostgreSQL, a Redis-compatible cache, and S3-compatible storage for pictures and the map:
 
 | Image                                                                                                     | What it does                       |
 | --------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | [`lspsoftware/openbeacon-backend`](https://hub.docker.com/r/lspsoftware/openbeacon-backend)               | The API the app talks to           |
 | [`lspsoftware/openbeacon-scheduled-jobs`](https://hub.docker.com/r/lspsoftware/openbeacon-scheduled-jobs) | Clean-up jobs and account deletion |
 | [`lspsoftware/openbeacon-map-tiles`](https://hub.docker.com/r/lspsoftware/openbeacon-map-tiles)           | Keeps the map up to date           |
+| [`lspsoftware/openbeacon-viewer`](https://hub.docker.com/r/lspsoftware/openbeacon-viewer)                 | The read-only web viewer           |
 
 Start with the [self-hosting guide](https://docs.openbeacon.net/docs/self-host/self-hosting-overview). Every setting is in the [environment variables reference](https://docs.openbeacon.net/docs/self-host/configuration/environment-variables).
 

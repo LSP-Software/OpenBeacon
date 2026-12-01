@@ -3,6 +3,7 @@ import { join, relative, sep } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { contentSecurityPolicy } from "./src/contentSecurityPolicy.ts";
 
 const mapAssetsDir = join(import.meta.dirname, "../../packages/client-core/assets/map");
 
@@ -36,18 +37,7 @@ const mapAssets = (): Plugin => ({
   },
 });
 
-export const contentSecurityPolicy = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "font-src 'self'",
-  "img-src 'self' data: blob: https:",
-  "connect-src 'self' https:",
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'none'",
-].join("; ");
+export const metaContentSecurityPolicy = contentSecurityPolicy(["https:"]);
 
 export default defineConfig({
   base: "./",
@@ -62,7 +52,7 @@ export default defineConfig({
       transformIndexHtml: (html) =>
         html.replace(
           '<meta charset="UTF-8" />',
-          `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />`,
+          `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${metaContentSecurityPolicy}" />`,
         ),
     },
   ],
