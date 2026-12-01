@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/figtree";
 @import "@fontsource-variable/red-hat-display";
+@source not "../server";
+@source not "./**/*.test.ts";
 
 @theme {
   --breakpoint-wide: 720px;

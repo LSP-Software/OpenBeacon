@@ -43,6 +43,13 @@ describe("built web viewer", () => {
     expect(metaContentSecurityPolicy).not.toContain("unsafe");
   });
 
+  test("takes no styles such as w-[1234px] from tests, since the image leaves tests out", async () => {
+    const assets = join(outDir, "assets");
+    for (const file of (await readdir(assets)).filter((name) => name.endsWith(".css"))) {
+      expect((await readFile(join(assets, file), "utf8")).includes("width:1234px")).toBe(false);
+    }
+  });
+
   test("uses relative paths so it works at / and at /viewer", async () => {
     expect(html).not.toMatch(/(?:src|href)="\//);
     const css = (await readdir(join(outDir, "assets"))).filter((file) => file.endsWith(".css"));

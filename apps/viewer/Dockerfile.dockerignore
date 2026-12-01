@@ -1,3 +1,10 @@
+*
+!package.json
+!bun.lock
+!bunfig.toml
+!patches
+!apps/viewer
+!packages
 **/node_modules
 **/.turbo
 **/dist
@@ -7,16 +14,4 @@
 **/.env
 **/.env.*
 **/.DS_Store
-.git
-.github
-.husky
-.claude
-docs
-scripts
-store-assets
-apps/mobile
-apps/backend
-apps/map-tiles
-apps/scheduled-jobs
-apps/speed-limit-packs
 packages/database/generated
