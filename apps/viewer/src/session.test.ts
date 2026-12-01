@@ -223,10 +223,21 @@ describe("signing out", () => {
     const browser = openBrowser();
     const tab = browser.openTab();
 
-    await tab.session.unusable({ linkId: "link-a", server });
+    await tab.session.unusable({ linkId: "link-a", server, sharedComputer: false });
 
     expect(requests.map(({ url }) => url)).toEqual([signOutUrl]);
     expect(tab.session.signOutState()).toBe("none");
+  });
+
+  test("a shared-computer link this page couldn't open stays armed until its sign-out succeeds", async () => {
+    const browser = openBrowser();
+    const tab = browser.openTab();
+    answer = async () => new Response(null, { status: 502 });
+
+    await tab.session.unusable({ linkId: "link-a", server, sharedComputer: true });
+
+    expect(tab.session.closeTab()).toBe(true);
+    expect(requests.at(-1)?.init?.mode).toBe("no-cors");
   });
 
   test("drops the keys and tells the other tabs at once, without waiting for a slow server", async () => {

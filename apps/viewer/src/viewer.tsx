@@ -335,7 +335,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
             setState({ kind: "loading", keys: linked, fresh: true });
           })();
         }}
-        onUnusableLink={(linkId) => viewerSession.unusable({ linkId, server: config.server })}
+        onUnusableLink={(link) => viewerSession.unusable({ ...link, server: config.server })}
         signOutState={signOutState}
       />
     );

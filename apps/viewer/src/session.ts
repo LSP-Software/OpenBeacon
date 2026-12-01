@@ -173,10 +173,10 @@ export const createViewerSession = ({
         removeEventListener("storage", listener);
       };
     },
-    unusable: async ({ linkId, server }: { linkId: string; server: string }) => {
-      markLinked({ linkId, server, sharedComputer: false });
-      channel.postMessage({ kind: "linked", linkId });
-      await signOut({ linkId, server });
+    unusable: async (link: { linkId: string; server: string; sharedComputer: boolean }) => {
+      markLinked(link);
+      channel.postMessage({ kind: "linked", linkId: link.linkId });
+      await signOut(link);
     },
     use: (link: ViewerKeys) => {
       keys = link;

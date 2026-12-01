@@ -26,7 +26,7 @@ export const SignIn = ({
   config: ViewerConfig;
   onCompatibility: (state: Exclude<ViewerCompatibility, "ok">) => void;
   onLinked: (keys: ViewerKeys) => void;
-  onUnusableLink: (linkId: string) => Promise<void>;
+  onUnusableLink: (link: { linkId: string; sharedComputer: boolean }) => Promise<void>;
   signOutState: "none" | "pending" | "failed";
 }) => {
   const [code, setCode] = useState(() => newLinkRequest(config.server));
@@ -67,7 +67,10 @@ export const SignIn = ({
         onCode: setCode,
         onFailed: async (request) => {
           setFailed(true);
-          await onUnusableLinkRef.current(request.linkId);
+          await onUnusableLinkRef.current({
+            linkId: request.linkId,
+            sharedComputer: sharedComputerRef.current,
+          });
         },
         onLinked: (keys) => onLinkedRef.current(keys),
       }),
