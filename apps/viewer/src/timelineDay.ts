@@ -92,6 +92,34 @@ export const personAt = ({
   return { ...at, status: name ? `At ${name}` : "Stopped" };
 };
 
+export const peopleAt = ({
+  rows,
+  time,
+  userIds,
+}: {
+  rows: ReadonlyMap<
+    string,
+    {
+      places: readonly { id: string; name: string }[];
+      segments: readonly TimelineSegment[];
+      stops: readonly Stop[];
+    }
+  >;
+  time: number;
+  userIds: readonly string[];
+}) =>
+  userIds.flatMap((userId) => {
+    const row = rows.get(userId);
+    if (!row) return [];
+    const at = personAt({
+      placeName: (placeId) => row.places.find((place) => place.id === placeId)?.name ?? null,
+      segments: row.segments,
+      stops: row.stops,
+      time,
+    });
+    return at.position ? [{ ...at, position: at.position, userId }] : [];
+  });
+
 export const firstLocatedStart = (segments: readonly TimelineSegment[]) =>
   segments.find((segment) => segment.kind !== "noLocation")?.start ?? null;
 

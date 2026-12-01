@@ -23,10 +23,11 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { DayRow, DayRows } from "../dayBoard.ts";
 import { useEscape } from "../escape.ts";
 import type { MapData } from "../mapData.ts";
+import { fitPadding } from "../mapFit.ts";
 import { registerPmtilesProtocol, useSignedPmtilesKey } from "../mapSource.ts";
 import { pinGlide, placePinLabels, pinStatus } from "../pinLabels.ts";
 import { resolveUnits, updateSettings, useSettings } from "../settings.ts";
-import { entryAt, formatEntryDuration, personAt } from "../timelineDay.ts";
+import { entryAt, formatEntryDuration, peopleAt } from "../timelineDay.ts";
 import { useResolvedTheme } from "../viewer.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { CloseIcon, FitIcon, LayersIcon, MinusIcon, PlusIcon } from "./icons.tsx";
@@ -135,13 +136,16 @@ export const fitPins = ({
     new LngLatBounds([first.longitude, first.latitude], [first.longitude, first.latitude]),
   );
   const container = map.getContainer();
-  const padding = {
-    top: Math.min(96, container.clientHeight / 4),
-    bottom: Math.min(bottomInset + 48, container.clientHeight / 2),
-    left: Math.min(64, container.clientWidth / 6),
-    right: Math.min(200, container.clientWidth / 3),
-  };
-  map.fitBounds(bounds, { animate, maxZoom: FIT_MAX_ZOOM, padding });
+  map.fitBounds(bounds, {
+    animate,
+    maxZoom: FIT_MAX_ZOOM,
+    padding: fitPadding({
+      bottomInset,
+      height: container.clientHeight,
+      right: 200,
+      width: container.clientWidth,
+    }),
+  });
 };
 
 export const LiveMap = ({
@@ -283,16 +287,13 @@ const PinLayer = ({
   useEscape(selectedUserId !== null, () => onSelect(null));
 
   const shown: ShownPin[] = past
-    ? data.rows.flatMap((person) => {
-        const row = past.rows.get(person.userId);
-        if (!row) return [];
-        const at = personAt({
-          placeName: (placeId) => row.places.find((place) => place.id === placeId)?.name ?? null,
-          segments: row.segments,
-          stops: row.stops,
-          time: past.time,
-        });
-        if (!at.position) return [];
+    ? peopleAt({
+        rows: past.rows,
+        time: past.time,
+        userIds: data.rows.map((person) => person.userId),
+      }).flatMap((at) => {
+        const person = data.rows.find((row) => row.userId === at.userId);
+        if (!person) return [];
         const speed =
           at.state === "moving" ? movingSpeedLabel(at.position.speed, units.speed) : null;
         return [

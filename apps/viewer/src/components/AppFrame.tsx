@@ -9,12 +9,13 @@ import { useEscape } from "../escape.ts";
 import { FrameContext, placeKey } from "../frame.tsx";
 import { useMapData } from "../mapData.ts";
 import { updateSettings, useSettings } from "../settings.ts";
-import { firstLocatedStart, personAt } from "../timelineDay.ts";
+import { fitPadding } from "../mapFit.ts";
+import { firstLocatedStart, peopleAt, personAt } from "../timelineDay.ts";
 import { DayBoard } from "./DayBoard.tsx";
 import { DayPicker } from "./DayPicker.tsx";
 import { GroupsMenu } from "./GroupsMenu.tsx";
 import { SettingsIcon } from "./icons.tsx";
-import { LiveMap, MapControls } from "./LiveMap.tsx";
+import { fitPins, LiveMap, MapControls } from "./LiveMap.tsx";
 import { PlaceCircleLayer } from "./PlaceCircleLayer.tsx";
 
 const sectionClass = "py-2 font-medium text-secondary-text";
@@ -116,12 +117,12 @@ export const AppFrame = () => {
     const container = map.getContainer();
     map.fitBounds(bounds, {
       maxZoom: 16,
-      padding: {
-        top: Math.min(96, container.clientHeight / 4),
-        bottom: Math.min(boardHeight + 48, container.clientHeight / 2),
-        left: Math.min(64, container.clientWidth / 6),
-        right: Math.min(phone ? 64 : 360, container.clientWidth / 3),
-      },
+      padding: fitPadding({
+        bottomInset: boardHeight,
+        height: container.clientHeight,
+        right: phone ? 64 : 360,
+        width: container.clientWidth,
+      }),
     });
   };
 
@@ -132,6 +133,40 @@ export const AppFrame = () => {
     fittedRoute.current = routeKey;
     fitRoute(selectedRow);
   });
+
+  const shownPins = clock.live
+    ? data.pins
+    : peopleAt({
+        rows: board.rows,
+        time,
+        userIds: data.rows.map((person) => person.userId),
+      }).map((person) => person.position);
+  const shownPinsRef = useRef(shownPins);
+  shownPinsRef.current = shownPins;
+
+  const fittedDay = useRef<string | null>(null);
+  const pastDayKey = clock.isToday ? null : clock.day.key;
+  useEffect(() => {
+    if (pastDayKey === null) fittedDay.current = null;
+    if (!map || pastDayKey === null || fittedDay.current === pastDayKey) return;
+    if (routeKey !== null) {
+      fittedDay.current = pastDayKey;
+      return;
+    }
+    if (shownPins.length === 0) return;
+    fittedDay.current = pastDayKey;
+    fitPins({ animate: true, bottomInset: boardHeight, map, pins: shownPins });
+  });
+
+  const fittedPhone = useRef(phone);
+  useEffect(() => {
+    if (!map || fittedPhone.current === phone) return;
+    const timer = setTimeout(() => {
+      fittedPhone.current = phone;
+      fitPins({ animate: false, bottomInset: boardHeight, map, pins: shownPinsRef.current });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [boardHeight, map, phone]);
 
   const showTodaysRoute = (userId: string) => {
     setSelectedUserId(userId);
@@ -244,7 +279,7 @@ export const AppFrame = () => {
           <SettingsIcon />
         </Link>
       </nav>
-      <MapControls bottomInset={boardHeight} map={map} pins={data.pins} />
+      <MapControls bottomInset={boardHeight} map={map} pins={shownPins} />
       {waiting ? (
         <p
           role="status"

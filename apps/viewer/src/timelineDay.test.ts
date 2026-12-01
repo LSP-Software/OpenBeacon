@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { metersBetween } from "@openbeacon/client-core/places.ts";
 import { timelineDayStats } from "@openbeacon/client-core/timeline.ts";
 import type { TimelinePosition, TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
-import { dayEntries, entryAt, formatEntryDuration, personAt } from "./timelineDay.ts";
+import { dayEntries, entryAt, formatEntryDuration, peopleAt, personAt } from "./timelineDay.ts";
 
 const at = (hour: number, minute = 0) => new Date(2026, 11, 1, hour, minute).getTime();
 const home: TimelinePosition = { accuracy: 10, latitude: 51.5226, longitude: -0.1366, speed: 0 };
@@ -91,5 +91,25 @@ describe("a person scrubbed back", () => {
         time: at(1),
       }).position,
     ).toBeNull();
+  });
+});
+
+describe("people on the map on a past day", () => {
+  test("are where the day puts them at that time, not where they are now", () => {
+    const rows = new Map([
+      ["nan", { places: [{ id: "home", name: "Home" }], segments, stops }],
+      ["bart", { places: [], segments: segments.slice(3, 4), stops: [] }],
+      ["empty", { places: [], segments: [], stops: [] }],
+    ]);
+
+    const shown = peopleAt({ rows, time: at(9), userIds: ["nan", "bart", "empty", "missing"] });
+
+    expect(shown.map(({ position, status, userId }) => ({ position, status, userId }))).toEqual([
+      { position: office, status: "Stopped", userId: "nan" },
+      { position: office, status: "Stopped", userId: "bart" },
+    ]);
+    expect(peopleAt({ rows, time: at(7), userIds: ["nan"] })).toMatchObject([
+      { position: home, status: "At Home", userId: "nan" },
+    ]);
   });
 });
