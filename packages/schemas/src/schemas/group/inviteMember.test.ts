@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { GroupRole } from "@openbeacon/database/enums";
+import { GroupRole } from "../../enums.ts";
 import { inviteMemberToGroupSchema } from "./inviteMember.ts";
 
 test("invite emails are normalised to match how accounts store them", () => {

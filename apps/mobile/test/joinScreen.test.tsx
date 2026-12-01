@@ -87,7 +87,7 @@ mock.module("../lib/changeServer.ts", () => ({
     session = null;
   },
 }));
-mock.module("../lib/apiCompatibility.ts", () => ({
+mock.module("@openbeacon/client-core/apiCompatibility.ts", () => ({
   checkServerCompatibility: async () => {
     if (holdChecks) await new Promise<void>((resolve) => pendingChecks.push(resolve));
     return {

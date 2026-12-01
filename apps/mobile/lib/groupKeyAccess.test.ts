@@ -15,7 +15,7 @@ mock.module("./historyKeys.ts", () => ({
   storeHistoryKey: async () => {},
 }));
 
-const { unwrapEpochKeyFromWraps } = await import("./epochKeys.ts");
+const { unwrapEpochKeyFromWraps } = await import("@openbeacon/client-core/epochKeys.ts");
 const { checkCurrentKeyAccess, checkGroupKeyAccess, checkHistoryRecovery } =
   await import("./groupKeyAccess.ts");
 

@@ -18,6 +18,7 @@ import {
 import { createTRPCRouter } from "../trpcRuntime.ts";
 import { activateDevice, devicePendingError, lockThisDevice } from "../lib/deviceActivation.ts";
 import { ReasonError } from "../lib/reasonError.ts";
+import { endViewerSessions } from "../lib/viewerSessions.ts";
 
 const emailCodeProcedure = setupProcedure.use(requireFreshSession).use(({ ctx, next }) => {
   if (!ctx.emailCodes) {
@@ -305,6 +306,8 @@ export const accountRecoveryRouter = createTRPCRouter({
         ) {
           throw new TRPCError({ code: "NOT_FOUND", message: "This phone isn't registered yet." });
         }
+        await endViewerSessions(tx, { userId });
+        await tx.viewerLink.deleteMany({ where: { device: { userId }, collectedAt: null } });
         await tx.accountHistoryKey.deleteMany({ where: { userId } });
         await tx.recoveryKey.deleteMany({ where: { userId } });
         await tx.recoveryKey.create({ data: { ...input.recoveryKey, userId } });

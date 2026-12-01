@@ -6,7 +6,7 @@ import {
   parseSpeedPreference,
   type DistanceUnit,
   type SpeedUnit,
-} from "../lib/units.ts";
+} from "@openbeacon/client-core/units.ts";
 import { storage } from "../lib/storage.ts";
 
 export const useUnits = () => {

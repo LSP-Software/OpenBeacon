@@ -23,7 +23,7 @@ import {
   readThisDeviceState,
 } from "../../lib/deviceActivation.ts";
 import { invalidCodeMessage } from "../../lib/emailCodes.ts";
-import type { EpochKeyDevice } from "../../lib/epochKeys.ts";
+import type { EpochKeyDevice } from "@openbeacon/client-core/epochKeys.ts";
 import { protectHistory } from "../../lib/protectHistory.ts";
 import { isResetConfirmed } from "../../lib/isResetConfirmed.ts";
 import {

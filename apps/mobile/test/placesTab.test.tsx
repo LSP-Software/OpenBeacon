@@ -1,7 +1,7 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import React, { act, type ReactNode } from "react";
 import { createRoot } from "test-renderer";
-import type { GroupPlace } from "../lib/places.ts";
+import type { GroupPlace } from "@openbeacon/client-core/places.ts";
 import { createReactNativeTestModule } from "./reactNativeTestModule.ts";
 
 (

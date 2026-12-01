@@ -60,7 +60,7 @@ const RemoveDeviceScreen = () => {
   const confirmRemove = () =>
     Alert.alert(
       `Remove ${name}?`,
-      `${name} will be signed out, and it won’t receive new locations. Anything it has already seen can’t be taken back.`,
+      `${name} and any web viewers it linked will be signed out, and it won’t receive new locations. Anything it has already seen can’t be taken back.`,
       [
         { text: "Cancel", style: "cancel" },
         { text: "Remove device", style: "destructive", onPress: remove },
@@ -84,9 +84,9 @@ const RemoveDeviceScreen = () => {
         >
           <View className="gap-2">
             <Text className="text-secondary px-1 text-[15px] leading-5">
-              Remove {name} if it’s lost or stolen, or you don’t use it any more. It will be signed
-              out, it won’t receive new locations, and it will delete its keys and data the next
-              time it connects.
+              Remove {name} if it’s lost or stolen, or you don’t use it any more. It and any web
+              viewers it linked will be signed out, it won’t receive new locations, and it will
+              delete its keys and data the next time it connects.
             </Text>
             <Text className="text-secondary px-1 text-[15px] leading-5">
               Anything it has already seen can’t be taken back. If someone else might know your

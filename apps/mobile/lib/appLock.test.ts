@@ -24,9 +24,10 @@ const phone = {
   duringPrompt: (): void => {},
   pending: null as ((result: PromptResult) => void) | null,
   hang: false,
+  promptOptions: [] as { biometricsSecurityLevel?: string; promptMessage: string }[],
 };
 const recentsHidden: boolean[] = [];
-const platform = { OS: "android", Version: 33 };
+const platform: { OS: string; Version: number | string } = { OS: "android", Version: 33 };
 
 const changeTo = (state: string) => {
   appState.currentState = state;
@@ -52,8 +53,12 @@ mock.module("./storage.ts", () => ({
 mock.module("expo-local-authentication", () => ({
   SecurityLevel: { NONE: 0, SECRET: 1 },
   getEnrolledLevelAsync: async () => phone.level,
-  authenticateAsync: async () => {
+  authenticateAsync: async (options: {
+    biometricsSecurityLevel?: string;
+    promptMessage: string;
+  }) => {
     phone.prompts += 1;
+    phone.promptOptions.push(options);
     if (phone.hang) {
       return new Promise<PromptResult>((resolve) => {
         phone.pending = resolve;
@@ -562,4 +567,47 @@ test("a longer relock time needs the phone's screen lock, and a shorter one does
   expect(await appLock.changeRelockAfter(0)).toBe("confirmed");
   expect(appLock.getAppLockState().relockAfter).toBe(0);
   expect(phone.prompts).toBe(2);
+});
+
+test.each([
+  ["android", 30, "strong"],
+  ["android", 33, "strong"],
+  ["android", 29, undefined],
+  ["android", 28, undefined],
+  ["ios", "18.1", undefined],
+] as const)(
+  "asking for strong biometrics on %s %p sets the biometrics level to %p",
+  async (os, version, level) => {
+    platform.OS = os;
+    platform.Version = version;
+    phone.promptOptions = [];
+
+    expect(
+      await appLock.confirmWithPhoneLock("Link a web viewer", { strongBiometrics: true }),
+    ).toBe("confirmed");
+    expect(await appLock.confirmWithPhoneLock("Confirm it’s you")).toBe("confirmed");
+
+    expect(phone.promptOptions.map((options) => options.biometricsSecurityLevel)).toEqual([
+      level,
+      undefined,
+    ]);
+    platform.OS = "android";
+    platform.Version = 33;
+  },
+);
+
+test("a cancelled prompt is failed, but a prompt that couldn't run is an error", async () => {
+  for (const [error, outcome] of [
+    ["user_cancel", "failed"],
+    ["system_cancel", "failed"],
+    ["app_cancel", "failed"],
+    ["authentication_failed", "failed"],
+    ["not_available", "error"],
+    ["unknown", "error"],
+    ["unknown: -1000, Something went wrong", "error"],
+    ["unable_to_process", "error"],
+  ] as const) {
+    phone.results = [{ success: false, error }];
+    expect(await appLock.confirmWithPhoneLock("Link a web viewer")).toBe(outcome);
+  }
 });

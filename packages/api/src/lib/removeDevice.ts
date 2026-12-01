@@ -1,10 +1,11 @@
-import { Prisma, type PrismaClient } from "@openbeacon/database";
+import { Prisma, type PrismaClient, SessionKind } from "@openbeacon/database";
 import type { AlertDevice } from "@openbeacon/email";
 import { devicePlatformSchema } from "@openbeacon/schemas";
 import { TRPCError } from "@trpc/server";
 import { lockUserGroups } from "./lockUserGroups.ts";
 import { ReasonError } from "./reasonError.ts";
 import { retryOnTransactionConflict } from "./retryOnTransactionConflict.ts";
+import { endViewerSessions } from "./viewerSessions.ts";
 
 export const toAlertDevice = (device: {
   name: string;
@@ -73,11 +74,14 @@ export const removeUserDevice = async ({
         });
       }
       await tx.deviceLink.deleteMany({ where: { deviceId } });
+      await tx.viewerLink.deleteMany({ where: { deviceId, collectedAt: null } });
       await tx.pushToken.deleteMany({ where: { deviceId } });
       await tx.trackingLatestPoint.deleteMany({ where: { senderDeviceId: deviceId } });
+      await endViewerSessions(tx, { userId, deviceId });
       await tx.session.deleteMany({
         where: {
           userId,
+          kind: SessionKind.PHONE,
           OR: [
             { deviceId },
             current ? { id: currentSessionId } : { deviceId: null, id: { not: currentSessionId } },

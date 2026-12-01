@@ -9,7 +9,13 @@ import { createRoot, type Root } from "test-renderer";
 
 const alerts: unknown[][] = [];
 const back = mock(() => {});
+const dismissTo = mock((_route: string) => {});
 let scan: ((event: { data: string }) => void) | undefined;
+const appStateListeners = new Set<(state: string) => void>();
+const camera = {
+  atStart: { canAskAgain: true, granted: true },
+  inSettings: { canAskAgain: true, granted: true },
+};
 const link = {
   device: { deviceId: "device-new", model: "Pixel 9", name: "New phone", publicKey: "key" },
   devicePublicKey: "key",
@@ -20,18 +26,35 @@ const approveDeviceLink = mock(async (_link: typeof link): Promise<void> => {});
 const decline = mock(async (_input: { linkId: string }): Promise<void> => {});
 
 const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
-mock.module("expo-router", () => ({ router: { back } }));
+mock.module("expo-router", () => ({ router: { back, dismissTo } }));
 mock.module("expo-camera", () => ({
   CameraView: ({ onBarcodeScanned }: { onBarcodeScanned?: (event: { data: string }) => void }) => {
     scan = onBarcodeScanned;
     return null;
   },
-  useCameraPermissions: () => [{ canAskAgain: true, granted: true }, async () => ({})],
+  useCameraPermissions: () => {
+    const [permission, setPermission] = React.useState(camera.atStart);
+    return [
+      permission,
+      async () => permission,
+      async () => {
+        setPermission(camera.inSettings);
+        return camera.inSettings;
+      },
+    ];
+  },
 }));
 mock.module("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: async () => {} }),
 }));
 mock.module("react-native", () => ({
+  AppState: {
+    currentState: "active",
+    addEventListener: (_event: string, listener: (state: string) => void) => {
+      appStateListeners.add(listener);
+      return { remove: () => appStateListeners.delete(listener) };
+    },
+  },
   Linking: { openSettings: async () => {} },
   ScrollView: View,
   View,
@@ -60,6 +83,7 @@ mock.module("../lib/deviceLink.ts", () => ({
 }));
 
 const { default: AddDeviceScreen } = await import("../app/account/add-device.tsx");
+const { openScannerFromApp, takeScannerOpening } = await import("../lib/scannerEntry.ts");
 
 let root: Root | null = null;
 
@@ -74,6 +98,7 @@ const pressButton = async (label: string) => {
 };
 
 const scanCode = async () => {
+  openScannerFromApp("addDevice");
   root ??= createRoot();
   await act(async () => root?.render(<AddDeviceScreen />));
   await act(async () => scan?.({ data: "code" }));
@@ -87,8 +112,12 @@ const refused = (
 ) => TRPCClientError.from({ error: { code: -32600, data: { code, reason }, message } });
 
 beforeEach(() => {
+  camera.atStart = { canAskAgain: true, granted: true };
+  camera.inSettings = { canAskAgain: true, granted: true };
   alerts.length = 0;
   back.mockClear();
+  dismissTo.mockClear();
+  takeScannerOpening("addDevice");
   approveDeviceLink.mockReset();
   decline.mockReset();
 });
@@ -155,4 +184,35 @@ test("Not me refused because the code was replaced goes back to scanning", async
   expect(rendered()).toContain(message);
   expect(rendered()).not.toContain("Not me");
   expect(back).not.toHaveBeenCalled();
+});
+
+test("camera access turned on in Settings is picked up on coming back to the app", async () => {
+  camera.atStart = { canAskAgain: false, granted: false };
+  openScannerFromApp("addDevice");
+  root = createRoot();
+  await act(async () => root?.render(<AddDeviceScreen />));
+  expect(rendered()).toContain("Open settings");
+
+  await act(async () => {
+    for (const listener of appStateListeners) listener("background");
+    for (const listener of appStateListeners) listener("active");
+  });
+
+  expect(rendered()).not.toContain("Open settings");
+});
+
+test("without an in-app opening the scanner goes to Devices with no camera, and the opening is used once", async () => {
+  openScannerFromApp("addDevice");
+  root = createRoot();
+  await act(async () => root?.render(<AddDeviceScreen />));
+  expect(scan).toBeDefined();
+  expect(dismissTo).not.toHaveBeenCalled();
+  await act(async () => root?.unmount());
+
+  scan = undefined;
+  root = createRoot();
+  await act(async () => root?.render(<AddDeviceScreen />));
+  expect(scan).toBeUndefined();
+  expect(rendered()).not.toContain("Scan");
+  expect(dismissTo.mock.calls).toEqual([["/account/devices"]]);
 });

@@ -1,4 +1,4 @@
-import { NotificationType } from "@openbeacon/database/enums";
+import { NotificationType } from "../../enums.ts";
 import z from "zod";
 
 export const notificationTypes = {

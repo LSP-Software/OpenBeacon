@@ -17,9 +17,14 @@ import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn.ts";
 import { useColors } from "../../lib/theme.ts";
-import { formatDriveDuration } from "../../lib/driveFormat.ts";
-import { driveKey } from "../../lib/driveLoad.ts";
-import { type DistanceUnit, formatDistance, formatSpeed, type SpeedUnit } from "../../lib/units.ts";
+import { formatDriveDuration } from "@openbeacon/client-core/driveHistory.ts";
+import { driveKey } from "@openbeacon/client-core/driveLoad.ts";
+import {
+  type DistanceUnit,
+  formatDistance,
+  formatSpeed,
+  type SpeedUnit,
+} from "@openbeacon/client-core/units.ts";
 import {
   weekChange,
   weekDayDate,

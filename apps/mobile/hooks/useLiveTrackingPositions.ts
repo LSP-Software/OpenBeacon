@@ -3,8 +3,11 @@ import { useIsFocused } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { createDefaultMapTrackingDeps } from "../lib/createDefaultMapTrackingDeps.ts";
-import { createMapTrackingSession } from "../lib/mapTracking.ts";
-import type { LiveMapPosition, MapTrackingStatus } from "../lib/mapTrackingTypes.ts";
+import { createMapTrackingSession } from "@openbeacon/client-core/mapTracking.ts";
+import type {
+  LiveMapPosition,
+  MapTrackingStatus,
+} from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 const INITIAL_STATUS: MapTrackingStatus = {
   connection: "ok",

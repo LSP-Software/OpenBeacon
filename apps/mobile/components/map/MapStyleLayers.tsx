@@ -1,6 +1,6 @@
 import { Layer } from "@maplibre/maplibre-react-native";
 import { memo } from "react";
-import type { getProtomapsThemeLayers } from "../../lib/protomaps-style.ts";
+import type { getProtomapsThemeLayers } from "@openbeacon/client-core/protomaps-style.ts";
 
 export const MapStyleLayers = memo(
   ({ layers }: { layers: ReturnType<typeof getProtomapsThemeLayers> }) =>

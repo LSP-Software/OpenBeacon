@@ -429,6 +429,17 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("push wake-ups", 
       ]);
     });
 
+    test("a signed-out phone isn't woken because a web viewer it linked is still signed in", async () => {
+      const f = await setup();
+      await prisma.session.update({
+        where: { id: `${f.alice}-tablet-session` },
+        data: { kind: "VIEWER" },
+      });
+      expect(await f.wakesForNotice(await f.notice(f.alice, "DEVICE_REMOVED"))).toEqual([
+        `${f.alice}-phone`,
+      ]);
+    });
+
     test("a device signed out after it was picked isn't woken", async () => {
       const f = await setup();
       push.accountNotice(await f.notice(f.alice, "DEVICE_REMOVED", `${f.alice}-phone`));
@@ -789,6 +800,29 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("push wake-ups", 
       await prisma.session.update({
         where: { id: `${f.bob}-phone-session` },
         data: { expiresAt: new Date(Date.now() + hour) },
+      });
+      await alice.groupTracking.requestUpdate({ userId: f.bob });
+      await runTimers(1_000);
+      expect(kinds).toEqual([`${f.bob}-phone-token:locate`]);
+    });
+
+    test("skip a signed-out phone whose web viewer is still signed in, without using up the person's minute", async () => {
+      const f = await setup();
+      await prisma.userDevice.update({
+        where: { id: `${f.bob}-tablet` },
+        data: { revokedAt: new Date() },
+      });
+      await prisma.session.update({
+        where: { id: `${f.bob}-phone-session` },
+        data: { kind: "VIEWER" },
+      });
+      const alice = f.caller(`${f.alice}-phone`, f.alice);
+      await alice.groupTracking.requestUpdate({ userId: f.bob });
+      expect(timers).toEqual([]);
+      expect(await f.updateRequests()).toEqual([]);
+      await prisma.session.update({
+        where: { id: `${f.bob}-phone-session` },
+        data: { kind: "PHONE" },
       });
       await alice.groupTracking.requestUpdate({ userId: f.bob });
       await runTimers(1_000);

@@ -2,9 +2,9 @@ import { ViewAnnotation, type ViewAnnotationRef } from "@maplibre/maplibre-react
 import Animated from "react-native-reanimated";
 import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import type { LiveMapPinGroup, LiveMapPinOffset } from "../../lib/liveMapPinGroups.ts";
-import type { LiveMapPinGlide } from "../../lib/liveMapPinGlide.ts";
+import type { LiveMapPinGlide } from "@openbeacon/client-core/liveMapPinGlide.ts";
 import { useTheme } from "../../providers/ThemeProvider.tsx";
 import { LiveMapPinMotion } from "./LiveMapPinMotion.tsx";
 import { LiveMapStackPin } from "./LiveMapStackPin.tsx";

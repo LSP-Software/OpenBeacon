@@ -4,8 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { trpc } from "../lib/api.ts";
 import { authClient } from "../lib/auth-client.ts";
 import { loadDecryptedImage } from "../lib/decryptedImages.ts";
-import { cachedImageUri, imageCacheGeneration, imageFileNameFromUrl } from "../lib/imageCache.ts";
-import { imageKeySources, imageKeySourcesSignature } from "../lib/imageDecryptor.ts";
+import { imageFileNameFromUrl } from "@openbeacon/client-core/imageFileName.ts";
+import { cachedImageUri, imageCacheGeneration } from "../lib/imageCache.ts";
+import {
+  imageKeySources,
+  imageKeySourcesSignature,
+} from "@openbeacon/client-core/imageDecryptor.ts";
 import { useAppForeground } from "./useAppForeground.ts";
 
 export const useDecryptedImage = (url: string | null | undefined) => {

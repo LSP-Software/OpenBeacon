@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { locationStaleAt } from "../lib/locationStaleAt.ts";
+import { locationStaleAt } from "@openbeacon/client-core/locationStaleAt.ts";
 import { useAppForeground } from "./useAppForeground.ts";
 
 export const useLocationStale = (timestamp: string | null) => {

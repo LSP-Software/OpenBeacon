@@ -1,4 +1,4 @@
-import { Prisma } from "@openbeacon/database";
+import { Prisma, readDatabaseTime, SessionKind } from "@openbeacon/database";
 import { createHash } from "node:crypto";
 import {
   auth,
@@ -408,13 +408,20 @@ export const accountRouter = {
     .mutation(async ({ ctx }) => {
       const userId = ctx.session.user.id;
       const others = { userId, id: { not: ctx.session.session.id } };
-      const now = new Date();
       const { signedOut, device } = await ctx.db.$transaction(async (tx) => {
         await tx.$queryRaw(
           Prisma.sql`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`,
         );
-        const live = await tx.session.deleteMany({ where: { ...others, expiresAt: { gt: now } } });
-        await tx.session.deleteMany({ where: { ...others, expiresAt: { lte: now } } });
+        const now = await readDatabaseTime(tx);
+        await tx.viewerLink.deleteMany({ where: { device: { userId }, collectedAt: null } });
+        const live = await tx.session.deleteMany({
+          where: {
+            ...others,
+            expiresAt: { gt: now },
+            NOT: { kind: SessionKind.VIEWER, deviceId: null },
+          },
+        });
+        await tx.session.deleteMany({ where: others });
         const current = await tx.session.findUnique({
           where: { id: ctx.session.session.id },
           select: { device: { select: { name: true, model: true, platform: true } } },

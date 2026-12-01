@@ -73,19 +73,20 @@ import { useUses24HourClock } from "../hooks/useUses24HourClock.ts";
 import { useTimelineDay, useTimelineDays } from "../hooks/useTimeline.ts";
 import { trpc } from "../lib/api.ts";
 import { authClient } from "../lib/auth-client.ts";
-import { initialsFromName } from "../lib/buildLiveMapMarkers.ts";
+import { initialsFromName } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { mapFitBounds } from "../lib/fitLiveMapMarkers.ts";
 import { driveFigures, driveTitle, unscoredDriveNote } from "../lib/driveFormat.ts";
 import { driveAt, driveListDays, drivePlaceId } from "../lib/driveList.ts";
-import { driveKey, type LoadedDrive } from "../lib/driveLoad.ts";
+import { driveKey, type LoadedDrive } from "@openbeacon/client-core/driveLoad.ts";
 import { drivingScore } from "../lib/drivingScore.ts";
-import { localDayOf } from "../lib/timelineDays.ts";
-import { historyShareNote, timelineEmptyLines } from "../lib/historyShare.ts";
+import { localDayOf } from "@openbeacon/client-core/timelineDays.ts";
+import { historyShareNote, timelineEmptyLines } from "@openbeacon/client-core/historyShare.ts";
 import { cn } from "../lib/cn.ts";
-import { GROUP_COLOR_PALETTE, getGroupColor } from "../lib/groupColor.ts";
+import { GROUP_COLOR_PALETTE } from "@openbeacon/client-core/groupColor.ts";
+import { getGroupColor } from "../lib/groupColor.ts";
 import { loadPersonalNicknames } from "../lib/personalNicknames.ts";
 import { groupPlacesQueryOptions } from "../lib/placeSync.ts";
-import { formatDistance, timelineSpeedLabel } from "../lib/units.ts";
+import { formatDistance, timelineSpeedLabel } from "@openbeacon/client-core/units.ts";
 import {
   pickPersonDevices,
   timelineDayStats,
@@ -94,22 +95,22 @@ import {
   timelinePositionAt,
   timelineSegmentAt,
   timelineStopJump,
-} from "../lib/timeline.ts";
+} from "@openbeacon/client-core/timeline.ts";
 import {
   formatTimelineClock,
   formatTimelineDate,
   formatTimelineDayEnd,
-} from "../lib/timelineClock.ts";
-import { pickTimelinePeople } from "../lib/timelineBudget.ts";
+} from "@openbeacon/client-core/timelineClock.ts";
+import { pickTimelinePeople } from "@openbeacon/client-core/timelineBudget.ts";
 import { rememberTimelineGroup } from "../lib/timelineGroup.ts";
 import {
   timelineArrowViewport,
   timelineFitKeys,
   timelineLaneRuns,
   timelineRoute,
-} from "../lib/timelineMap.ts";
-import { packTimelineTrack, timelineMinuteLabels } from "../lib/timelineTrack.ts";
-import type { Coordinate, TimelineSender } from "../lib/timelineTypes.ts";
+} from "@openbeacon/client-core/timelineMap.ts";
+import { packTimelineTrack, timelineMinuteLabels } from "@openbeacon/client-core/timelineTrack.ts";
+import type { Coordinate, TimelineSender } from "@openbeacon/client-core/timelineTypes.ts";
 import { thisDeviceNoun } from "../lib/thisDeviceNoun.ts";
 
 const SPEEDS = [60, 300, 900] as const;

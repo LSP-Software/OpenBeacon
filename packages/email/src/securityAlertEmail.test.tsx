@@ -33,6 +33,11 @@ const uncapped: SecurityAlert[] = [
 ];
 const capped: SecurityAlert[] = [
   { type: "new-sign-in", device: { model: "Pixel 8", platform: "android" } },
+  {
+    type: "viewer-linked",
+    browser: "Chrome on Windows",
+    linkedBy: { name: "Pixel 8", model: "Pixel 8", platform: "android" },
+  },
   { type: "deletion-scheduled", deletionDate: new Date("2026-07-16T13:32:00Z") },
 ];
 
@@ -124,6 +129,47 @@ describe("renderSecurityAlertEmail", () => {
     expect(unknown.text).not.toContain("a device");
   });
 
+  test("a web viewer alert names the browser and the phone that linked it", async () => {
+    const email = await render({
+      type: "viewer-linked",
+      browser: "Chrome on Windows",
+      linkedBy: { name: "Sam’s Pixel", model: "Pixel 8", platform: "android" },
+    });
+    expect(email.subject).toBe("New sign-in to your OpenBeacon account");
+    expect(email.text).toContain(
+      "New sign-in\n\nSam’s Pixel linked a web viewer in Chrome on Windows. It can see everything that phone can see, including history, for 30 days.",
+    );
+    expect(email.text).toContain("Web viewer\nChrome on Windows\n");
+    expect(email.text).toContain("Linked by\nSam’s Pixel (Pixel 8, Android)\n");
+    expect(email.text).toContain(
+      "If this wasn’t you\n\nIn the OpenBeacon app on a phone, open Account → Devices and sign out the web viewer. Someone may have used Sam’s Pixel to link it, so set a screen lock on it, or change its PIN if someone else might know it. To sign out every other phone and web viewer too, tap Sign out other sessions in Account → Password and security.",
+    );
+    const googleAccount = await render(
+      {
+        type: "viewer-linked",
+        browser: "Chrome on Windows",
+        linkedBy: { name: "Sam’s Pixel", model: "Pixel 8", platform: "android" },
+      },
+      { hasPassword: false },
+    );
+    expect(googleAccount.text).toContain("Someone may have used Sam’s Pixel to link it");
+    expect(googleAccount.text).not.toContain("Google");
+    const onlySystem = await render({
+      type: "viewer-linked",
+      browser: "a browser on Windows",
+      linkedBy: { name: "Sam’s Pixel", model: null, platform: null },
+    });
+    expect(onlySystem.text).toContain("Sam’s Pixel linked a web viewer in a browser on Windows.");
+    expect(onlySystem.text).toContain("Web viewer\nA browser on Windows\n");
+    const unknownBrowser = await render({
+      type: "viewer-linked",
+      browser: null,
+      linkedBy: { name: "Sam’s Pixel", model: null, platform: null },
+    });
+    expect(unknownBrowser.text).toContain("Sam’s Pixel linked a web viewer. It can see");
+    expect(unknownBrowser.text).not.toContain("Web viewer\n");
+  });
+
   test("a deletion alert gives the deletion date and says signing in cancels it", async () => {
     const email = await render({
       type: "deletion-scheduled",
@@ -160,7 +206,7 @@ describe("renderSecurityAlertEmail", () => {
 
   test("accounts without a password are told to change their Google password, then sign out other sessions", async () => {
     for (const alert of [
-      ...capped,
+      ...capped.filter(({ type }) => type !== "viewer-linked"),
       { type: "recovery-phrase-changed" as const },
       { type: "recovery-phrase-reset" as const },
       { type: "other-sessions-signed-out" as const, device: null },

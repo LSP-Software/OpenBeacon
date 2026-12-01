@@ -1,4 +1,3 @@
-import { type CrashAlertMessage, openCrashAlert } from "@openbeacon/encryption";
 import { tryCatch } from "@openbeacon/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCalendars } from "expo-localization";
@@ -15,16 +14,20 @@ import {
   describeCrashNotice,
   emptyCrashInbox,
   forgetOldCrashAlerts,
+  openCrashAlerts,
   receiveCrashAlerts,
-} from "./crashAlertInbox.ts";
+} from "@openbeacon/client-core/crashAlertInbox.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { parseJson } from "./parseJson.ts";
 import { storage } from "./storage.ts";
 import { storedUnits } from "./storedUnits.ts";
-import { formatTimelineClock, localeUses24HourClock } from "./timelineClock.ts";
+import {
+  formatTimelineClock,
+  localeUses24HourClock,
+} from "@openbeacon/client-core/timelineClock.ts";
 import { loadTrackingModule } from "./trackingModule.ts";
-import { formatSpeed } from "./units.ts";
+import { formatSpeed } from "@openbeacon/client-core/units.ts";
 
 type ReceivedCrashAlerts = NonNullable<
   RouterOutputs["groupTracking"]["uploadBatch"]["crashAlerts"]
@@ -70,50 +73,6 @@ export const crashWords = (name: (userId: string) => string) => ({
     formatTimelineClock(ms, getCalendars()[0]?.uses24hourClock ?? localeUses24HourClock()),
 });
 
-export const openCrashAlerts = async (alerts: readonly ReceivedCrashAlerts["alerts"][number][]) => {
-  const keys = new Map<string, ReturnType<typeof resolveEpochKey>>();
-  const opened: {
-    deviceName: string;
-    groupId: string;
-    message: CrashAlertMessage;
-    receivedAt: number;
-    userId: string;
-  }[] = [];
-  const keyMissedAt: number[] = [];
-  for (const alert of alerts) {
-    const cacheKey = `${alert.groupId}|${alert.epochId}`;
-    const pending =
-      keys.get(cacheKey) ?? resolveEpochKey({ epochId: alert.epochId, groupId: alert.groupId });
-    keys.set(cacheKey, pending);
-    const epochKey = await tryCatch(pending);
-    if (!epochKey.data) {
-      keyMissedAt.push(new Date(alert.receivedAt).getTime());
-      continue;
-    }
-    const key = epochKey.data;
-    const message = await tryCatch(
-      Promise.resolve().then(() =>
-        openCrashAlert({
-          epochId: alert.epochId,
-          epochKey: key,
-          groupId: alert.groupId,
-          sealed: alert,
-          senderDeviceId: alert.senderDeviceId,
-        }),
-      ),
-    );
-    if (message.error) continue;
-    opened.push({
-      deviceName: alert.deviceName,
-      groupId: alert.groupId,
-      message: message.data,
-      receivedAt: new Date(alert.receivedAt).getTime(),
-      userId: alert.senderUserId,
-    });
-  }
-  return { keyMissedAt, opened };
-};
-
 export const applyCrashAlerts = async ({
   crashAlerts,
   groups,
@@ -124,7 +83,10 @@ export const applyCrashAlerts = async ({
   round: AccountRound;
 }) => {
   const { userId } = round;
-  const { keyMissedAt, opened } = await openCrashAlerts(crashAlerts.alerts);
+  const { keyMissedAt, opened } = await openCrashAlerts({
+    alerts: crashAlerts.alerts,
+    resolveEpochKey,
+  });
   if (!isRoundCurrent(round)) return;
   const now = Date.now();
   const { inbox, notices } = receiveCrashAlerts(
@@ -276,8 +238,12 @@ export const useGroupCrashAlerts = ({
     useQuery({
       queryKey: ["groupCrashAlerts", groupId, userId],
       queryFn: async () =>
-        (await openCrashAlerts((await trpcClient.crashAlerts.group.query({ groupId })).alerts))
-          .opened,
+        (
+          await openCrashAlerts({
+            alerts: (await trpcClient.crashAlerts.group.query({ groupId })).alerts,
+            resolveEpochKey,
+          })
+        ).opened,
       enabled: enabled && userId !== undefined,
     }).data ?? []
   );

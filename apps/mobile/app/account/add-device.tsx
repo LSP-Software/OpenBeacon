@@ -7,20 +7,25 @@ import { Linking, ScrollView, View } from "react-native";
 import { ScreenHeader } from "../../components/headers/ScreenHeader.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Text } from "../../components/ui/Text.tsx";
+import { useAppForeground } from "../../hooks/useAppForeground.ts";
 import { Alert } from "../../lib/alert.ts";
 import { trpc, trpcClient } from "../../lib/api.ts";
 import { approveDeviceLink, lookUpDeviceLink } from "../../lib/deviceLink.ts";
 import { errorReason } from "../../lib/errorReason.ts";
+import { useScannerOpenedFromApp } from "../../lib/scannerEntry.ts";
 import { withOwnScreen } from "../../lib/ownScreen.ts";
 import { userMessage } from "../../lib/userMessage.ts";
 
 const AddDeviceScreen = () => {
+  const openedFromApp = useScannerOpenedFromApp("addDevice");
   const queryClient = useQueryClient();
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [step, setStep] = useState<"scan" | "checking" | "confirm" | "approving" | "done">("scan");
   const [link, setLink] = useState<Awaited<ReturnType<typeof lookUpDeviceLink>> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const scanned = useRef(false);
+
+  useAppForeground(() => void tryCatch(getPermission()));
 
   const refreshDevices = () =>
     queryClient.invalidateQueries({ queryKey: trpc.account.listDevices.queryKey() });
@@ -91,6 +96,8 @@ const AddDeviceScreen = () => {
     );
     router.back();
   };
+
+  if (!openedFromApp) return <View className="flex-1 bg-background" />;
 
   return (
     <View className="flex-1 bg-background">

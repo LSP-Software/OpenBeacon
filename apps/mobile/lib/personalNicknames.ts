@@ -1,3 +1,4 @@
+import { openNickname } from "@openbeacon/client-core/personalData.ts";
 import { tryCatch } from "@openbeacon/shared";
 import { trpcClient } from "./api.ts";
 import { createPersonalDataOpener, resealForSelf, sealForSelf } from "./personalData.ts";
@@ -31,21 +32,25 @@ export const decryptPersonalNickname = ({
   userId: string;
   ciphertext: string;
 }) =>
-  createPersonalDataOpener(userId)({
-    purpose: "nickname",
-    binding: [userId, groupId, memberId],
+  openNickname({
+    read: createPersonalDataOpener(userId),
+    userId,
+    groupId,
+    memberId,
     sealed: ciphertext,
   });
 
 export const loadPersonalNicknames = async (groupId: string, userId: string) => {
   const records = await trpcClient.groupMembership.nicknames.query({ groupId });
-  const open = createPersonalDataOpener(userId);
+  const read = createPersonalDataOpener(userId);
   const nicknames = await Promise.all(
     records.map(async (record) => {
       const opened = await tryCatch(
-        open({
-          purpose: "nickname",
-          binding: [userId, groupId, record.targetId],
+        openNickname({
+          read,
+          userId,
+          groupId,
+          memberId: record.targetId,
           sealed: record.ciphertext,
         }),
       );

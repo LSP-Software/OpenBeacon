@@ -2,7 +2,7 @@ import { alertsCursorSchema, notificationTypes } from "@openbeacon/schemas";
 import { type AccountRound, isRoundCurrent } from "./accountSession.ts";
 import type { RouterOutputs } from "./api.ts";
 import { getBaseUrl } from "./currentServer.ts";
-import type { GroupHistoryItem } from "./groupHistory.ts";
+import type { GroupHistoryItem } from "@openbeacon/client-core/groupHistory.ts";
 import { showEventNotice } from "./notifications.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { storage } from "./storage.ts";
@@ -38,6 +38,14 @@ export const describeAccountNotice = (notice: AccountNotices["notices"][number])
         body: `${notice.device?.model ?? notice.device?.name ?? "A new phone or tablet"} signed in to your account. If this wasn’t you, remove it in Devices.`,
         link: accountLink("devices"),
       };
+    case "WEB_VIEWER_LINKED":
+      return {
+        title: "New sign-in",
+        body: `${notice.device?.name ?? "One of your phones"} linked a web viewer${
+          notice.device?.model ? ` in ${notice.device.model}` : ""
+        }. If this wasn’t you, sign it out in Devices.`,
+        link: accountLink("devices"),
+      };
     case "PASSWORD_CHANGED":
       return {
         title: "Password changed",
@@ -47,7 +55,7 @@ export const describeAccountNotice = (notice: AccountNotices["notices"][number])
     case "PASSWORD_RESET":
       return {
         title: "Password reset",
-        body: "Your password was reset and every phone and tablet was signed out.",
+        body: "Your password was reset and every phone, tablet and web viewer was signed out.",
         link: accountLink("password"),
       };
     case "RECOVERY_PHRASE_CHANGED":
@@ -60,7 +68,7 @@ export const describeAccountNotice = (notice: AccountNotices["notices"][number])
     case "OTHER_SESSIONS_SIGNED_OUT":
       return {
         title: "Other sessions signed out",
-        body: `${notice.device?.name ?? "One of your phones or tablets"} signed out your other phones and tablets. If this wasn’t you, change your password.`,
+        body: `${notice.device?.name ?? "One of your phones or tablets"} signed out your other phones, tablets and web viewers. If this wasn’t you, change your password.`,
         link: accountLink("devices"),
       };
     case "DEVICE_REMOVED":

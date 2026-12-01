@@ -127,6 +127,21 @@ describe("account notices", () => {
     expect(signIn(null)?.body).toBe(`A new phone or tablet ${advice}`);
   });
 
+  test("name the web viewer's browser and the phone that linked it", () => {
+    const linked = (device: { name: string | null; model: string | null } | null) =>
+      describeAccountNotice(
+        account("WEB_VIEWER_LINKED", { device: device && { ...device, platform: null } }),
+      );
+    expect(linked({ name: "Sam’s Pixel", model: "Chrome on Windows" })).toMatchObject({
+      title: "New sign-in",
+      body: "Sam’s Pixel linked a web viewer in Chrome on Windows. If this wasn’t you, sign it out in Devices.",
+      link: { href: "/account/devices" },
+    });
+    expect(linked({ name: "Sam’s Pixel", model: null })?.body).toBe(
+      "Sam’s Pixel linked a web viewer. If this wasn’t you, sign it out in Devices.",
+    );
+  });
+
   test("match the advice in the security emails", () => {
     expect(describeAccountNotice(account("PASSWORD_CHANGED"))?.body).toBe(
       "Your password was changed. If this wasn’t you, use Forgot password on the sign-in screen to choose a new one.",
@@ -195,10 +210,10 @@ describe("account notices", () => {
       body: "Old tablet was removed from your account. It was signed out and won’t receive new locations.",
     });
     expect(describeAccountNotice(account("OTHER_SESSIONS_SIGNED_OUT", { device }))?.body).toBe(
-      "Old tablet signed out your other phones and tablets. If this wasn’t you, change your password.",
+      "Old tablet signed out your other phones, tablets and web viewers. If this wasn’t you, change your password.",
     );
     expect(describeAccountNotice(account("OTHER_SESSIONS_SIGNED_OUT"))?.body).toBe(
-      "One of your phones or tablets signed out your other phones and tablets. If this wasn’t you, change your password.",
+      "One of your phones or tablets signed out your other phones, tablets and web viewers. If this wasn’t you, change your password.",
     );
   });
 

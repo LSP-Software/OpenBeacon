@@ -8,6 +8,7 @@ import { compileModsAsync } from "expo/config-plugins";
 const require = createRequire(import.meta.url);
 const withMapFonts = require("../plugins/withMapFonts.js") as (
   config: Parameters<typeof compileModsAsync>[0],
+  options?: { source?: string },
 ) => Parameters<typeof compileModsAsync>[0];
 
 describe("map asset packaging", () => {
@@ -26,10 +27,13 @@ describe("map asset packaging", () => {
       ]);
       expect(extract.exitCode).toBe(0);
       for (let pass = 0; pass < 2; pass++) {
-        await compileModsAsync(withMapFonts({ name: "Test", slug: "test" }), {
-          projectRoot: root,
-          platforms: ["ios"],
-        });
+        await compileModsAsync(
+          withMapFonts({ name: "Test", slug: "test" }, { source: join(root, "assets/map") }),
+          {
+            projectRoot: root,
+            platforms: ["ios"],
+          },
+        );
       }
       const project = readFileSync(join(root, "ios/HelloWorld.xcodeproj/project.pbxproj"), "utf8");
       expect(project.match(/\/\* map in Resources \*\/ =/g)).toHaveLength(1);
@@ -52,7 +56,7 @@ describe("map asset packaging", () => {
       writeFileSync(join(source, "sprites/light@2x.png"), "sprite");
       writeFileSync(join(destination, "map-fonts/old"), "old");
 
-      await compileModsAsync(withMapFonts({ name: "Test", slug: "test" }), {
+      await compileModsAsync(withMapFonts({ name: "Test", slug: "test" }, { source }), {
         projectRoot: root,
         platforms: ["android"],
       });
@@ -64,6 +68,24 @@ describe("map asset packaging", () => {
         "sprite",
       );
       expect(() => readFileSync(join(destination, "map-fonts/old"))).toThrow();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("packages the map assets from the shared client package by default", async () => {
+    const root = mkdtempSync(join(tmpdir(), "openbeacon-map-default-"));
+    try {
+      await compileModsAsync(withMapFonts({ name: "Test", slug: "test" }), {
+        projectRoot: root,
+        platforms: ["android"],
+      });
+      const packaged = join(root, "android/app/src/main/assets/map-assets/sprites/light.json");
+      const shared = join(
+        dirname(require.resolve("@openbeacon/client-core/package.json")),
+        "assets/map/sprites/light.json",
+      );
+      expect(readFileSync(packaged)).toEqual(readFileSync(shared));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

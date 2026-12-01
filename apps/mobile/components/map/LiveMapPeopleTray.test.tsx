@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import React, { act } from "react";
 import { createRoot, type Root } from "test-renderer";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
-import type { MapPeople, MapPerson } from "../../lib/mapPeopleTypes.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
+import type { MapPeople, MapPerson } from "@openbeacon/client-core/mapPeopleTypes.ts";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }

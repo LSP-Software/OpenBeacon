@@ -1,0 +1,29 @@
+{
+  "name": "@openbeacon/client-core",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "typecheck": "bun check",
+    "test": "bun test --isolate"
+  },
+  "dependencies": {
+    "@openbeacon/encryption": "workspace:*",
+    "@openbeacon/schemas": "workspace:*",
+    "@openbeacon/shared": "workspace:*",
+    "@protomaps/basemaps": "^5.7.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@openbeacon/api": "workspace:*",
+    "@types/node": "^26.6.11",
+    "@types/pngjs": "^6.0.5",
+    "pbf": "^5.2.1",
+    "pngjs": "^7.0.0"
+  }
+}

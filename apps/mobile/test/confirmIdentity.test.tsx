@@ -22,7 +22,10 @@ const codeEntry: {
   } | null;
 } = { props: null };
 let currentUserId = "user-1";
-const phone: { hasLock: boolean; result: "confirmed" | "noScreenLock" | "lockedOut" | "failed" } = {
+const phone: {
+  hasLock: boolean;
+  result: "confirmed" | "noScreenLock" | "lockedOut" | "failed" | "error";
+} = {
   hasLock: true,
   result: "confirmed",
 };
@@ -279,14 +282,17 @@ test("Google that turns out to be unavailable says to try again and keeps the Go
   await act(async () => root.unmount());
 });
 
-test("a cancelled or failed screen lock stops before Google", async () => {
-  phone.result = "failed";
+test.each(["failed", "error"] as const)(
+  "a screen lock that ends as %s stops before Google",
+  async (result) => {
+    phone.result = result;
 
-  await confirm("google");
+    await confirm("google");
 
-  expect(events).toEqual(["phoneLock"]);
-  expect(alerts).toEqual([]);
-});
+    expect(events).toEqual(["phoneLock"]);
+    expect(alerts).toEqual([]);
+  },
+);
 
 test("too many screen lock tries stops before Google and says to wait", async () => {
   phone.result = "lockedOut";

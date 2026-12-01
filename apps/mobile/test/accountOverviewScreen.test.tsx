@@ -26,6 +26,7 @@ mock.module("../components/LocationSharingCard.tsx", () => ({ LocationSharingCar
 const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 const query = { data: undefined, isError: false };
 let recoveryData: { recoveryKey: object | null; currentHistoryKey: null } | undefined;
+let viewersData: { linkedBy: { isCurrent: boolean } }[] | undefined;
 const notificationSettings: { enabled: boolean | null } = { enabled: true };
 const crashSettings: { on: boolean; canShow: boolean | null } = { on: true, canShow: true };
 let settings: { label: string; onPress?: () => void }[] = [];
@@ -37,7 +38,11 @@ mock.module("expo-router", () => ({
 mock.module("@tanstack/react-query", () => ({
   useMutation: () => ({ isPending: false, mutateAsync: async () => {} }),
   useQuery: (options: { key?: string }) =>
-    options.key === "recovery" ? { data: recoveryData, isError: false } : query,
+    options.key === "recovery"
+      ? { data: recoveryData, isError: false }
+      : options.key === "viewers"
+        ? { data: viewersData, isError: false }
+        : query,
   useQueryClient: () => ({ invalidateQueries: async () => {} }),
 }));
 mock.module("react-hook-form", () => ({
@@ -150,6 +155,7 @@ mock.module("../lib/api.ts", () => ({
     },
     accountRecovery: { status: { queryOptions: () => ({ key: "recovery" }) } },
     groupMembership: { list: { queryKey: () => [], queryOptions: () => ({}) } },
+    viewerLink: { list: { queryOptions: () => ({ key: "viewers" }) } },
   },
 }));
 mock.module("../lib/auth-client.ts", () => ({
@@ -234,6 +240,7 @@ beforeEach(() => {
   crashSettings.on = true;
   crashSettings.canShow = true;
   recoveryData = undefined;
+  viewersData = undefined;
   settings = [];
   alerts.length = 0;
   replace.mockClear();
@@ -414,4 +421,23 @@ test("nothing warns about the crash countdown when Crash alerts are off", async 
 
   expect(screen).toContain("Notifications are off");
   expect(screen).not.toContain(crashWarning);
+});
+
+test("the sign-out dialog says web viewers linked from this phone stay signed in, only when there are some", async () => {
+  const signOutMessage = async () => {
+    alerts.length = 0;
+    await renderScreen();
+    await act(async () => settings.find((item) => item.label === "Sign out")?.onPress?.());
+    await act(async () => root?.unmount());
+    root = null;
+    return alerts.find(({ title }) => title === "Sign out?")?.message ?? "";
+  };
+  const staysSignedIn =
+    "Web viewers linked from this phone stay signed in. Sign them out in Account → Devices, or remove this phone too.";
+
+  expect(await signOutMessage()).not.toContain("Web viewers");
+  viewersData = [{ linkedBy: { isCurrent: false } }];
+  expect(await signOutMessage()).not.toContain("Web viewers");
+  viewersData = [{ linkedBy: { isCurrent: false } }, { linkedBy: { isCurrent: true } }];
+  expect(await signOutMessage()).toContain(`\n\n${staysSignedIn}`);
 });

@@ -1,4 +1,7 @@
-import { initialsFromName, type LiveMapMarker } from "./buildLiveMapMarkers.ts";
+import {
+  initialsFromName,
+  type LiveMapMarker,
+} from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import type { SelfDeviceLocation } from "./selfDeviceLocation.ts";
 
 export const applySelfDeviceLocation = ({

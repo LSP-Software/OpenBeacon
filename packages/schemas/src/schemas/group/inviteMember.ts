@@ -1,4 +1,4 @@
-import { GroupRole } from "@openbeacon/database/enums";
+import { GroupRole } from "../../enums.ts";
 import z from "zod";
 import { emailSchema } from "../account/fields.ts";
 

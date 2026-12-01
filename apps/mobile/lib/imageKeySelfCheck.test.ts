@@ -9,7 +9,6 @@ import {
   type ImageKeyKind,
   type ImageKeyMaterial,
 } from "@openbeacon/encryption";
-import { imageFileNameSchema } from "@openbeacon/schemas";
 
 const GROUP_FILE = "11111111-1111-4111-8111-111111111111";
 const ME_FILE = "22222222-2222-4222-8222-222222222222";
@@ -126,10 +125,6 @@ mock.module("./epochKeys.ts", () => ({
   resolveEpochKey: async ({ epochId }: { epochId: string }) => epochKeys.get(epochId) ?? null,
 }));
 mock.module("./imageCache.ts", () => ({
-  imageFileNameFromUrl: (value: string | null | undefined) => {
-    const parsed = imageFileNameSchema.safeParse(value?.split("/").pop());
-    return parsed.success ? parsed.data : null;
-  },
   cachedImageUri: (fileName: string) => (cached.has(fileName) ? `file:///cache/${fileName}` : null),
   readCachedImage: async (fileName: string) => {
     reads.push(fileName);

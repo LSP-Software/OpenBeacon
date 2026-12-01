@@ -104,6 +104,7 @@ enum AccountNoticeType {
   ALERTS_TURNED_OFF
   SIGN_IN_CODES_TURNED_ON
   SIGN_IN_CODES_TURNED_OFF
+  WEB_VIEWER_LINKED
 }
 
 model AccountNotice {
@@ -124,6 +125,11 @@ model AccountNotice {
   @@index([createdAt])
 }
 
+enum SessionKind {
+  PHONE
+  VIEWER
+}
+
 model Session {
   id        String   @id
   expiresAt DateTime
@@ -136,6 +142,8 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   deviceId  String?
   device    UserDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  kind      SessionKind @default(PHONE)
+  lastUsedAt DateTime?
   googleDeletionChallenges GoogleDeletionChallenge[]
   deviceChallenge DeviceChallenge?
 
@@ -489,8 +497,23 @@ model UserDevice {
   placeTransitions       PlaceTransition[]
   placeSharing           PlaceSharing[]
   pushToken              PushToken?
+  viewerLinks            ViewerLink[]
 
   @@index([userId])
+}
+
+model ViewerLink {
+  id               String     @id
+  deviceId         String
+  device           UserDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  collectTokenHash String
+  enc              String?
+  ciphertext       String?
+  expiresAt        DateTime
+  collectedAt      DateTime?
+
+  @@index([deviceId])
+  @@index([expiresAt])
 }
 
 model PushToken {

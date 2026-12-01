@@ -20,6 +20,8 @@ jobs:
             summary: Clean-up jobs and account deletion for a self-hosted OpenBeacon location sharing server.
           - image: openbeacon-map-tiles
             summary: Keeps the map up to date for a self-hosted OpenBeacon location sharing server.
+          - image: openbeacon-viewer
+            summary: Read-only web viewer for OpenBeacon, end-to-end encrypted family location sharing.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

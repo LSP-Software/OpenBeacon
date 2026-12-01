@@ -15,7 +15,7 @@ import {
   speedLimitPackBudgetMb,
 } from "../../lib/speedLimitPacks.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
-import { timeSince } from "../../lib/timeSince.ts";
+import { timeSince } from "@openbeacon/client-core/timeSince.ts";
 import { getPushStatus } from "../../lib/tracking.ts";
 import { appVersion, maplibreVersion } from "../../lib/versions.ts";
 
@@ -281,7 +281,7 @@ const AboutScreen = () => {
                 {
                   label: "Map asset licences and sources",
                   icon: ScaleIcon,
-                  href: "https://github.com/LSP-Software/OpenBeacon/tree/main/apps/mobile/assets/map",
+                  href: "https://github.com/LSP-Software/OpenBeacon/tree/main/packages/client-core/assets/map",
                 },
                 {
                   label: "MapLibre React Native licence",

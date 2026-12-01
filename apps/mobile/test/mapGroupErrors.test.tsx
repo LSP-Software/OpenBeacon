@@ -1,8 +1,8 @@
 import { expect, mock, test } from "bun:test";
 import React, { act } from "react";
 import { createRoot } from "test-renderer";
-import type { MapPeople } from "../lib/mapPeopleTypes.ts";
-import type { MapTrackingStatus } from "../lib/mapTrackingTypes.ts";
+import type { MapPeople } from "@openbeacon/client-core/mapPeopleTypes.ts";
+import type { MapTrackingStatus } from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -135,7 +135,7 @@ mock.module("../lib/resolveSelfDeviceLocationFallback.ts", () => ({
   resolveSelfDeviceLocationFallback: () => null,
 }));
 mock.module("../lib/applySelfDeviceLocation.ts", () => ({ applySelfDeviceLocation: () => [] }));
-mock.module("../lib/buildLiveMapMarkers.ts", () => ({
+mock.module("@openbeacon/client-core/buildLiveMapMarkers.ts", () => ({
   buildLiveMapMarkers: () => [],
   initialsFromName: () => "??",
   labelDeviceIcons: ({ markers }: { markers: unknown[] }) => markers,

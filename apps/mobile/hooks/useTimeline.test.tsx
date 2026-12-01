@@ -2,7 +2,7 @@ import { afterEach, expect, mock, setSystemTime, test } from "bun:test";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "test-renderer";
-import type { TimelineDay } from "../lib/timelineTypes.ts";
+import type { TimelineDay } from "@openbeacon/client-core/timelineTypes.ts";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -49,15 +49,17 @@ mock.module("../lib/deviceKeys.ts", () => ({
 }));
 mock.module("../lib/epochKeys.ts", () => ({
   createHistoryKeyReader: () => async () => null,
+}));
+mock.module("@openbeacon/client-core/epochKeys.ts", () => ({
   unwrapEpochKeyFromWraps: async () => null,
 }));
-mock.module("../lib/timelineLoad.ts", () => ({
+mock.module("@openbeacon/client-core/timelineLoad.ts", () => ({
   loadTimelineDay: async () => {
     downloads += 1;
     return { devices: [], joinStart: null };
   },
 }));
-mock.module("../lib/timeline.ts", () => ({
+mock.module("@openbeacon/client-core/timeline.ts", () => ({
   buildTimeline: ({ pausedDeviceIds }: { pausedDeviceIds: ReadonlySet<string> }) => {
     builtWithPaused.push([...pausedDeviceIds]);
     return {};

@@ -1,6 +1,6 @@
 import { redisHashSecretSchema, redisUrlSchema } from "@openbeacon/cache";
 import { databaseUrlSchema } from "@openbeacon/database/databaseUrlSchema.ts";
-import { optionalEnvString, serverNameSchema } from "@openbeacon/schemas";
+import { optionalEnvString, serverNameSchema, viewerOriginSchema } from "@openbeacon/schemas";
 import { z } from "zod";
 
 export const envSchema = {
@@ -13,6 +13,7 @@ export const envSchema = {
   REDIS_HASH_SECRET: redisHashSecretSchema,
   SERVER_NAME: serverNameSchema,
   CLIENT_UPDATE_MESSAGE: z.string().trim().min(1).max(280).optional().catch(undefined),
+  VIEWER_ORIGIN: viewerOriginSchema,
   SELF_HOSTED: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.stringbool().default(true),

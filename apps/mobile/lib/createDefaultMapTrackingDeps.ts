@@ -1,8 +1,11 @@
 import { queryClient, trpc, trpcClient } from "./api.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
-import { isCursorAfter } from "./mapTracking.ts";
-import { createMapTrackingDecryptPoint } from "./mapTrackingDecrypt.ts";
-import type { MapTrackingDeps, MapTrackingEncryptedPoint } from "./mapTrackingTypes.ts";
+import { isCursorAfter } from "@openbeacon/client-core/mapTracking.ts";
+import { createMapTrackingDecryptPoint } from "@openbeacon/client-core/mapTrackingDecrypt.ts";
+import type {
+  MapTrackingDeps,
+  MapTrackingEncryptedPoint,
+} from "@openbeacon/client-core/mapTrackingTypes.ts";
 import { notifyGroupEpochChange, requestTrackingSync } from "./trackingEvents.ts";
 import { markTrackingKeysStale, noteGroupMembership } from "./trackingKeyCheck.ts";
 

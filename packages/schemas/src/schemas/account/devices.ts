@@ -1,4 +1,4 @@
-import { DeviceIcon } from "@openbeacon/database/enums";
+import { DeviceIcon } from "../../enums.ts";
 import z from "zod";
 import { isVisibleName } from "./fields.ts";
 
@@ -31,4 +31,21 @@ export const approveDeviceLinkSchema = z.object({
   linkId: z.uuid(),
   enc: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
   ciphertext: z.base64().min(1).max(200_000),
+});
+
+export const uploadViewerLinkSchema = z.object({
+  linkId: z.uuid().toLowerCase(),
+  collectTokenHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  enc: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+  ciphertext: z.base64().min(1).max(200_000),
+});
+
+export const signOutViewerSchema = z.object({
+  sessionId: z.string().min(1).max(128),
+});
+
+export const collectViewerLinkSchema = z.object({
+  linkId: z.uuid().toLowerCase(),
+  collectToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  sharedComputer: z.boolean().optional(),
 });

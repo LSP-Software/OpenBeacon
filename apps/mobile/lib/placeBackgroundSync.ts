@@ -18,7 +18,7 @@ import { catchUpGroupImageKeys } from "./imageKeyCatchUp.ts";
 import { imageKeyCatchUpWaitMs } from "./imageKeyCatchUpBackoff.ts";
 import { showNotices } from "./noticeBackgroundSync.ts";
 import { showEventNotice } from "./notifications.ts";
-import { ownedDeviceName } from "./ownedDeviceName.ts";
+import { ownedDeviceName } from "@openbeacon/client-core/ownedDeviceName.ts";
 import { parseJson } from "./parseJson.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { catchUpGroupPlaces } from "./placeCatchUp.ts";

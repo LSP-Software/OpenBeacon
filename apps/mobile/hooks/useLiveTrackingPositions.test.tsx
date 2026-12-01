@@ -30,7 +30,7 @@ mock.module("../lib/createDefaultMapTrackingDeps.ts", () => ({
   createDefaultMapTrackingDeps: () => ({ listGroups: async () => [] }),
 }));
 
-mock.module("../lib/mapTracking.ts", () => ({
+mock.module("@openbeacon/client-core/mapTracking.ts", () => ({
   createMapTrackingSession: () => {
     const state = { active: false, destroyed: false, activatedAfterDestroy: false };
     sessions.push(state);

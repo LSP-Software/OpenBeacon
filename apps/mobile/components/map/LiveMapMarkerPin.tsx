@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from "react-native-svg"
 import { useLocationStale } from "../../hooks/useLocationStale.ts";
 import { cn } from "../../lib/cn.ts";
 import { type DeviceIcon, deviceIconFor } from "../../lib/deviceIcons.ts";
-import type { MapPersonStatus } from "../../lib/mapPeopleTypes.ts";
+import type { MapPersonStatus } from "@openbeacon/client-core/mapPeopleTypes.ts";
 import { DecryptedAvatarImage } from "../image/DecryptedAvatarImage.tsx";
 import { Avatar, AvatarFallback } from "../ui/Avatar.tsx";
 import { Text } from "../ui/Text.tsx";

@@ -77,6 +77,7 @@ const RootLayout = () => {
                       <Stack.Screen name="account/app-lock" />
                       <Stack.Screen name="account/contact-us" />
                       <Stack.Screen name="account/delete" />
+                      <Stack.Screen name="account/link-web-viewer" />
                       <Stack.Screen name="account/devices" />
                       <Stack.Screen name="account/notifications" />
                       <Stack.Screen name="account/password" />

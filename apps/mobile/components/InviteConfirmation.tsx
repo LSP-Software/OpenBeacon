@@ -12,7 +12,7 @@ import {
   submitEpochChange,
 } from "../lib/groupEncryption.ts";
 import { groupLimitAlert } from "../lib/groupLimitAlert.ts";
-import { historyShareAmount } from "../lib/historyShare.ts";
+import { historyShareAmount } from "@openbeacon/client-core/historyShare.ts";
 import { useHistoryShare } from "../hooks/useHistoryShare.ts";
 import { storeOwnImageKeyInGroup } from "../lib/imageKeys.ts";
 import { initials } from "../lib/initials.ts";

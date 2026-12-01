@@ -1,14 +1,17 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { CameraRef } from "@maplibre/maplibre-react-native";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { fitLiveMapMarkers } from "../../lib/fitLiveMapMarkers.ts";
 import {
   createLiveMapInitialFitState,
   liveMapInitialFitClosesAtMs,
   reduceLiveMapInitialFit,
 } from "../../lib/liveMapInitialFit.ts";
-import { type LiveMapPinGlide, liveMapPinGlidePosition } from "../../lib/liveMapPinGlide.ts";
+import {
+  type LiveMapPinGlide,
+  liveMapPinGlidePosition,
+} from "@openbeacon/client-core/liveMapPinGlide.ts";
 import {
   buildLiveMapTrackingCameraStop,
   shouldSuspendLiveMapFollowOnRegionChange,

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createIntegrationTestCache } from "@openbeacon/cache/integration";
 import { prisma } from "@openbeacon/database";
 import type { EmailCodePurpose, SecurityAlert } from "@openbeacon/email";
+import { tryCatch } from "@openbeacon/shared";
 import { z } from "zod";
 import { clientIpHeader, createAuth } from "./createAuth.ts";
 import {
@@ -14,6 +15,7 @@ import {
   emailCodeWrongGuessLimit,
 } from "./emailCode.ts";
 import { createSecurityAlerts } from "./securityAlerts.ts";
+import { createViewerSession } from "./viewerSession.testUtil.ts";
 
 const prefix = `email-code-${crypto.randomUUID()}`;
 const password = "correct horse battery";
@@ -1418,6 +1420,28 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("password alerts"
         message: "Finish setting up this phone first.",
       });
     }
+    expect(alerts).toEqual([]);
+    expect(await signsInWith(email, password)).toBe(true);
+  });
+
+  test("a web viewer's session can't change the password, even on the server where the web viewer check doesn't run", async () => {
+    const { email, userId } = await createPasswordAccount("change-viewer");
+    await signIn(email);
+    const { deviceId } = await prisma.session.findFirstOrThrow({ where: { userId } });
+    const viewer = await createViewerSession({ userId, deviceId: deviceId ?? "" });
+    const changed = await tryCatch(
+      auth.api.changePassword({
+        body: {
+          currentPassword: password,
+          newPassword: "a brand new passphrase",
+          revokeOtherSessions: true,
+        },
+        headers: new Headers({ cookie: viewer.cookie, [clientIpHeader]: nextIp() }),
+      }),
+    );
+    expect(changed.error).toMatchObject({
+      body: { message: "Finish setting up this phone first." },
+    });
     expect(alerts).toEqual([]);
     expect(await signsInWith(email, password)).toBe(true);
   });

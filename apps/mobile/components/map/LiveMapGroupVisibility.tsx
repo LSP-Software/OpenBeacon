@@ -1,6 +1,6 @@
 import { EyeOffIcon } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
-import type { MapGroupOption } from "../../lib/mapPeopleTypes.ts";
+import type { MapGroupOption } from "@openbeacon/client-core/mapPeopleTypes.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Switch } from "../ui/Switch.tsx";
 import { Text } from "../ui/Text.tsx";

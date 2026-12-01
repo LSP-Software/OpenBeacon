@@ -2,14 +2,14 @@ import { Link } from "expo-router";
 import { EyeIcon, HistoryIcon } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { deviceIconFor } from "../../lib/deviceIcons.ts";
+import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
 import type {
   MapHiddenPerson,
-  MapMemberDevice,
   MapPausedPerson,
   MapPerson,
   MapUnreadablePerson,
   MapWaitingForLocationPerson,
-} from "../../lib/mapPeopleTypes.ts";
+} from "@openbeacon/client-core/mapPeopleTypes.ts";
 import { DecryptedAvatarImage } from "../image/DecryptedAvatarImage.tsx";
 import { Avatar, AvatarFallback } from "../ui/Avatar.tsx";
 import { Button } from "../ui/Button.tsx";

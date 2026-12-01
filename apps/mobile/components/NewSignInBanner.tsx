@@ -3,6 +3,7 @@ import { Link } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { trpc } from "../lib/api.ts";
+import { openScannerFromApp } from "../lib/scannerEntry.ts";
 import { storage } from "../lib/storage.ts";
 import { Button } from "./ui/Button.tsx";
 import { Text } from "./ui/Text.tsx";
@@ -28,7 +29,7 @@ export const NewSignInBanner = ({ subscribed }: { subscribed: boolean }) => {
         and change your password.
       </Text>
       <View className="flex-row flex-wrap items-center gap-3">
-        <Link href="/account/add-device" asChild>
+        <Link href="/account/add-device" onPress={() => openScannerFromApp("addDevice")} asChild>
           <Button size="sm">
             <Text>Yes, scan its code</Text>
           </Button>

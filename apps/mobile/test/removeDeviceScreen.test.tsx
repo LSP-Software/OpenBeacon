@@ -155,6 +155,7 @@ test("names the device from the account, not from the link", async () => {
   await act(async () => root.unmount());
 
   expect(alerts[0]?.[0]).toBe("Remove Old phone?");
+  expect(alerts[0]?.[1]).toContain("Old phone and any web viewers it linked will be signed out");
 });
 
 test("a device that is no longer on the account can't be removed", async () => {

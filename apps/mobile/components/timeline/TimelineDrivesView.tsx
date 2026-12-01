@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import type { useGroupDrives } from "../../hooks/useGroupDrives.ts";
 import type { useTimelineDays } from "../../hooks/useTimeline.ts";
 import type { driveListDays } from "../../lib/driveList.ts";
-import type { LoadedDrive } from "../../lib/driveLoad.ts";
-import { formatTimelineDate } from "../../lib/timelineClock.ts";
-import { localDayOf } from "../../lib/timelineDays.ts";
+import type { LoadedDrive } from "@openbeacon/client-core/driveLoad.ts";
+import { formatTimelineDate } from "@openbeacon/client-core/timelineClock.ts";
+import { localDayOf } from "@openbeacon/client-core/timelineDays.ts";
 import { DrivesList } from "./DrivesList.tsx";
 import { ProblemNote } from "./ProblemNote.tsx";
 

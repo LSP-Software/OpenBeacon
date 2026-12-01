@@ -10,12 +10,15 @@ export const createRateLimitMiddleware = ({
 }) =>
   t.middleware(async ({ ctx, meta, next, path }) => {
     const rateLimit = rateLimitMetaSchema.parse(meta?.rateLimit ?? defaultRateLimitMeta);
+    const viewerSessionId = ctx.viewer ? ctx.session?.session.id : undefined;
     const identifier =
       rateLimit.scope === "server"
         ? { type: "server" as const }
-        : ctx.session?.user
-          ? { type: "userId" as const, value: ctx.session.user.id }
-          : null;
+        : viewerSessionId
+          ? { type: "session" as const, value: viewerSessionId }
+          : ctx.session?.user
+            ? { type: "userId" as const, value: ctx.session.user.id }
+            : null;
     if (identifier === null) return next();
 
     const result = await ctx.cache.rateLimits.consume(

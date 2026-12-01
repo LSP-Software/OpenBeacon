@@ -132,31 +132,6 @@ describe("planned downtime", () => {
   });
 });
 
-describe("healthAnnouncementsSchema", () => {
-  test("keeps the announcements it understands and drops the rest", async () => {
-    const { healthAnnouncementsSchema } = await importFresh("schema");
-    expect(
-      healthAnnouncementsSchema.parse([
-        announcement(),
-        { ...announcement({ id: "future" }), severity: "critical" },
-        "nonsense",
-      ]),
-    ).toEqual([announcement()]);
-    expect(healthAnnouncementsSchema.parse(undefined)).toEqual([]);
-    expect(healthAnnouncementsSchema.parse({ not: "a list" })).toEqual([]);
-  });
-
-  test("keeps the first 20 valid announcements of a longer list", async () => {
-    const { healthAnnouncementsSchema } = await importFresh("schema-long");
-    const announcements = Array.from({ length: 25 }, (_, index) =>
-      announcement({ id: `a${index}` }),
-    );
-    expect(healthAnnouncementsSchema.parse(["nonsense", ...announcements])).toEqual(
-      announcements.slice(0, 20),
-    );
-  });
-});
-
 describe("announcement store", () => {
   const future = "2999-01-01T00:00:00.000Z";
 

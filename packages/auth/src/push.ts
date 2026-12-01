@@ -5,6 +5,7 @@ import {
   type Prisma,
   type PrismaClient,
   readDatabaseTime,
+  SessionKind,
 } from "@openbeacon/database";
 import { effectiveNotificationSetting } from "@openbeacon/schemas";
 import { tryCatch } from "@openbeacon/shared";
@@ -71,7 +72,7 @@ export const createPushSender = ({
   const usableDevice = (): Prisma.UserDeviceWhereInput => ({
     activatedAt: { not: null },
     revokedAt: null,
-    sessions: { some: { expiresAt: { gt: new Date() } } },
+    sessions: { some: { kind: SessionKind.PHONE, expiresAt: { gt: new Date() } } },
   });
 
   const devicesOf = async (userIds: string[], excludeDeviceId: string | null = null) =>

@@ -1,6 +1,6 @@
 import { auth, emailCodes, push, securityAlerts } from "@openbeacon/auth";
 import type { OpenBeaconCache } from "@openbeacon/cache";
-import type { PrismaClient } from "@openbeacon/database";
+import { type PrismaClient, SessionKind } from "@openbeacon/database";
 import {
   deviceIdHeader,
   devicePendingCause,
@@ -16,6 +16,7 @@ import { DeviceRemovedError, deviceRemovedError } from "./lib/deviceRemoved.ts";
 import { DeviceUnverifiedError } from "./lib/deviceUnverified.ts";
 import { ReasonError } from "./lib/reasonError.ts";
 import { linkRequestDevice } from "./lib/requestDevice.ts";
+import { viewerRelinkNeededError, viewerRequestDevice } from "./lib/viewerSessions.ts";
 
 export const createTRPCContext = async (opts: {
   cache: OpenBeaconCache;
@@ -30,7 +31,8 @@ export const createTRPCContext = async (opts: {
     headers: opts.headers,
     query: { disableRefresh: true },
   });
-  const requestDeviceId = opts.headers.get(deviceIdHeader);
+  const viewer = session !== null && session.session.kind !== SessionKind.PHONE;
+  const requestDeviceId = viewer ? null : opts.headers.get(deviceIdHeader);
   const device = requestDeviceId
     ? await tryCatch(
         linkRequestDevice({
@@ -42,7 +44,16 @@ export const createTRPCContext = async (opts: {
     : null;
   if (device?.error) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
   if (device?.data?.removed) throw deviceRemovedError();
-  const requestDevice = device?.data?.removed === false ? device.data : null;
+  const viewerDevice = viewer
+    ? await tryCatch(viewerRequestDevice({ db: opts.db, session: session.session }))
+    : null;
+  if (viewerDevice?.error) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+  if (viewer && !viewerDevice?.data) throw viewerRelinkNeededError();
+  const requestDevice = viewerDevice?.data
+    ? { deviceId: viewerDevice.data, unverifiedDeviceId: null, deviceActive: true }
+    : device?.data?.removed === false
+      ? device.data
+      : null;
 
   return {
     cache: opts.cache,
@@ -54,6 +65,7 @@ export const createTRPCContext = async (opts: {
     deviceId: requestDevice?.deviceId ?? null,
     unverifiedDeviceId: requestDevice?.unverifiedDeviceId ?? null,
     deviceActive: requestDevice?.deviceActive ?? false,
+    viewer,
     serverVersion: opts.serverVersion,
     serverName: opts.serverName,
     selfHosted: opts.selfHosted,

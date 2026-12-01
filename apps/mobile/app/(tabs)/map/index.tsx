@@ -26,18 +26,24 @@ import { useSelfDeviceLocation } from "../../../hooks/useSelfDeviceLocation.ts";
 import { trpc } from "../../../lib/api.ts";
 import { applySelfDeviceLocation } from "../../../lib/applySelfDeviceLocation.ts";
 import { authClient } from "../../../lib/auth-client.ts";
-import { buildLiveMapMarkers, labelDeviceIcons } from "../../../lib/buildLiveMapMarkers.ts";
-import { classifyMapPeople, flagUnreadableMarkers } from "../../../lib/classifyMapPeople.ts";
+import {
+  buildLiveMapMarkers,
+  labelDeviceIcons,
+} from "@openbeacon/client-core/buildLiveMapMarkers.ts";
+import {
+  classifyMapPeople,
+  flagUnreadableMarkers,
+} from "@openbeacon/client-core/classifyMapPeople.ts";
 import { loadPersonalNicknames } from "../../../lib/personalNicknames.ts";
 import { Alert } from "../../../lib/alert.ts";
 import { useOfflineStatus } from "../../../lib/networkStatus.ts";
-import { buildPlacePins, hiddenGroupWithPlace } from "../../../lib/places.ts";
+import { buildPlacePins, hiddenGroupWithPlace } from "@openbeacon/client-core/places.ts";
 import {
   confirmDeletePlace,
   groupPlacesQueryKey,
   groupPlacesQueryOptions,
 } from "../../../lib/placeSync.ts";
-import { canShowSharedLocation } from "../../../lib/locationSharingVisibility.ts";
+import { canShowSharedLocation } from "@openbeacon/client-core/locationSharingVisibility.ts";
 import { getGroupColor } from "../../../lib/groupColor.ts";
 import { setMapGroupHidden } from "../../../lib/hiddenMapGroups.ts";
 import { pickTimelineGroupId } from "../../../lib/timelineGroup.ts";
@@ -46,9 +52,9 @@ import {
   listHiddenMapPeople,
   resolveHiddenGroupIds,
   shownMapGroups,
-} from "../../../lib/mapGroupVisibility.ts";
+} from "@openbeacon/client-core/mapGroupVisibility.ts";
 import { nextMapMarkerSelection } from "../../../lib/mapMarkerSelection.ts";
-import type { MapMemberDevice } from "../../../lib/mapPeopleTypes.ts";
+import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
 import { registeredDeviceQueryOptions } from "../../../lib/registeredDevice.ts";
 import { resolveSelfDeviceLocationFallback } from "../../../lib/resolveSelfDeviceLocationFallback.ts";
 import { storage } from "../../../lib/storage.ts";

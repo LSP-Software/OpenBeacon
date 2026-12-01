@@ -8,7 +8,7 @@ import {
   hideCrashCountdown,
   useCrashCountdown,
 } from "../lib/crashCountdown.ts";
-import { formatTimelineClock } from "../lib/timelineClock.ts";
+import { formatTimelineClock } from "@openbeacon/client-core/timelineClock.ts";
 import { thisDeviceNoun } from "../lib/thisDeviceNoun.ts";
 import { cn } from "../lib/cn.ts";
 import { Text } from "./ui/Text.tsx";

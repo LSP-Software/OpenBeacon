@@ -79,6 +79,7 @@ describe("app", () => {
         "status",
         "version",
         "serverName",
+        "viewerUrl",
         "apiCompatibilityLevel",
         "minClientApiCompatibilityLevel",
       ].sort(),
@@ -123,6 +124,45 @@ describe("app", () => {
       },
     ]);
     await refreshAnnouncements({ announcement: { findMany: async () => [] } });
+  });
+
+  test("tells browsers and proxies not to keep any API answer", async () => {
+    const levelHeader = { "x-openbeacon-api-compatibility-level": String(apiCompatibilityLevel) };
+    for (const response of [
+      await app.request(
+        "/api/trpc/account.version",
+        { headers: levelHeader },
+        { cache: {} as never, db: {} as never },
+      ),
+      await app.request("/api/trpc/places.fromTheFuture", { headers: levelHeader }),
+      await app.request("/api/trpc/account.version"),
+      await app.request("/api/auth/get-session"),
+      await app.request("/api/auth/sign-out", { method: "POST" }),
+    ]) {
+      expect({ url: response.url, cacheControl: response.headers.get("cache-control") }).toEqual({
+        url: response.url,
+        cacheControl: "no-store",
+      });
+    }
+  });
+
+  test("answers no other origin when VIEWER_ORIGIN is unset", async () => {
+    const read = await app.request("/api/auth/get-session", {
+      headers: { origin: "https://viewer.example.com" },
+    });
+    const preflight = await app.request("/api/trpc/groupMembership.list", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://viewer.example.com",
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "content-type",
+      },
+    });
+    for (const response of [read, preflight]) {
+      expect(
+        [...response.headers.keys()].filter((name) => name.startsWith("access-control-")),
+      ).toEqual([]);
+    }
   });
 
   test("sends a browser back to the app from the Google deletion callback", async () => {

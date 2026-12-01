@@ -1,5 +1,5 @@
 import { expo } from "@better-auth/expo";
-import { Prisma, prisma as db, readDatabaseTime } from "@openbeacon/database";
+import { Prisma, prisma as db, readDatabaseTime, SessionKind } from "@openbeacon/database";
 import { accountNameFromProfile, accountNameSchema } from "@openbeacon/schemas";
 import { googleSignInNonce } from "@openbeacon/shared";
 import { betterAuth } from "better-auth";
@@ -26,6 +26,12 @@ import {
 import { getPublicUrl } from "./publicUrl.ts";
 import type { SecurityAlerts } from "./securityAlerts.ts";
 import { checkSignInCode } from "./signInCodeGate.ts";
+import {
+  sharedComputerViewerSessionLifetimeMs,
+  viewerLinkCollectPath,
+  viewerLinkPlugin,
+  viewerSessionLifetimeMs,
+} from "./viewerLinkPlugin.ts";
 
 export const clientIpHeader = "x-openbeacon-client-ip";
 
@@ -34,11 +40,13 @@ export const createAuth = ({
   securityAlerts,
   rateLimits,
   runInBackground,
+  viewerOrigin,
 }: {
   emailCodes: EmailCodes | null;
   securityAlerts: SecurityAlerts | null;
   rateLimits: PasswordAttemptLimits;
   runInBackground?: (task: Promise<unknown>) => void;
+  viewerOrigin?: string | undefined;
 }) => {
   const passwordChangeDevices = new Map<string, string>();
   const google =
@@ -54,6 +62,7 @@ export const createAuth = ({
       expo(),
       emailCodePlugin(emailCodes),
       googleSignInChallengePlugin(google?.challenges ?? null),
+      viewerLinkPlugin(securityAlerts),
     ],
     disabledPaths: [
       "/send-verification-email",
@@ -80,6 +89,20 @@ export const createAuth = ({
     ],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.request && ctx.path !== "/sign-out" && ctx.path !== viewerLinkCollectPath) {
+          const token = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          const session = token
+            ? await db.session.findUnique({ where: { token }, select: { kind: true } })
+            : null;
+          if (session && session.kind !== SessionKind.PHONE) {
+            if (ctx.path === "/get-session")
+              return { context: { headers: new Headers({ cookie: "" }) } };
+            throw new APIError("FORBIDDEN", { message: "A web viewer can only read." });
+          }
+        }
         if (
           ctx.path === "/reset-password/:token" ||
           ctx.path === "/callback/:id" ||
@@ -92,7 +115,7 @@ export const createAuth = ({
           const linked =
             session &&
             (await db.session.findUnique({
-              where: { id: session.session.id },
+              where: { id: session.session.id, kind: SessionKind.PHONE },
               select: { device: { select: { id: true, activatedAt: true, revokedAt: true } } },
             }));
           if (session && (!linked?.device?.activatedAt || linked.device.revokedAt)) {
@@ -135,6 +158,7 @@ export const createAuth = ({
         const changedOn = sessionId ? passwordChangeDevices.get(sessionId) : undefined;
         if (sessionId) passwordChangeDevices.delete(sessionId);
         if (ctx.path === "/change-password" && userId && !isAPIError(ctx.context.returned)) {
+          await db.viewerLink.deleteMany({ where: { device: { userId }, collectedAt: null } });
           securityAlerts?.send(userId, { type: "password-changed" }, changedOn ?? null);
         }
       }),
@@ -170,7 +194,20 @@ export const createAuth = ({
                   runInBackground ? runInBackground(task) : context.context.runInBackground(task),
               });
             }
-            return { data: { ...session, createdAt: await readDatabaseTime(db) } };
+            const createdAt = await readDatabaseTime(db);
+            const viewerLifetimeMs =
+              context?.path === viewerLinkCollectPath && context.body?.sharedComputer === true
+                ? sharedComputerViewerSessionLifetimeMs
+                : viewerSessionLifetimeMs;
+            return {
+              data: {
+                ...session,
+                createdAt,
+                ...(session["kind"] === SessionKind.VIEWER
+                  ? { expiresAt: new Date(createdAt.getTime() + viewerLifetimeMs) }
+                  : {}),
+              },
+            };
           },
           after: async (session) => {
             const expired = await db.$transaction(async (tx) => {
@@ -190,7 +227,10 @@ export const createAuth = ({
                 throw new APIError("UNAUTHORIZED", {
                   message: "Session is no longer valid.",
                 });
-              if (user.pendingDeletion && user.deletionExpired) {
+              if (
+                user.pendingDeletion &&
+                (user.deletionExpired || session["kind"] === SessionKind.VIEWER)
+              ) {
                 await tx.session.deleteMany({ where: { id: session.id } });
                 return true;
               }
@@ -257,7 +297,16 @@ export const createAuth = ({
       },
     },
     account: { accountLinking: { enabled: false } },
-    session: { expiresIn: 7 * 24 * 60 * 60, updateAge: 24 * 60 * 60, freshAge: 30 * 60 },
+    session: {
+      expiresIn: 7 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
+      freshAge: 30 * 60,
+      additionalFields: {
+        kind: { type: "string", required: false, input: false },
+        deviceId: { type: "string", required: false, input: false },
+        lastUsedAt: { type: "date", required: false, input: false },
+      },
+    },
     verification: {
       storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },
     },
@@ -271,6 +320,9 @@ export const createAuth = ({
       requireEmailVerification: emailCodes !== null,
       revokeSessionsOnPasswordReset: true,
       onPasswordReset: async ({ user }) => {
+        await db.viewerLink.deleteMany({
+          where: { device: { userId: user.id }, collectedAt: null },
+        });
         securityAlerts?.send(user.id, { type: "password-reset" });
       },
     },
@@ -304,6 +356,7 @@ export const createAuth = ({
       : undefined,
     trustedOrigins: [
       "openbeacon://",
+      ...(viewerOrigin ? [viewerOrigin] : []),
       ...(process.env["NODE_ENV"] === "development" ? ["exp://", "exp://**"] : []),
     ],
   });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { LiveMapMarker } from "./buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import {
   groupLiveMapPins,
   hasSameLiveMapPinGroups,

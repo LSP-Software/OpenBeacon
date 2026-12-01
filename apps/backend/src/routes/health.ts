@@ -10,12 +10,21 @@ const router = new Hono<{
   Bindings: { cache: Pick<OpenBeaconCache, "ping">; db: Pick<PrismaClient, "$queryRaw"> };
 }>();
 
+export const viewerUrl = ({
+  betterAuthUrl,
+  viewerOrigin,
+}: {
+  betterAuthUrl: string;
+  viewerOrigin: string | undefined;
+}) => viewerOrigin ?? `${new URL(betterAuthUrl).origin}/viewer`;
+
 router.get("/health", (context) => {
   const announcements = currentAnnouncements();
   return context.json({
     status: "ok",
     version: serverVersion,
     serverName: env.SERVER_NAME,
+    viewerUrl: viewerUrl({ betterAuthUrl: env.BETTER_AUTH_URL, viewerOrigin: env.VIEWER_ORIGIN }),
     apiCompatibilityLevel,
     minClientApiCompatibilityLevel,
     message: env.CLIENT_UPDATE_MESSAGE,

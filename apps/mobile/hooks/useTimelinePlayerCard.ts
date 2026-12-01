@@ -17,7 +17,7 @@ import {
   timelineCardOpens,
   timelineCardShift,
   timelineMiniClockScale,
-} from "../lib/timelineCard.ts";
+} from "@openbeacon/client-core/timelineCard.ts";
 
 const MINI_PLAY_SIZE = 48;
 const TAP_SLOP = 6;

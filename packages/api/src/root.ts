@@ -25,6 +25,7 @@ import { placeTransitionsRouter } from "./router/group/placeTransitionsRouter.ts
 import { mapsRouter } from "./router/mapsRouter.ts";
 import { notificationSettingsRouter } from "./router/notificationSettingsRouter.ts";
 import { signInCodesRouter } from "./router/signInCodesRouter.ts";
+import { viewerLinkRouter } from "./router/viewerLinkRouter.ts";
 import { createTRPCRouter } from "./trpcRuntime.ts";
 
 export const appRouter = createTRPCRouter({
@@ -55,6 +56,7 @@ export const appRouter = createTRPCRouter({
   placeSharing: placeSharingRouter,
   placeTransitions: placeTransitionsRouter,
   signInCodes: signInCodesRouter,
+  viewerLink: viewerLinkRouter,
 });
 
 export type AppRouter = typeof appRouter;

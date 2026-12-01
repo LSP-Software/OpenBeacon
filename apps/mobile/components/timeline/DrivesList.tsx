@@ -3,7 +3,7 @@ import { CarIcon, FuelIcon, InfoIcon, type LucideIcon, SmartphoneIcon } from "lu
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { driveKey } from "../../lib/driveLoad.ts";
+import { driveKey } from "@openbeacon/client-core/driveLoad.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
 import { DriveScoreBadge } from "./DriveBadges.tsx";

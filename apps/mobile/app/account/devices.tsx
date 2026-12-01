@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { deviceIconSchema, deviceNameSchema } from "@openbeacon/schemas";
 import { tryCatch } from "@openbeacon/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "expo-router";
-import { PlusIcon } from "lucide-react-native";
-import { useState } from "react";
+import { useIsFocused } from "@react-navigation/native";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useFocusEffect } from "expo-router";
+import { MonitorIcon, PlusIcon } from "lucide-react-native";
+import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Pressable, ScrollView, View } from "react-native";
 import { z } from "zod";
@@ -25,7 +26,8 @@ import { authClient } from "../../lib/auth-client.ts";
 import { cn } from "../../lib/cn.ts";
 import { serverNow } from "../../lib/locationSharing.ts";
 import { deviceIconFor, selectableDeviceIcons } from "../../lib/deviceIcons.ts";
-import { shortTimeSince } from "../../lib/timeSince.ts";
+import { shortTimeSince } from "@openbeacon/client-core/timeSince.ts";
+import { openScannerFromApp } from "../../lib/scannerEntry.ts";
 import { userMessage } from "../../lib/userMessage.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 
@@ -39,6 +41,26 @@ const DevicesScreen = () => {
   const groups = useQuery(trpc.groupMembership.list.queryOptions());
   const { positions } = useLiveTrackingPositions();
   const updateDevice = useMutation(trpc.account.updateDevice.mutationOptions());
+  const isFocused = useIsFocused();
+  const viewers = useQuery({
+    ...trpc.viewerLink.list.queryOptions(),
+    refetchInterval: 30_000,
+    subscribed: isFocused,
+  });
+  const signOutViewer = useMutation(trpc.viewerLink.signOut.mutationOptions());
+  const pendingViewerSignOuts = useMutationState({
+    filters: { mutationKey: trpc.viewerLink.signOut.mutationKey(), status: "pending" },
+    select: ({ state }) => ({
+      isPaused: state.isPaused,
+      sessionId:
+        typeof state.variables === "object" &&
+        state.variables !== null &&
+        "sessionId" in state.variables
+          ? state.variables.sessionId
+          : null,
+    }),
+  });
+  const refetchViewers = viewers.refetch;
   const [editing, setEditing] = useState<RouterOutputs["account"]["listDevices"][number] | null>(
     null,
   );
@@ -47,6 +69,34 @@ const DevicesScreen = () => {
     defaultValues: { name: "", icon: "phone" },
   });
   const selectedIcon = form.watch("icon");
+
+  useFocusEffect(
+    useCallback(() => {
+      void refetchViewers();
+    }, [refetchViewers]),
+  );
+
+  const confirmSignOutViewer = (viewer: RouterOutputs["viewerLink"]["list"][number]) => {
+    Alert.alert(
+      `Sign out ${viewer.browser ?? "this web viewer"}?`,
+      "It will stop showing your map straight away. To use it again, link it from a phone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Sign out",
+          style: "destructive",
+          onPress: async () => {
+            const result = await tryCatch(signOutViewer.mutateAsync({ sessionId: viewer.id }));
+            if (result.error) {
+              Alert.alert("Couldn’t sign out the web viewer", userMessage(result.error));
+              return;
+            }
+            await queryClient.invalidateQueries({ queryKey: trpc.viewerLink.list.queryKey() });
+          },
+        },
+      ],
+    );
+  };
 
   const save = async ({ name, icon }: z.infer<typeof schema>) => {
     if (!editing) return;
@@ -216,7 +266,71 @@ const DevicesScreen = () => {
               icon={PlusIcon}
               iconColor="blue"
               href="/account/add-device"
+              onPress={() => openScannerFromApp("addDevice")}
             />
+          </ListSection>
+          <ListSection title="Web viewers">
+            <ListRow
+              title="Link a web viewer"
+              icon={PlusIcon}
+              iconColor="blue"
+              href="/account/link-web-viewer"
+              onPress={() => openScannerFromApp("linkWebViewer")}
+            />
+            {viewers.isPending ? (
+              <ListRow title="Loading web viewers…" icon={MonitorIcon} iconColor="gray" />
+            ) : viewers.isError && !viewers.data ? (
+              <ListRow
+                title="Couldn’t load web viewers"
+                subtitle="Check your connection and try again."
+                icon={MonitorIcon}
+                iconColor="gray"
+                trailing={
+                  <Button size="sm" variant="secondary" onPress={() => refetchViewers()}>
+                    <Text>Try again</Text>
+                  </Button>
+                }
+              />
+            ) : null}
+            {viewers.data?.map((viewer) => {
+              const signingOut = pendingViewerSignOuts.find(
+                ({ sessionId }) => sessionId === viewer.id,
+              );
+              return (
+                <ListRow
+                  key={viewer.id}
+                  title={
+                    viewer.browser
+                      ? `${viewer.browser.charAt(0).toUpperCase()}${viewer.browser.slice(1)}`
+                      : "Web viewer"
+                  }
+                  icon={MonitorIcon}
+                  iconColor="gray"
+                  subtitle={[
+                    `Linked by ${viewer.linkedBy.isCurrent ? `this ${thisDeviceNoun()}` : viewer.linkedBy.name} on ${viewer.linkedAt.toLocaleDateString(undefined, { dateStyle: "medium" })} at ${viewer.linkedAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`,
+                    serverNow() - viewer.lastUsedAt.getTime() < 60 * 60_000
+                      ? "Used in the last hour"
+                      : `Last used ${shortTimeSince(viewer.lastUsedAt, serverNow())} ago`,
+                    signingOut?.isPaused
+                      ? "Waiting for connection. This web viewer will be signed out when you’re back online."
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join("\n")}
+                  trailing={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      accessibilityLabel={`Sign out ${viewer.browser ?? "web viewer"}`}
+                      onPress={() => confirmSignOutViewer(viewer)}
+                      disabled={signingOut !== undefined}
+                    >
+                      <Text>Sign out</Text>
+                    </Button>
+                  }
+                />
+              );
+            })}
           </ListSection>
         </ScrollView>
       )}

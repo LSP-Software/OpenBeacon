@@ -78,7 +78,9 @@ mock.module("../lib/hiddenMapGroups.ts", () => ({
   forgetHiddenMapGroup: () => {},
   setMapGroupHidden: () => {},
 }));
-mock.module("../lib/mapGroupVisibility.ts", () => ({ canHideMapGroups: () => false }));
+mock.module("@openbeacon/client-core/mapGroupVisibility.ts", () => ({
+  canHideMapGroups: () => false,
+}));
 mock.module("../lib/personalNicknames.ts", () => ({ loadPersonalNicknames: async () => ({}) }));
 mock.module("../lib/groupEncryption.ts", () => ({
   buildRemoveGroupMemberInput: async () => ({}),

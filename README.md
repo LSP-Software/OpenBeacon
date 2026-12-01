@@ -30,7 +30,7 @@ OpenBeacon is a family location sharing app that lets the people you choose see 
 
 - **Encrypted on your phone.** Locations, battery levels, drives, crash alerts and pictures are encrypted before they leave the phone. The server stores them but can't read them, whether it's ours or yours.
 - **Use our server or run your own.** The hosted server and the self-hosted server are the same code.
-- **Honest about the limits.** Names, email addresses, group membership, place names and when people arrive at and leave places aren't end-to-end encrypted. Where places are stays encrypted. The server can also tell when someone has a picture, roughly how big it is and when it changes, and when a drive is recorded, marked as a passenger drive or deleted, but never how far, how fast or where. It can tell when someone's phone sends a crash alert and when they say they're OK. Storage logs show which speed limit regions a phone downloaded. On our hosted server, Google's push service wakes phones when there's something new. Google sees a token for each phone, when it's woken and whether the wake-up was a request for a fresh location, never any names, places, drives or messages. Self-hosted servers don't use it. The docs list [exactly what a server can see](https://docs.openbeacon.net/docs/privacy-security/what-the-server-can-see) and the [known limits](https://docs.openbeacon.net/docs/privacy-security/known-limits).
+- **Honest about the limits.** Names, email addresses, group membership, place names and when people arrive at and leave places aren't end-to-end encrypted. Where places are stays encrypted. The server can also tell when someone has a picture, roughly how big it is and when it changes, and when a drive is recorded, marked as a passenger drive or deleted, but never how far, how fast or where. It can tell when someone's phone sends a crash alert and when they say they're OK. Storage logs show which speed limit regions a phone downloaded. For a web viewer they also show its browser's IP address, which pictures it downloaded and roughly which map areas it viewed. When a phone links a web viewer, the server knows which phone linked it, when, from which browser and when it was last used, but never the keys the phone hands to the browser. On our hosted server, Google's push service wakes phones when there's something new. Google sees a token for each phone, when it's woken and whether the wake-up was a request for a fresh location, never any names, places, drives or messages. Self-hosted servers don't use it. The docs list [exactly what a server can see](https://docs.openbeacon.net/docs/privacy-security/what-the-server-can-see) and the [known limits](https://docs.openbeacon.net/docs/privacy-security/known-limits).
 
 OpenBeacon is available on **Android 8.0 and newer**. An iPhone app is on the [roadmap](https://docs.openbeacon.net/docs/use-openbeacon/roadmap).
 
@@ -64,13 +64,14 @@ Install OpenBeacon from Google Play. See [Install the app](https://docs.openbeac
 
 ## Run your own server
 
-A server runs as three containers next to PostgreSQL, a Redis-compatible cache, and S3-compatible storage for pictures and the map:
+A server runs as four containers next to PostgreSQL, a Redis-compatible cache, and S3-compatible storage for pictures and the map:
 
 | Image                                                                                                     | What it does                       |
 | --------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | [`lspsoftware/openbeacon-backend`](https://hub.docker.com/r/lspsoftware/openbeacon-backend)               | The API the app talks to           |
 | [`lspsoftware/openbeacon-scheduled-jobs`](https://hub.docker.com/r/lspsoftware/openbeacon-scheduled-jobs) | Clean-up jobs and account deletion |
 | [`lspsoftware/openbeacon-map-tiles`](https://hub.docker.com/r/lspsoftware/openbeacon-map-tiles)           | Keeps the map up to date           |
+| [`lspsoftware/openbeacon-viewer`](https://hub.docker.com/r/lspsoftware/openbeacon-viewer)                 | The read-only web viewer           |
 
 Start with the [self-hosting guide](https://docs.openbeacon.net/docs/self-host/self-hosting-overview). Every setting is in the [environment variables reference](https://docs.openbeacon.net/docs/self-host/configuration/environment-variables).
 

@@ -147,7 +147,8 @@ export const phoneScreenLockQueryOptions = queryOptions({
 
 export const confirmWithPhoneLock = async (
   promptMessage: string,
-): Promise<"confirmed" | "noScreenLock" | "lockedOut" | "failed"> => {
+  { strongBiometrics = false }: { strongBiometrics?: boolean } = {},
+): Promise<"confirmed" | "noScreenLock" | "lockedOut" | "failed" | "error"> => {
   if (authenticating) return "failed";
   if (AppState.currentState !== "active") {
     promptWhenActive = true;
@@ -155,17 +156,28 @@ export const confirmWithPhoneLock = async (
   }
   authentication += 1;
   authenticating = true;
-  const result = await tryCatch(LocalAuthentication.authenticateAsync({ promptMessage }));
+  const result = await tryCatch(
+    LocalAuthentication.authenticateAsync({
+      promptMessage,
+      ...(strongBiometrics && Platform.OS === "android" && Number(Platform.Version) >= 30
+        ? { biometricsSecurityLevel: "strong" as const }
+        : {}),
+    }),
+  );
   authenticating = false;
   const outcome = result.error
-    ? "failed"
+    ? "error"
     : result.data.success
       ? "confirmed"
       : result.data.error === "not_enrolled" || result.data.error === "passcode_not_set"
         ? "noScreenLock"
         : result.data.error === "lockout"
           ? "lockedOut"
-          : "failed";
+          : ["not_available", "no_space", "unable_to_process", "invalid_context"].includes(
+                result.data.error,
+              ) || result.data.error.startsWith("unknown")
+            ? "error"
+            : "failed";
   if (outcome === "confirmed") {
     backgroundedAt = null;
     leftDuring = "app";

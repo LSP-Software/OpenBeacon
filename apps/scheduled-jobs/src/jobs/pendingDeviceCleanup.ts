@@ -23,4 +23,5 @@ export const runPendingDeviceCleanup = async () => {
     where: { expiresAt: { lt: new Date(now.getTime() - 24 * 60 * 60_000) } },
   });
   await services.db.deviceChallenge.deleteMany({ where: { expiresAt: { lt: now } } });
+  await services.db.viewerLink.deleteMany({ where: { expiresAt: { lt: now } } });
 };

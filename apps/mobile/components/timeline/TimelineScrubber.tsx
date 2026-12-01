@@ -13,8 +13,11 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import Svg, { Defs, Line, Pattern, Rect } from "react-native-svg";
-import { formatTimelineHourTick, timelineHourTicks } from "../../lib/timelineClock.ts";
-import type { TimelineSegment } from "../../lib/timelineTypes.ts";
+import {
+  formatTimelineHourTick,
+  timelineHourTicks,
+} from "@openbeacon/client-core/timelineClock.ts";
+import type { TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
 import { useColors } from "../../lib/theme.ts";
 import { Text } from "../ui/Text.tsx";
 

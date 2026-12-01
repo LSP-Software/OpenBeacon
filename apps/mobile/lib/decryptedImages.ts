@@ -1,6 +1,6 @@
 import { resolveEpochKey } from "./epochKeys.ts";
 import { cachedImageUri, imageCacheGeneration, writeCachedImage } from "./imageCache.ts";
-import { createImageDecryptor, ImageGoneError } from "./imageDecryptor.ts";
+import { createImageDecryptor, ImageGoneError } from "@openbeacon/client-core/imageDecryptor.ts";
 import { getOwnImageKey } from "./imageKeys.ts";
 
 export const downloadEncryptedImage = async (url: string) => {

@@ -285,7 +285,7 @@ const {
   restoreFromRecoveryPhrase,
   setUpRecoveryPhrase,
 } = await import("./recovery.ts");
-const { unwrapEpochKeyFromWraps } = await import("./epochKeys.ts");
+const { unwrapEpochKeyFromWraps } = await import("@openbeacon/client-core/epochKeys.ts");
 const { checkGroupKeyAccess } = await import("./groupKeyAccess.ts");
 const { getCurrentHistoryKeyState } = await import("./currentHistoryKey.ts");
 

@@ -3,7 +3,8 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { type RouterOutputs, trpcClient } from "../lib/api.ts";
 import { ensureDeviceKeyRegistration } from "../lib/deviceKeys.ts";
-import { createHistoryKeyReader, unwrapEpochKeyFromWraps } from "../lib/epochKeys.ts";
+import { unwrapEpochKeyFromWraps } from "@openbeacon/client-core/epochKeys.ts";
+import { createHistoryKeyReader } from "../lib/epochKeys.ts";
 import { checkCurrentKeyAccess, checkGroupKeyAccess } from "../lib/groupKeyAccess.ts";
 import { subscribeToGroupEpochChanges, subscribeToTrackingSync } from "../lib/trackingEvents.ts";
 

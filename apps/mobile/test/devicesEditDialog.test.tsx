@@ -52,6 +52,7 @@ const DialogPortal = ({ children }: { children?: React.ReactNode }) => {
   }, [open, children]);
   return null;
 };
+mock.module("@react-navigation/native", () => ({ useIsFocused: () => true }));
 mock.module("@rn-primitives/dialog", () => ({
   Close: host("dialog-close"),
   Content: host("dialog-content"),
@@ -71,6 +72,7 @@ mock.module("react-native-screens", () => ({ FullWindowOverlay: Passthrough }));
 mock.module("../components/ui/AnimatedView.tsx", () => ({ AnimatedView: host("view") }));
 mock.module("../components/ui/Icon.tsx", () => ({ Icon: () => null }));
 mock.module("lucide-react-native", () => ({
+  MonitorIcon: () => null,
   PlusIcon: () => null,
   X: () => null,
 }));
@@ -167,8 +169,9 @@ mock.module("@hookform/resolvers/zod", () => ({ zodResolver: () => {} }));
 mock.module("@tanstack/react-query", () => ({
   QueryClientProvider: Passthrough,
   useMutation: () => ({ isPending: false, mutateAsync: async () => {} }),
+  useMutationState: () => [],
   useQuery: (options: { key?: string }) => ({
-    data: options.key === "devices" ? [device] : undefined,
+    data: options.key === "devices" ? [device] : options.key === "viewers" ? [] : undefined,
     isError: false,
     isPending: false,
     refetch: async () => {},
@@ -200,6 +203,10 @@ mock.module("../lib/api.ts", () => ({
     groupMembership: {
       list: { queryOptions: () => ({ key: "groups" }) },
       listMemberDevices: { pathKey: () => [] },
+    },
+    viewerLink: {
+      list: { queryKey: () => [], queryOptions: () => ({ key: "viewers" }) },
+      signOut: { mutationKey: () => ["viewerLink.signOut"], mutationOptions: () => ({}) },
     },
   },
 }));

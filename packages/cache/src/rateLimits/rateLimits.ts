@@ -91,8 +91,8 @@ const buildRateLimitKey = ({
   if (identifier.type === "server") {
     return `${keyPrefix}:ratelimit:${namespace}:server`;
   }
-  if (identifier.type === "userId") {
-    return `${keyPrefix}:ratelimit:${namespace}:userId:${identifier.value}`;
+  if (identifier.type === "userId" || identifier.type === "session") {
+    return `${keyPrefix}:ratelimit:${namespace}:${identifier.type}:${identifier.value}`;
   }
   if (identifier.type === "deviceGroup") {
     return `${keyPrefix}:ratelimit:${namespace}:deviceGroup:${identifier.deviceId}:${identifier.groupId}`;

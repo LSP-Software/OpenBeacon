@@ -35,11 +35,19 @@ import { useMemberNameList } from "../../hooks/useMemberNames.ts";
 import { useUnits } from "../../hooks/useUnits.ts";
 import { type RouterInputs, trpcClient } from "../../lib/api.ts";
 import { authClient } from "../../lib/auth-client.ts";
-import { describeGroupEvent, groupByDay, markGroupHistorySeen } from "../../lib/groupHistory.ts";
-import { crashHistoryItems } from "../../lib/crashAlertInbox.ts";
+import {
+  describeGroupEvent,
+  describePlaceVisit,
+  groupByDay,
+  type HistoryCategory,
+  historyFilters,
+  mergeHistoryItems,
+} from "@openbeacon/client-core/groupHistory.ts";
+import { ownedDeviceName } from "@openbeacon/client-core/ownedDeviceName.ts";
+import { markGroupHistorySeen } from "../../lib/groupHistory.ts";
+import { crashHistoryItems } from "@openbeacon/client-core/crashAlertInbox.ts";
 import { crashWords, useGroupCrashAlerts } from "../../lib/crashAlertSync.ts";
-import { driveHistoryItems } from "../../lib/driveHistory.ts";
-import { ownedDeviceName } from "../../lib/ownedDeviceName.ts";
+import { driveHistoryItems } from "@openbeacon/client-core/driveHistory.ts";
 
 const HOUR_MS = 3_600_000;
 const chipIcons = [RouteIcon, ClockIcon, GaugeIcon];
@@ -59,19 +67,6 @@ const eventIcons = {
   PLACE_DELETED: MapPinMinusIcon,
 } as const;
 
-const filters = [
-  { label: "All", category: null, empty: "Nothing has happened in the last 14 days." },
-  {
-    label: "Arrivals",
-    category: "arrivals",
-    empty: "No arrivals or departures in the last 14 days.",
-  },
-  { label: "Members", category: "members", empty: "No member changes in the last 14 days." },
-  { label: "Roles", category: "roles", empty: "No role changes in the last 14 days." },
-  { label: "Group", category: "group", empty: "No group changes in the last 14 days." },
-  { label: "Places", category: "places", empty: "No place changes in the last 14 days." },
-] as const;
-
 const HistoryTab = ({
   active,
   groupId,
@@ -86,7 +81,7 @@ const HistoryTab = ({
   const userId = session?.user.id;
   const memberNames = useMemberNameList(groupId);
   const memberName = (memberUserId: string) => memberNames(memberUserId)[0] ?? null;
-  const [category, setCategory] = useState<(typeof filters)[number]["category"]>(null);
+  const [category, setCategory] = useState<HistoryCategory>(null);
   const history = useInfiniteQuery({
     queryKey: ["groupHistory", groupId, userId, category],
     initialPageParam: null,
@@ -151,7 +146,7 @@ const HistoryTab = ({
       accessibilityLabel="Filter history"
       className="flex-row flex-wrap gap-2 pb-1"
     >
-      {filters.map((filter) => {
+      {historyFilters.map((filter) => {
         const selected = filter.category === category;
         return (
           <Pressable
@@ -206,7 +201,6 @@ const HistoryTab = ({
   const serverItems = history.data.pages
     .flatMap((page) => page.items)
     .filter((item) => item.kind !== "group" || Object.hasOwn(eventIcons, item.type));
-  const oldestShown = history.hasNextPage ? serverItems.at(-1)?.at.getTime() : undefined;
   const crashItems =
     category === null
       ? crashHistoryItems(
@@ -218,7 +212,7 @@ const HistoryTab = ({
               ownerNames: memberNames(personId),
               isYou: personId === userId,
             }),
-        ).filter((item) => oldestShown === undefined || item.at.getTime() >= oldestShown)
+        )
       : [];
   const driveItems =
     category === null
@@ -226,12 +220,14 @@ const HistoryTab = ({
           drives: groupDrives.query.data?.drives ?? [],
           nameOf: (personId) => memberName(personId) ?? "Someone",
           units,
-        }).filter((item) => oldestShown === undefined || item.at.getTime() >= oldestShown)
+        })
       : [];
   const sections = groupByDay({
-    items: [...serverItems, ...crashItems, ...driveItems].sort(
-      (a, b) => b.at.getTime() - a.at.getTime(),
-    ),
+    items: mergeHistoryItems({
+      extraItems: [...crashItems, ...driveItems],
+      hasOlder: history.hasNextPage,
+      serverItems,
+    }),
     now: new Date(),
   });
 
@@ -255,7 +251,7 @@ const HistoryTab = ({
       ) : null}
       {sections.length === 0 ? (
         <Text className="py-6 text-center text-tertiary">
-          {filters.find((filter) => filter.category === category)?.empty}
+          {historyFilters.find((filter) => filter.category === category)?.empty}
         </Text>
       ) : null}
       {sections.map((section) => {
@@ -380,17 +376,16 @@ const HistoryTab = ({
                     </View>
                   );
                 }
-                const arrived = item.direction === "ARRIVE";
-                const device = ownedDeviceName({
-                  deviceName: item.deviceName,
+                const { arrived, device, action } = describePlaceVisit({
+                  visit: item,
                   ownerNames: memberNames(item.userId),
-                  isYou: item.userId === userId,
+                  userId,
                 });
                 return (
                   <View
                     key={item.id}
                     accessible
-                    accessibilityLabel={`${device} ${arrived ? "arrived at" : "left"} ${item.placeName}, ${time}`}
+                    accessibilityLabel={`${device} ${action} ${item.placeName}, ${time}`}
                     className={cn(
                       "flex-row items-center gap-4 px-4 py-3",
                       groupedRowClassName(index),
@@ -402,8 +397,8 @@ const HistoryTab = ({
                     </View>
                     <View className="flex-1 gap-0.5">
                       <Text className="text-foreground">
-                        <Text className="text-foreground font-semibold">{device}</Text>{" "}
-                        {arrived ? "arrived at" : "left"} {item.placeName}
+                        <Text className="text-foreground font-semibold">{device}</Text> {action}{" "}
+                        {item.placeName}
                       </Text>
                       <Text className="text-sm text-tertiary">{time}</Text>
                     </View>

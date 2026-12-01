@@ -1,6 +1,6 @@
 import type { DriveRecord, PlaceGeometryV1 } from "@openbeacon/encryption";
-import { metersBetween } from "./places.ts";
-import { localDayOf } from "./timelineDays.ts";
+import { metersBetween } from "@openbeacon/client-core/places.ts";
+import { localDayOf } from "@openbeacon/client-core/timelineDays.ts";
 
 const SPLIT_STOP_MS = 30 * 60_000;
 const SPLIT_STOP_METERS = 300;

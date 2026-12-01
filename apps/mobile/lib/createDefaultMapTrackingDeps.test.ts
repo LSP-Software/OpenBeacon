@@ -1,6 +1,6 @@
 import { expect, mock, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import type { MapTrackingEncryptedPoint } from "./mapTrackingTypes.ts";
+import type { MapTrackingEncryptedPoint } from "@openbeacon/client-core/mapTrackingTypes.ts";
 import { subscribeToGroupEpochChanges, subscribeToTrackingSync } from "./trackingEvents.ts";
 
 let status: "ok" | "undecryptable" = "undecryptable";
@@ -25,9 +25,8 @@ mock.module("./api.ts", () => ({
 mock.module("./epochKeys.ts", () => ({
   createHistoryKeyReader: () => async () => null,
   resolveEpochKey: async () => null,
-  unwrapEpochKeyFromWraps: async () => null,
 }));
-mock.module("./mapTrackingDecrypt.ts", () => ({
+mock.module("@openbeacon/client-core/mapTrackingDecrypt.ts", () => ({
   createMapTrackingDecryptPoint: () =>
     Object.assign(async () => ({ status }), { clear: () => {}, clearGroup: () => {} }),
 }));

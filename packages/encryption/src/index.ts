@@ -28,6 +28,7 @@ import {
   RecoveryPhrase,
   RecoveryPrivateKeyMaterial,
   SensitivePayloadBytes,
+  ViewerLinkPrivateKeyMaterial,
 } from "./sensitive.ts";
 import type { TrackingPoint } from "./trackingPoint.ts";
 import {
@@ -455,6 +456,7 @@ export {
   TRACKING_POINT_KIND,
   TRACKING_POINT_LENGTH,
   validatePlaceGeometryV1,
+  ViewerLinkPrivateKeyMaterial,
   WRAPPED_EPOCH_KEY_ALGORITHM,
   X25519_KEY_ALGORITHM,
   XCHACHA20_NONCE_LENGTH,
@@ -507,6 +509,15 @@ export {
   parseDeviceLinkCode,
   sealDeviceLinkHandover,
 } from "./deviceLink.ts";
+export {
+  createViewerLinkRequest,
+  formatViewerLinkCode,
+  hashViewerCollectToken,
+  isNewerViewerLinkCode,
+  openViewerLinkHandover,
+  parseViewerLinkCode,
+  sealViewerLinkHandover,
+} from "./viewerLink.ts";
 export {
   decryptImage,
   decryptImageKey,

@@ -4,7 +4,7 @@ import {
   generateGroupEpochKey,
   type PlaceGeometryV1,
 } from "@openbeacon/encryption";
-import { decryptPlaceGeometry, encryptPlaceGeometry } from "./places.ts";
+import { decryptPlaceGeometry, encryptPlaceGeometry } from "@openbeacon/client-core/places.ts";
 
 const home: PlaceGeometryV1 = { v: 1, latitude: 51.5, longitude: -0.12, radiusMeters: 250 };
 const school: PlaceGeometryV1 = { v: 1, latitude: 51.52, longitude: -0.1, radiusMeters: 500 };

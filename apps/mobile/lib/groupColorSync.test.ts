@@ -1,4 +1,5 @@
 import { beforeEach, expect, jest, mock, test } from "bun:test";
+import { GROUP_COLOR_PALETTE } from "@openbeacon/client-core/groupColor.ts";
 import {
   createDeviceKeyPair,
   createHistoryKeyPair,
@@ -65,7 +66,7 @@ mock.module("./api.ts", () => ({
   },
 }));
 
-const { clearGroupColors, GROUP_COLOR_PALETTE, getGroupColor } = await import("./groupColor.ts");
+const { clearGroupColors, getGroupColor } = await import("./groupColor.ts");
 const { groupColorSyncQueryOptions, saveGroupColor } = await import("./groupColorSync.ts");
 
 beforeEach(() => {

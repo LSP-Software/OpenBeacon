@@ -12,7 +12,7 @@ import { ListRow, ListSection } from "../../components/ui/List.tsx";
 import { Text } from "../../components/ui/Text.tsx";
 import { useHistoryShare } from "../../hooks/useHistoryShare.ts";
 import { trpc } from "../../lib/api.ts";
-import { groupHistoryShare, historyShareAmount } from "../../lib/historyShare.ts";
+import { groupHistoryShare, historyShareAmount } from "@openbeacon/client-core/historyShare.ts";
 import { authClient } from "../../lib/auth-client.ts";
 import { initials } from "../../lib/initials.ts";
 import { loadPersonalNicknames } from "../../lib/personalNicknames.ts";

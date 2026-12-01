@@ -4,8 +4,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Alert } from "../lib/alert.ts";
 import { trpc, trpcClient } from "../lib/api.ts";
-import { historyShareLabel, shortensHistory } from "../lib/historyShare.ts";
-import type { HistoryShareChange } from "../lib/historyShareTypes.ts";
+import { historyShareLabel, shortensHistory } from "@openbeacon/client-core/historyShare.ts";
+import type { HistoryShareChange } from "@openbeacon/client-core/historyShareTypes.ts";
 import { syncLocationSharing } from "../lib/locationSharing.ts";
 import { userMessage } from "../lib/userMessage.ts";
 

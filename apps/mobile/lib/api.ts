@@ -13,11 +13,8 @@ import { observable } from "@trpc/server/observable";
 import { AppState } from "react-native";
 import superjson from "superjson";
 import { isAccountRound, isRoundCurrent } from "./accountSession.ts";
-import {
-  apiCompatibilityFetch,
-  getApiCompatibility,
-  withApiCompatibilityHeader,
-} from "./apiCompatibility.ts";
+import { withApiCompatibilityHeader } from "@openbeacon/client-core/apiCompatibility.ts";
+import { apiCompatibilityFetch, getApiCompatibility } from "./apiCompatibility.ts";
 import { authClient } from "./auth-client.ts";
 import { getBaseUrl, getFeedbackUrl } from "./currentServer.ts";
 import { isDeviceRemovedError } from "./deviceRemovedError.ts";

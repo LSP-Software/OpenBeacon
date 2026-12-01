@@ -510,6 +510,28 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
       expect(order).toEqual(sorted);
     });
 
+    test("a cursor in the hour before the range skips the lookback and returns every point from the first hour", async () => {
+      const { groupId, store } = await createGroup("after-lookback");
+      const fromHour = nowHour() - 3;
+      await store({ capturedHour: fromHour - 1, count: 2 });
+      await store({ capturedHour: fromHour, count: 3 });
+      await store({ capturedHour: fromHour + 1, count: 2, epochNumber: 2 });
+      const range = { fromHour, toHour: nowHour() + 1 };
+      const [whole] = await readAllPages(groupId, range, 2_000);
+
+      const skipped = await caller(viewerId, viewerDeviceId).historyRange({
+        groupId,
+        ...range,
+        cursor: { capturedHour: fromHour - 1, pointId: "0", streamId: "0" },
+        limit: 2_000,
+      });
+
+      expect(whole?.lookback).toHaveLength(2);
+      expect(skipped.lookback).toEqual([]);
+      expect(skipped.points).toHaveLength(5);
+      expect(skipped.points).toEqual(whole?.points ?? []);
+    });
+
     test("a non-member cannot read a group's history", async () => {
       const { groupId } = await createGroup("outsider");
       await prisma.groupMember.deleteMany({ where: { groupId, userId: lateId } });

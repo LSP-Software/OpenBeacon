@@ -100,10 +100,14 @@ export const createSecurityAlerts = ({
                     type: noticeType,
                     excludeDeviceId,
                     deviceName:
-                      alert.type === "device-removed" || alert.type === "other-sessions-signed-out"
-                        ? (alert.device?.name ?? null)
-                        : null,
-                    deviceModel: device?.model ?? null,
+                      alert.type === "viewer-linked"
+                        ? alert.linkedBy.name
+                        : alert.type === "device-removed" ||
+                            alert.type === "other-sessions-signed-out"
+                          ? (alert.device?.name ?? null)
+                          : null,
+                    deviceModel:
+                      alert.type === "viewer-linked" ? alert.browser : (device?.model ?? null),
                     devicePlatform: device?.platform ?? null,
                     deletionDate: alert.type === "deletion-scheduled" ? alert.deletionDate : null,
                     ...(alert.type === "alerts-turned-off"
@@ -222,6 +226,7 @@ export type SecurityAlerts = ReturnType<typeof createSecurityAlerts>;
 
 const accountNoticeTypes = {
   "new-sign-in": "NEW_SIGN_IN",
+  "viewer-linked": "WEB_VIEWER_LINKED",
   "password-changed": "PASSWORD_CHANGED",
   "password-reset": "PASSWORD_RESET",
   "recovery-phrase-changed": "RECOVERY_PHRASE_CHANGED",

@@ -1,4 +1,4 @@
-import { HistoryShare } from "@openbeacon/database/enums";
+import { HistoryShare } from "../../enums.ts";
 import z from "zod";
 
 export const historyShareSchema = z.enum(HistoryShare);

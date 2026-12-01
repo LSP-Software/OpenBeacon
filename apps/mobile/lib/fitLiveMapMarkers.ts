@@ -1,5 +1,5 @@
 import type { CameraRef } from "@maplibre/maplibre-react-native";
-import type { LiveMapMarker } from "./buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 
 const ANIMATION_DURATION_MS = 600;
 const MIN_FIT_SPAN_DEGREES = 0.02;

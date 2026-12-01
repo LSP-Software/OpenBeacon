@@ -15,7 +15,7 @@ import type z from "zod";
 import { trpcClient } from "./api.ts";
 import { createHistoryKey, KEY_NOT_SAVED_MESSAGE } from "./createHistoryKey.ts";
 import { ensureDeviceKeyRegistration } from "./deviceKeys.ts";
-import { type EpochKeyDevice, unwrapDeviceWrap } from "./epochKeys.ts";
+import { type EpochKeyDevice, unwrapDeviceWrap } from "@openbeacon/client-core/epochKeys.ts";
 import { errorReason } from "./errorReason.ts";
 import { getStoredHistoryKey, storeHistoryKey } from "./historyKeys.ts";
 import { needsFreshSignIn } from "./needsFreshSignIn.ts";

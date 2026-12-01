@@ -15,18 +15,26 @@ import { cache } from "./cache.ts";
 import { db } from "./db.ts";
 import { env } from "./env.ts";
 import { findHttpsWarnings } from "./findHttpsWarnings.ts";
+import { findViewerOriginWarnings } from "./findViewerOriginWarnings.ts";
 import { authenticateCloudflare, resolveClientIp } from "./helpers/clientIp.ts";
+import { viewerUrl } from "./routes/health.ts";
 import { shutDownGracefully } from "./shutdown.ts";
 import { oldestSupportedAppVersion, serverVersion } from "./version.ts";
 
-for (const warning of findHttpsWarnings({
-  BETTER_AUTH_URL: env.BETTER_AUTH_URL,
-  IMAGES_S3_ENDPOINT: apiEnv.IMAGES_S3_ENDPOINT,
-  IMAGES_S3_PUBLIC_ENDPOINT: apiEnv.IMAGES_S3_PUBLIC_ENDPOINT,
-  IMAGES_S3_CDN_URL: apiEnv.IMAGES_S3_CDN_URL,
-  MAP_S3_ENDPOINT: mapEnv.MAP_S3_ENDPOINT,
-  MAP_S3_PUBLIC_ENDPOINT: mapEnv.MAP_S3_PUBLIC_ENDPOINT,
-})) {
+for (const warning of [
+  ...findHttpsWarnings({
+    BETTER_AUTH_URL: env.BETTER_AUTH_URL,
+    IMAGES_S3_ENDPOINT: apiEnv.IMAGES_S3_ENDPOINT,
+    IMAGES_S3_PUBLIC_ENDPOINT: apiEnv.IMAGES_S3_PUBLIC_ENDPOINT,
+    IMAGES_S3_CDN_URL: apiEnv.IMAGES_S3_CDN_URL,
+    MAP_S3_ENDPOINT: mapEnv.MAP_S3_ENDPOINT,
+    MAP_S3_PUBLIC_ENDPOINT: mapEnv.MAP_S3_PUBLIC_ENDPOINT,
+  }),
+  ...findViewerOriginWarnings({
+    BETTER_AUTH_URL: env.BETTER_AUTH_URL,
+    VIEWER_ORIGIN: env.VIEWER_ORIGIN,
+  }),
+]) {
   console.warn(warning);
 }
 
@@ -105,6 +113,7 @@ console.log(
     `  Listening on ${server.url.host}`,
     `  Public URL: ${new URL(env.BETTER_AUTH_URL).origin}`,
     `  Server name: ${env.SERVER_NAME}`,
+    `  Web viewer: ${viewerUrl({ betterAuthUrl: env.BETTER_AUTH_URL, viewerOrigin: env.VIEWER_ORIGIN })}`,
     `  SELF_HOSTED=${env.SELF_HOSTED}, TRUSTED_PROXY_PROVIDER=${env.TRUSTED_PROXY_PROVIDER}`,
     `  Accepts OpenBeacon app ${oldestSupportedAppVersion} and later (API compatibility level ${apiCompatibilityLevel}, oldest accepted app level ${minClientApiCompatibilityLevel})`,
   ].join("\n"),

@@ -2,11 +2,6 @@ import { imageFileNameSchema } from "@openbeacon/schemas";
 import { Directory, File, Paths } from "expo-file-system";
 let generation = 0;
 
-export const imageFileNameFromUrl = (url: string | null | undefined) => {
-  const parsed = imageFileNameSchema.safeParse(url?.split("/").pop());
-  return parsed.success ? parsed.data : null;
-};
-
 const imageCacheFile = (fileName: string) =>
   new File(Paths.cache, "images", imageFileNameSchema.parse(fileName));
 

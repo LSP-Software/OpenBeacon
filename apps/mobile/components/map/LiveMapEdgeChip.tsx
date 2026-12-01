@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Animated, Pressable, View } from "react-native";
 import { useReducedMotion } from "../../hooks/useReducedMotion.ts";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { LiveMapMarkerPin } from "./LiveMapMarkerPin.tsx";
 import { LiveMapStackPin } from "./LiveMapStackPin.tsx";
 

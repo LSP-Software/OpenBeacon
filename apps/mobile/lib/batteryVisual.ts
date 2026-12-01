@@ -1,3 +1,4 @@
+import { describeBattery } from "@openbeacon/client-core/battery.ts";
 import {
   BatteryChargingIcon,
   BatteryFullIcon,
@@ -6,38 +7,19 @@ import {
   BatteryMediumIcon,
 } from "lucide-react-native";
 
-export const getBatteryVisual = ({
-  batteryLevel,
-  charging,
-}: {
-  batteryLevel: number | null;
-  charging: boolean;
-}) => {
-  if (batteryLevel === null) {
-    return {
-      icon: charging ? BatteryChargingIcon : BatteryIcon,
-      colorClass: "text-foreground",
-      label: null,
-    };
-  }
+const icons = {
+  unknown: BatteryIcon,
+  charging: BatteryChargingIcon,
+  low: BatteryLowIcon,
+  medium: BatteryMediumIcon,
+  full: BatteryFullIcon,
+};
 
-  const label = `${batteryLevel}%`;
-
-  if (charging) {
-    return {
-      icon: BatteryChargingIcon,
-      colorClass: batteryLevel < 20 ? "text-destructive-text" : "text-foreground",
-      label,
-    };
-  }
-
-  if (batteryLevel < 20) {
-    return { icon: BatteryLowIcon, colorClass: "text-destructive-text", label };
-  }
-
-  if (batteryLevel <= 60) {
-    return { icon: BatteryMediumIcon, colorClass: "text-foreground", label };
-  }
-
-  return { icon: BatteryFullIcon, colorClass: "text-foreground", label };
+export const getBatteryVisual = (battery: { batteryLevel: number | null; charging: boolean }) => {
+  const { level, low, label } = describeBattery(battery);
+  return {
+    icon: icons[level],
+    colorClass: low ? "text-destructive-text" : "text-foreground",
+    label,
+  };
 };

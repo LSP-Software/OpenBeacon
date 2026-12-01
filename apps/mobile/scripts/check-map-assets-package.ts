@@ -46,7 +46,7 @@ try {
       throw new Error(`APK does not contain bundled map assets: ${extraction.stderr.toString()}`);
     packaged = join(temporary, "assets/map-assets");
   }
-  const source = resolve(import.meta.dir, "../assets/map");
+  const source = resolve(import.meta.dir, "../../../packages/client-core/assets/map");
   const files = readdirSync(source, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(source, join(entry.parentPath, entry.name)));

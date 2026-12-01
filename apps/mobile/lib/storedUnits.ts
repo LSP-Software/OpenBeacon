@@ -1,6 +1,10 @@
 import { getLocales } from "expo-localization";
 import { storage } from "./storage.ts";
-import { defaultUnits, parseDistancePreference, parseSpeedPreference } from "./units.ts";
+import {
+  defaultUnits,
+  parseDistancePreference,
+  parseSpeedPreference,
+} from "@openbeacon/client-core/units.ts";
 
 export const storedUnits = () => {
   const [locale] = getLocales();

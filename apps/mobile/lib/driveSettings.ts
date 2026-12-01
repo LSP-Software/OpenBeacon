@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import OpenBeaconTracking from "../modules/openbeacon-tracking/index.ts";
 import { Alert } from "./alert.ts";
 import { createNativeSetting } from "./nativeSetting.ts";
-import type { DistanceUnit } from "./units.ts";
+import type { DistanceUnit } from "@openbeacon/client-core/units.ts";
 
 const noQuietGroups: readonly string[] = [];
 const quietGroups = createNativeSetting<readonly string[]>(

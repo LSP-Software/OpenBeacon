@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Alert } from "../lib/alert.ts";
 import { trpcClient } from "../lib/api.ts";
 import { ensureDeviceKeyRegistration } from "../lib/deviceKeys.ts";
-import { createHistoryKeyReader, unwrapEpochKeyFromWraps } from "../lib/epochKeys.ts";
+import { unwrapEpochKeyFromWraps } from "@openbeacon/client-core/epochKeys.ts";
+import { createHistoryKeyReader } from "../lib/epochKeys.ts";
 import { buildHistoryGpx, buildHistoryJson, loadOwnHistory } from "../lib/historyExport.ts";
 import {
   finishHistoryExport,

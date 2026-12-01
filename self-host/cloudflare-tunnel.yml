@@ -1,6 +1,8 @@
 # Cloudflare Tunnel mode. Turn it on with this line in .env:
 #   COMPOSE_FILE=docker-compose.yml:cloudflare-tunnel.yml
 # Cloudflare provides HTTPS, so Caddy serves plain HTTP to cloudflared on this machine only.
+# Keep Rocket Loader and Email Address Obfuscation off for this domain in Cloudflare:
+# the web viewer's security policy blocks the scripts they add.
 
 services:
   caddy:

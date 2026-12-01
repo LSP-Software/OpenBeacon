@@ -16,6 +16,18 @@ _Avoid_: Two-factor, 2FA, MFA, OTP
 One sign-in to an account. A Session is linked to a device when it registers that device as new, or when a session with no device proves the phone holds the device's Device key by opening a challenge sealed to it. A session linked to a device that hasn't been removed can't register another one. Naming a device in the device header never links it. A session with no device that names one gets `DEVICE_UNVERIFIED` for everything outside setup. A linked session that names a different device is refused as if that device were Pending or not registered. If the phone can't open the challenge, or the server refuses its proof with any 4xx error except a rate limit or `DEVICE_REMOVED`, the app signs out once and shows "Sign in again to keep using this phone." After a network failure, a 5xx error or a rate limit, it tries again after 10 seconds. After 5 failures in a row it tries once every 5 minutes, until the app returns to the foreground, is relaunched, signs in again or links successfully. Signing a session out ends its sign-in but doesn't remove the device from Devices. The server keeps a Session until it's signed out, its device is removed or deleted, the account is deleted, or it expires. The hourly scheduled job deletes expired Sessions, so one can stay up to about an hour after it expires.
 _Avoid_: Login, device
 
+**Web viewer**:
+The read-only website that shows a person's live map, Timeline, Places and History in a browser. It signs in only by a Viewer link from one of their phones, and sees everything that phone can see. It isn't a device: it has no Activation, causes no Epoch rotation and doesn't appear among the devices in Account › Devices, which lists it in its own Web viewers section instead.
+_Avoid_: Web app, dashboard, web client
+
+**Viewer session**:
+A Session a phone creates for a Web viewer. It uses that phone's device, can only read, and lasts 30 days with no refresh, or 12 hours if the browser was marked as a shared computer, with a cookie that ends when the browser closes. It ends when it signs out, when a phone signs it out in Account › Devices, with Sign out other sessions, a password change or reset, removing the phone or a Recovery reset. Signing the phone out doesn't end it. A Viewer session whose phone was removed or reset gets `VIEWER_RELINK_NEEDED`, and the Web viewer asks to be linked again.
+_Avoid_: Web session, browser login
+
+**Viewer link**:
+A phone scanning a Web viewer's QR code and handing over its Device key and History keys, sealed to a key and secret only that browser has. The phone approves it behind its screen lock, if it has one, and it sends a New sign-in Security alert. The handover waits on the server for 5 minutes and the browser collects it once. It is not a Device link.
+_Avoid_: Pairing, Device link, web sign-in
+
 **Device name**:
 The name the owner gives a device, such as "Pixel 9" or "Car tablet". A new device is named after its model. It's stored in plain text, like a profile name, so group members and Security alerts can show it. It can't contain invisible formatting characters, such as bidi overrides or zero-width spaces. Every member of a group, from any signed-in session, can see the Device name and Device icon of each Active device of the group's members.
 _Avoid_: Device label, nickname
@@ -29,7 +41,7 @@ Taking a lost or stolen device off the account in Account → Devices. It needs 
 _Avoid_: Revoking, deleting a device, unlinking
 
 **Security alert**:
-A message telling the owner that something important happened to their account: a new sign-in (sent when a Pending device registers), the password or Recovery phrase changed or reset, Sign-in codes turned on or off, other sessions signed out, a device removed, or account deletion scheduled. It's sent by email, as an Account Notice, or both. The owner can turn off each one for email and for phone in Account › Notifications; turning one off always sends the "alerts turned off" email naming it. The "account deleted" email and the Sign-in codes alerts, by email or phone, can't be turned off.
+A message telling the owner that something important happened to their account: a new sign-in (sent when a Pending device registers, and when a phone makes a Viewer link), the password or Recovery phrase changed or reset, Sign-in codes turned on or off, other sessions signed out, a device removed, or account deletion scheduled. It's sent by email, as an Account Notice, or both. The owner can turn off each one for email and for phone in Account › Notifications; turning one off always sends the "alerts turned off" email naming it. The "account deleted" email and the Sign-in codes alerts, by email or phone, can't be turned off.
 _Avoid_: Email alert, Always-on alert, Optional alert, Place Alert
 
 **Account Notice**:

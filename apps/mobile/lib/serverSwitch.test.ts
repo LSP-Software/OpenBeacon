@@ -41,7 +41,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 const { authClient } = await import("./auth-client.ts");
 const { trpcClient } = await import("./api.ts");
 const { changeServer } = await import("./changeServer.ts");
-const { checkServerCompatibility } = await import("./apiCompatibility.ts");
+const { checkServerCompatibility } = await import("@openbeacon/client-core/apiCompatibility.ts");
 
 const hosts = () => requests.map(({ url }) => new URL(url).host);
 

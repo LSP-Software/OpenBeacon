@@ -10,7 +10,7 @@ import {
   expireDriveCaches,
   type LoadedDrive,
   refreshGroupDrives,
-} from "../lib/driveLoad.ts";
+} from "@openbeacon/client-core/driveLoad.ts";
 import { ensureDeviceKeyRegistration } from "../lib/deviceKeys.ts";
 import { resolveEpochKey } from "../lib/epochKeys.ts";
 import { getOwner } from "../lib/tracking.ts";

@@ -83,9 +83,9 @@ const SignOutOtherSessionsScreen = () => {
         >
           <View className="gap-2">
             <Text className="text-secondary px-1 text-[15px] leading-5">
-              Each phone or tablet where you’re signed in is a session. This signs out every session
-              except this {thisDeviceNoun()}. Use it if you’ve lost a phone or tablet, or think
-              someone else is signed in.
+              Each phone, tablet or web viewer where you’re signed in is a session. This signs out
+              every session except this {thisDeviceNoun()}. Use it if you’ve lost a phone or tablet,
+              or think someone else is signed in.
             </Text>
             <Text className="text-secondary px-1 text-[15px] leading-5">
               Signed-out phones and tablets still show under Devices on the Account tab, but they

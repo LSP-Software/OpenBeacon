@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { liveSpeedHidesAt, liveSpeedLabel } from "../lib/units.ts";
+import { liveSpeedHidesAt, liveSpeedLabel } from "@openbeacon/client-core/units.ts";
 import { useUnits } from "./useUnits.ts";
 
 export const useLiveSpeedLabel = ({

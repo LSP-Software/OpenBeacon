@@ -100,6 +100,7 @@ export const beginAccountDeletion = async (
     data: { pendingDeletion: true, deletionDate, deletionRetryAt: null },
   });
   await tx.session.deleteMany({ where: { userId } });
+  await tx.viewerLink.deleteMany({ where: { device: { userId }, collectedAt: null } });
   return { deletionDate };
 };
 

@@ -25,6 +25,11 @@ const renderEveryEmail = async () => {
     { type: "other-sessions-signed-out", device: null },
     { type: "device-removed", device: { name: "Pixel 8", model: "Pixel 8", platform: "android" } },
     { type: "new-sign-in", device: { model: "Pixel 8", platform: "android" } },
+    {
+      type: "viewer-linked",
+      browser: "Chrome on Windows",
+      linkedBy: { name: "Sam’s Pixel", model: "Pixel 8", platform: "android" },
+    },
     { type: "deletion-scheduled", deletionDate: new Date("2026-07-16T13:32:00Z") },
     { type: "alerts-turned-off", alerts: [{ type: "DELETION_SCHEDULED", channel: "email" }] },
     {
