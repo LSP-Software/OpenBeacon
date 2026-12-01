@@ -9,7 +9,7 @@ import {
 import { useCallback, useRef, useState } from "react";
 import type { BoardBlock } from "../boardBlocks.ts";
 import type { DayRows } from "../dayBoard.ts";
-import { type DayClock, PLAYBACK_SPEEDS, STEP_MS } from "../dayClock.ts";
+import { type DayClock, hourTicks, PLAYBACK_SPEEDS, STEP_MS } from "../dayClock.ts";
 import type { MapData } from "../mapData.ts";
 import { Avatar } from "./Avatar.tsx";
 import {
@@ -23,7 +23,6 @@ import {
   SkipForwardIcon,
 } from "./icons.tsx";
 
-const DAY_HOURS = [0, 6, 12, 18, 24];
 const KEY_SWATCH = "relative h-4 w-[18px] flex-none";
 
 let measureContext: CanvasRenderingContext2D | null = null;
@@ -371,16 +370,17 @@ export const DayBoard = ({
                   })
                 : null;
             const selected = person.userId === selectedUserId;
+            const notShown = !row && board.notShown.has(person.userId);
             return (
               <li key={person.userId} className="flex h-11 items-center border-t border-border">
                 <button
                   type="button"
                   aria-pressed={selected}
-                  aria-label={person.name}
+                  aria-label={notShown ? `${person.name}, not shown on this day` : person.name}
                   onClick={() => onSelect(person.userId)}
                   className={`flex h-full w-(--lead) flex-none items-center gap-3 pr-2.5 pl-3 text-left wide:pr-4 wide:pl-4 ${
                     selected ? "bg-container" : ""
-                  }`}
+                  } ${notShown ? "opacity-50" : ""}`}
                 >
                   <Avatar
                     color={person.color}
@@ -421,15 +421,30 @@ export const DayBoard = ({
                       trackWidth={trackWidth}
                     />
                   ))}
+                  {notShown ? (
+                    <span className="text-[13px] leading-[26px] text-tertiary-text">
+                      Not shown on this day
+                    </span>
+                  ) : null}
                 </div>
               </li>
             );
           })}
         </ul>
-        <div className="flex justify-between pt-1 pr-(--end) pb-2.5 pl-(--lead) text-xs text-tertiary-text tabular-nums">
-          {DAY_HOURS.map((hour) => (
-            <span key={hour}>{hourLabel(hour, uses24HourClock)}</span>
-          ))}
+        <div className="pt-1 pr-(--end) pb-2.5 pl-(--lead) text-xs text-tertiary-text tabular-nums">
+          <div className="relative h-4">
+            {hourTicks(day).map(({ fraction, hour }) => (
+              <span
+                key={hour}
+                className={`absolute top-0 whitespace-nowrap ${
+                  hour === 0 ? "" : hour === 24 ? "-translate-x-full" : "-translate-x-1/2"
+                }`}
+                style={{ left: `${fraction * 100}%` }}
+              >
+                {hourLabel(hour, uses24HourClock)}
+              </span>
+            ))}
+          </div>
         </div>
         <div
           ref={surfaceRef}

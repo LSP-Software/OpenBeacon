@@ -4,6 +4,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 export const PLAYBACK_SPEEDS = [60, 300, 900] as const;
 export const STEP_MS = 15 * 60_000;
 
+export const hourTicks = (day: { end: number; start: number }) => {
+  const date = new Date(day.start);
+  return [0, 6, 12, 18, 24].map((hour) => {
+    const at =
+      hour === 24
+        ? day.end
+        : new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour).getTime();
+    return {
+      fraction: Math.min(1, Math.max(0, (at - day.start) / (day.end - day.start))),
+      hour,
+    };
+  });
+};
+
 export const useDayClock = (now: number) => {
   const [dayStart, setDayStart] = useState<number | null>(null);
   const [time, setTime] = useState<number | "start" | null>(null);

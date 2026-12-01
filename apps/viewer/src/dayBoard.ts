@@ -41,12 +41,16 @@ export const useDayRows = ({
   isToday,
   pausedDeviceIds,
   places,
+  reload,
+  selectedUserId,
 }: {
   day: TimelineDay;
   groups: readonly { id: string; members: readonly { userId: string }[] }[];
   isToday: boolean;
   pausedDeviceIds: ReadonlySet<string>;
-  places: readonly (readonly GroupPlace[] | undefined)[];
+  places: ReadonlyMap<string, readonly GroupPlace[] | undefined>;
+  reload: boolean;
+  selectedUserId: string | null;
 }) => {
   const { api, keys, trpc } = useViewer();
   const daysQueries = useQueries({
@@ -57,23 +61,33 @@ export const useDayRows = ({
     combine: withUpdatedAt,
   });
   const daysData = useMemo(() => daysQueries.map((result) => result.data), [daysQueries]);
+  const budgets = useMemo(
+    () =>
+      groups.map((group, index) => {
+        const days = daysData[index];
+        if (!days) return null;
+        const memberIds = group.members.map((member) => member.userId);
+        return pickTimelinePeople({
+          chosen: null,
+          day,
+          devices: days.devices,
+          memberIds,
+          selectedUserId:
+            selectedUserId !== null && memberIds.includes(selectedUserId) ? selectedUserId : null,
+        });
+      }),
+    [day, daysData, groups, selectedUserId],
+  );
   const timelines = useQueries({
     queries: groups.map((group, index) => {
       const days = daysData[index];
-      const userIds = days
-        ? pickTimelinePeople({
-            chosen: null,
-            day,
-            devices: days.devices,
-            memberIds: group.members.map((member) => member.userId),
-            selectedUserId: null,
-          }).shown.toSorted()
-        : [];
+      const userIds = budgets[index]?.shown.toSorted() ?? [];
       const shares = days?.senders.map((sender) => [sender.userId, sender.historyShare]);
       return {
-        enabled: days !== undefined && userIds.length > 0,
+        enabled: (query: { state: { data: unknown } }) =>
+          days !== undefined && userIds.length > 0 && (reload || query.state.data === undefined),
         queryKey: ["viewerDay", group.id, day.key, userIds, shares],
-        refetchInterval: isToday ? ROWS_RELOAD_MS : (false as const),
+        refetchInterval: isToday && reload ? ROWS_RELOAD_MS : (false as const),
         staleTime: isToday ? ROWS_RELOAD_MS : Infinity,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
@@ -120,13 +134,25 @@ export const useDayRows = ({
     return starts.length > 0 ? Math.min(...starts) : null;
   }, [daysQueries, groups]);
 
+  const notShown = useMemo(() => {
+    const dropped = new Set<string>();
+    const kept = new Set<string>();
+    for (const budget of budgets) {
+      for (const person of budget?.people ?? []) {
+        if (person.points === 0) continue;
+        (budget?.shown.includes(person.userId) ? kept : dropped).add(person.userId);
+      }
+    }
+    return new Set([...dropped].filter((userId) => !kept.has(userId)));
+  }, [budgets]);
+
   const rows = useMemo(() => {
-    const found = new Map<string, DayRow>();
+    const found = new Map<string, { pointCount: number; row: DayRow }>();
     groups.forEach((group, index) => {
       const loaded = timelines[index];
       const days = daysData[index];
       if (!loaded || !days) return;
-      const groupPlaces = places[index] ?? [];
+      const groupPlaces = places.get(group.id) ?? [];
       const timeline = buildTimeline({
         day,
         devices: loaded.devices,
@@ -137,25 +163,34 @@ export const useDayRows = ({
         windowStart: timelineWindowStart(days).getTime(),
       });
       for (const member of group.members) {
-        if (found.has(member.userId)) continue;
         const picked = pickPersonDevices(timeline.devices, member.userId);
         if (!picked) continue;
-        const { segments, historyStart } = picked.selected;
+        const { historyStart, pointCount, segments } = picked.selected;
+        const current = found.get(member.userId);
+        if (
+          current &&
+          (current.row.historyStart < historyStart ||
+            (current.row.historyStart === historyStart && current.pointCount >= pointCount))
+        )
+          continue;
         const stats = timelineDayStats({ places: groupPlaces, segments });
         found.set(member.userId, {
-          blocks: boardBlocks({ day, historyStart, places: groupPlaces, segments }),
-          entries: dayEntries({ segments, stops: stats.stops }),
-          historyStart,
-          places: groupPlaces,
-          segments,
-          stops: stats.stops,
+          pointCount,
+          row: {
+            blocks: boardBlocks({ day, historyStart, places: groupPlaces, segments }),
+            entries: dayEntries({ segments, stops: stats.stops }),
+            historyStart,
+            places: groupPlaces,
+            segments,
+            stops: stats.stops,
+          },
         });
       }
     });
-    return found;
+    return new Map([...found].map(([userId, { row }]) => [userId, row]));
   }, [day, daysData, groups, pausedDeviceIds, places, timelines]);
 
-  return { day, firstDayStart, rows };
+  return { day, firstDayStart, notShown, rows };
 };
 
 export type DayRows = ReturnType<typeof useDayRows>;

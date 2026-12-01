@@ -49,15 +49,21 @@ export const AppFrame = () => {
       ),
     [data.status.sharing],
   );
+  const placesByGroupId = useMemo(
+    () => new Map(data.groups.map((group, index) => [group.id, data.places[index]])),
+    [data.groups, data.places],
+  );
   const clock = useDayClock(data.now);
+  const folded = pathname !== "/" || (settings.boardFolded ?? phone);
   const board = useDayRows({
     day: clock.day,
     groups: data.shownGroups,
     isToday: clock.isToday,
     pausedDeviceIds,
-    places: data.places,
+    places: placesByGroupId,
+    reload: !(folded && clock.live),
+    selectedUserId,
   });
-  const folded = pathname !== "/" || (settings.boardFolded ?? phone);
   const firstStarts = [...board.rows.values()].flatMap((row) => {
     const start = firstLocatedStart(row.segments);
     return start === null ? [] : [start];
