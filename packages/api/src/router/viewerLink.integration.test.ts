@@ -3,7 +3,7 @@ import { auth, createSecurityAlerts } from "@openbeacon/auth";
 import { createAuth } from "@openbeacon/auth/createAuth.ts";
 import { createViewerSession } from "@openbeacon/auth/testing";
 import { createIntegrationTestCache } from "@openbeacon/cache/integration";
-import { prisma } from "@openbeacon/database";
+import { prisma, readDatabaseTime } from "@openbeacon/database";
 import type { SecurityAlert } from "@openbeacon/email";
 import {
   createDeviceKeyPair,
@@ -562,6 +562,49 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     await upload(account, request);
 
     expect((await upload(account, request)).error).toMatchObject({ code: "CONFLICT" });
+  });
+
+  test("keeps at most 10 uncollected links per account and drops expired ones on upload", async () => {
+    const account = await createAccount();
+    const tablet = await createPhone({ userId: account.userId, name: "Sam’s tablet" });
+    const now = await readDatabaseTime(prisma);
+    const waiting = Array.from({ length: 10 }, (_, index) => {
+      const request = createViewerLinkRequest({ server });
+      const { collectTokenHash, linkId, ...sealed } = sealFor(account, request);
+      return {
+        ...sealed,
+        collectTokenHash,
+        deviceId: index < 5 ? account.phone.deviceId : tablet.deviceId,
+        expiresAt: new Date(now.getTime() + 4 * 60_000),
+        id: linkId,
+      };
+    });
+    await prisma.viewerLink.createMany({ data: waiting });
+    const stranger = await createAccount();
+    const strangerRequest = createViewerLinkRequest({ server });
+    const refusedRequest = createViewerLinkRequest({ server });
+
+    expect((await upload(account, refusedRequest)).error).toEqual({
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many web viewer codes are waiting to be used. Try again in a few minutes.",
+    });
+    expect((await upload(stranger, strangerRequest)).error).toBeNull();
+    expect(await prisma.viewerLink.count({ where: { device: { userId: account.userId } } })).toBe(
+      10,
+    );
+
+    await prisma.viewerLink.update({
+      where: { id: waiting[0]?.id },
+      data: { expiresAt: new Date(now.getTime() - 1000) },
+    });
+    const request = createViewerLinkRequest({ server });
+
+    expect((await upload(account, request)).error).toBeNull();
+    expect(await prisma.viewerLink.findUnique({ where: { id: waiting[0]?.id } })).toBeNull();
+    expect(await prisma.viewerLink.count({ where: { device: { userId: account.userId } } })).toBe(
+      10,
+    );
+    expect((await collect(request)).body.linked).toBe(true);
   });
 
   test("never stores the keys in the clear, the secret or the collect token", async () => {

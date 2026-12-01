@@ -10,21 +10,38 @@ export const viewerLinkRouter = createTRPCRouter({
     .meta({ rateLimit: { limit: 10, windowMs: 60_000 } })
     .input(uploadViewerLinkSchema)
     .mutation(async ({ ctx, input }) => {
-      const now = await readDatabaseTime(ctx.db);
+      const userId = ctx.session.user.id;
       const created = await tryCatch(
-        ctx.db.viewerLink.create({
-          data: {
-            ciphertext: input.ciphertext,
-            collectTokenHash: input.collectTokenHash,
-            deviceId: ctx.deviceId,
-            enc: input.enc,
-            expiresAt: new Date(now.getTime() + 5 * 60_000),
-            id: input.linkId,
-          },
-          select: { expiresAt: true },
+        ctx.db.$transaction(async (tx) => {
+          await tx.$queryRaw(
+            Prisma.sql`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`,
+          );
+          const now = await readDatabaseTime(tx);
+          await tx.viewerLink.deleteMany({
+            where: { device: { userId }, expiresAt: { lte: now } },
+          });
+          if ((await tx.viewerLink.count({ where: { device: { userId } } })) >= 10) {
+            throw new TRPCError({
+              code: "TOO_MANY_REQUESTS",
+              message:
+                "Too many web viewer codes are waiting to be used. Try again in a few minutes.",
+            });
+          }
+          return tx.viewerLink.create({
+            data: {
+              ciphertext: input.ciphertext,
+              collectTokenHash: input.collectTokenHash,
+              deviceId: ctx.deviceId,
+              enc: input.enc,
+              expiresAt: new Date(now.getTime() + 5 * 60_000),
+              id: input.linkId,
+            },
+            select: { expiresAt: true },
+          });
         }),
       );
       if (!created.error) return created.data;
+      if (created.error instanceof TRPCError) throw created.error;
       if (
         created.error instanceof Prisma.PrismaClientKnownRequestError &&
         created.error.code === "P2002"
