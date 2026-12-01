@@ -14,10 +14,11 @@ type DaysFixture = {
 
 let historyDays = new Map<string, DaysFixture>();
 let loadedDays = new Map<string, unknown>();
+let failedDays = new Set<string>();
 let dayQueries: {
   enabled: (query: { state: { data: unknown } }) => boolean;
   queryKey: unknown[];
-  refetchInterval: number | false;
+  refetchInterval: (query: { state: { data: unknown; status: string } }) => number | false;
 }[] = [];
 
 mock.module("react", () => ({ useMemo: (make: () => unknown) => make() }));
@@ -51,7 +52,11 @@ mock.module("@tanstack/react-query", () => ({
       queries.map((query) => {
         const [kind, groupId] = query.queryKey as [string, string];
         const data = kind === "viewerDay" ? loadedDays.get(groupId) : historyDays.get(groupId);
-        return { data, dataUpdatedAt: day.end };
+        return {
+          data,
+          dataUpdatedAt: day.end,
+          isError: kind === "viewerDay" && failedDays.has(groupId),
+        };
       }),
     );
   },
@@ -116,12 +121,10 @@ const rowsFor = ({
   groups,
   places = new Map(),
   reload = true,
-  selectedUserId = null,
 }: {
   groups: { id: string; members: { userId: string }[] }[];
   places?: Map<string, GroupPlace[]>;
   reload?: boolean;
-  selectedUserId?: string | null;
 }) =>
   useDayRows({
     day,
@@ -130,12 +133,12 @@ const rowsFor = ({
     pausedDeviceIds: new Set(),
     places,
     reload,
-    selectedUserId,
   });
 
 beforeEach(() => {
   historyDays = new Map();
   loadedDays = new Map();
+  failedDays = new Set();
   dayQueries = [];
 });
 
@@ -193,41 +196,49 @@ describe("day board rows", () => {
     expect(rows.get("bob")?.places.map((item) => item.name)).toEqual(["Home"]);
   });
 
-  test("flag people left out by the point budget and load the selected person first", () => {
+  test("load and show every member of a group whose day is over the old point budget", () => {
     historyDays.set(
       "family",
       daysFor([
         { points: 11_000, userId: "alice" },
         { points: 5_000, userId: "bob" },
+        { points: 4_000, userId: "carol" },
       ]),
     );
-    const groups = [{ id: "family", members: [{ userId: "alice" }, { userId: "bob" }] }];
-
-    const everyone = rowsFor({ groups });
-    expect([...everyone.notShown]).toEqual(["bob"]);
-    expect(dayQueries[0]?.queryKey[3]).toEqual(["alice"]);
-
-    const selected = rowsFor({ groups, selectedUserId: "bob" });
-    expect([...selected.notShown]).toEqual(["alice"]);
-    expect(dayQueries[0]?.queryKey[3]).toEqual(["bob"]);
-  });
-
-  test("keep a person shown by another group off the not-shown list", () => {
-    historyDays.set(
-      "family",
-      daysFor([
-        { points: 11_000, userId: "alice" },
-        { points: 5_000, userId: "bob" },
-      ]),
-    );
-    historyDays.set("football", daysFor([{ points: 5_000, userId: "bob" }]));
-    const { notShown } = rowsFor({
+    loadedDays.set("family", loadedFor(["alice", "bob", "carol"]));
+    const { failed, rows } = rowsFor({
       groups: [
-        { id: "family", members: [{ userId: "alice" }, { userId: "bob" }] },
-        { id: "football", members: [{ userId: "bob" }] },
+        { id: "family", members: [{ userId: "bob" }, { userId: "carol" }, { userId: "alice" }] },
       ],
     });
-    expect(notShown.size).toBe(0);
+    expect(dayQueries[0]?.queryKey[3]).toEqual(["alice", "bob", "carol"]);
+    expect([...rows.keys()].toSorted()).toEqual(["alice", "bob", "carol"]);
+    expect(failed.size).toBe(0);
+  });
+
+  test("flag people whose day couldn't load unless another group shows them, and retry", () => {
+    historyDays.set(
+      "family",
+      daysFor([
+        { points: 3, userId: "bob" },
+        { points: 3, userId: "carol" },
+      ]),
+    );
+    historyDays.set("football", daysFor([{ points: 3, userId: "bob" }]));
+    failedDays.add("family");
+    loadedDays.set("football", loadedFor(["bob"]));
+    const { failed, rows } = rowsFor({
+      groups: [
+        { id: "family", members: [{ userId: "bob" }, { userId: "carol" }] },
+        { id: "football", members: [{ userId: "bob" }] },
+      ],
+      reload: false,
+    });
+    expect([...failed]).toEqual(["carol"]);
+    expect(rows.has("bob")).toBe(true);
+    expect(dayQueries[0]?.refetchInterval({ state: { data: undefined, status: "error" } })).toBe(
+      60_000,
+    );
   });
 
   test("stop reloading today once loaded while nothing shows the rows", () => {
@@ -236,13 +247,17 @@ describe("day board rows", () => {
 
     rowsFor({ groups, reload: false });
     const [quiet] = dayQueries;
-    expect(quiet?.refetchInterval).toBe(false);
+    expect(quiet?.refetchInterval({ state: { data: loadedFor(["bob"]), status: "success" } })).toBe(
+      false,
+    );
     expect(quiet?.enabled({ state: { data: undefined } })).toBe(true);
     expect(quiet?.enabled({ state: { data: loadedFor(["bob"]) } })).toBe(false);
 
     rowsFor({ groups, reload: true });
     const [shown] = dayQueries;
-    expect(shown?.refetchInterval).toBe(60_000);
+    expect(shown?.refetchInterval({ state: { data: loadedFor(["bob"]), status: "success" } })).toBe(
+      60_000,
+    );
     expect(shown?.enabled({ state: { data: loadedFor(["bob"]) } })).toBe(true);
   });
 });

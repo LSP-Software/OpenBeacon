@@ -63,7 +63,6 @@ export const AppFrame = () => {
     pausedDeviceIds,
     places: placesByGroupId,
     reload: !(folded && clock.live),
-    selectedUserId,
   });
   const firstStarts = [...board.rows.values()].flatMap((row) => {
     const start = firstLocatedStart(row.segments);

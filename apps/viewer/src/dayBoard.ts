@@ -5,7 +5,6 @@ import {
   pickPersonDevices,
   timelineDayStats,
 } from "@openbeacon/client-core/timeline.ts";
-import { pickTimelinePeople } from "@openbeacon/client-core/timelineBudget.ts";
 import {
   buildTimelineDayPicker,
   timelineWindowStart,
@@ -21,10 +20,12 @@ import { useViewer } from "./viewer.tsx";
 
 const ROWS_RELOAD_MS = 60_000;
 
-const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number }[]) =>
-  results.map((result) => ({ data: result.data, updatedAt: result.dataUpdatedAt }));
-
-const dataOnly = <Data>(results: { data: Data }[]) => results.map((result) => result.data);
+const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number; isError: boolean }[]) =>
+  results.map((result) => ({
+    data: result.data,
+    failed: result.isError && result.data === undefined,
+    updatedAt: result.dataUpdatedAt,
+  }));
 
 export type DayRow = {
   blocks: BoardBlock[];
@@ -42,7 +43,6 @@ export const useDayRows = ({
   pausedDeviceIds,
   places,
   reload,
-  selectedUserId,
 }: {
   day: TimelineDay;
   groups: readonly { id: string; members: readonly { userId: string }[] }[];
@@ -50,7 +50,6 @@ export const useDayRows = ({
   pausedDeviceIds: ReadonlySet<string>;
   places: ReadonlyMap<string, readonly GroupPlace[] | undefined>;
   reload: boolean;
-  selectedUserId: string | null;
 }) => {
   const { api, keys, trpc } = useViewer();
   const daysQueries = useQueries({
@@ -61,33 +60,19 @@ export const useDayRows = ({
     combine: withUpdatedAt,
   });
   const daysData = useMemo(() => daysQueries.map((result) => result.data), [daysQueries]);
-  const budgets = useMemo(
-    () =>
-      groups.map((group, index) => {
-        const days = daysData[index];
-        if (!days) return null;
-        const memberIds = group.members.map((member) => member.userId);
-        return pickTimelinePeople({
-          chosen: null,
-          day,
-          devices: days.devices,
-          memberIds,
-          selectedUserId:
-            selectedUserId !== null && memberIds.includes(selectedUserId) ? selectedUserId : null,
-        });
-      }),
-    [day, daysData, groups, selectedUserId],
-  );
   const timelines = useQueries({
     queries: groups.map((group, index) => {
       const days = daysData[index];
-      const userIds = budgets[index]?.shown.toSorted() ?? [];
+      const userIds = group.members.map((member) => member.userId).toSorted();
       const shares = days?.senders.map((sender) => [sender.userId, sender.historyShare]);
       return {
         enabled: (query: { state: { data: unknown } }) =>
           days !== undefined && userIds.length > 0 && (reload || query.state.data === undefined),
         queryKey: ["viewerDay", group.id, day.key, userIds, shares],
-        refetchInterval: isToday && reload ? ROWS_RELOAD_MS : (false as const),
+        refetchInterval: (query: { state: { data: unknown; status: string } }) =>
+          (isToday && reload) || (query.state.status === "error" && query.state.data === undefined)
+            ? ROWS_RELOAD_MS
+            : false,
         staleTime: isToday ? ROWS_RELOAD_MS : Infinity,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
@@ -116,7 +101,7 @@ export const useDayRows = ({
         },
       };
     }),
-    combine: dataOnly,
+    combine: withUpdatedAt,
   });
 
   const firstDayStart = useMemo(() => {
@@ -134,22 +119,10 @@ export const useDayRows = ({
     return starts.length > 0 ? Math.min(...starts) : null;
   }, [daysQueries, groups]);
 
-  const notShown = useMemo(() => {
-    const dropped = new Set<string>();
-    const kept = new Set<string>();
-    for (const budget of budgets) {
-      for (const person of budget?.people ?? []) {
-        if (person.points === 0) continue;
-        (budget?.shown.includes(person.userId) ? kept : dropped).add(person.userId);
-      }
-    }
-    return new Set([...dropped].filter((userId) => !kept.has(userId)));
-  }, [budgets]);
-
   const rows = useMemo(() => {
     const found = new Map<string, { pointCount: number; row: DayRow }>();
     groups.forEach((group, index) => {
-      const loaded = timelines[index];
+      const loaded = timelines[index]?.data;
       const days = daysData[index];
       if (!loaded || !days) return;
       const groupPlaces = places.get(group.id) ?? [];
@@ -193,7 +166,19 @@ export const useDayRows = ({
     return new Map([...found].map(([userId, { row }]) => [userId, row]));
   }, [day, daysData, groups, pausedDeviceIds, places, timelines]);
 
-  return { day, firstDayStart, notShown, rows };
+  const failed = useMemo(
+    () =>
+      new Set(
+        groups.flatMap((group, index) =>
+          daysQueries[index]?.failed || timelines[index]?.failed
+            ? group.members.flatMap((member) => (rows.has(member.userId) ? [] : [member.userId]))
+            : [],
+        ),
+      ),
+    [daysQueries, groups, rows, timelines],
+  );
+
+  return { day, failed, firstDayStart, rows };
 };
 
 export type DayRows = ReturnType<typeof useDayRows>;

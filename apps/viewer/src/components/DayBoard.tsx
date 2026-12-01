@@ -370,11 +370,11 @@ export const DayBoard = ({
                   })
                 : null;
             const selected = person.userId === selectedUserId;
-            const notShown = !row && board.notShown.has(person.userId);
+            const failed = !row && board.failed.has(person.userId);
             const cantRead =
               clock.live &&
               !row &&
-              !notShown &&
+              !failed &&
               data.people.cantRead.some(
                 (item) => item.userId === person.userId && item.reason === "groupKey",
               );
@@ -384,8 +384,8 @@ export const DayBoard = ({
                   type="button"
                   aria-pressed={selected}
                   aria-label={
-                    notShown
-                      ? `${person.name}, not shown on this day`
+                    failed
+                      ? `${person.name}, couldn’t load this day`
                       : cantRead
                         ? `${person.name}, can’t read their location`
                         : person.name
@@ -393,7 +393,7 @@ export const DayBoard = ({
                   onClick={() => onSelect(person.userId)}
                   className={`flex h-full w-(--lead) flex-none items-center gap-3 pr-2.5 pl-3 text-left wide:pr-4 wide:pl-4 ${
                     selected ? "bg-container" : ""
-                  } ${notShown ? "opacity-50" : ""}`}
+                  }`}
                 >
                   <Avatar
                     color={person.color}
@@ -434,9 +434,9 @@ export const DayBoard = ({
                       trackWidth={trackWidth}
                     />
                   ))}
-                  {notShown ? (
+                  {failed ? (
                     <span className="text-[13px] leading-[26px] text-tertiary-text">
-                      Not shown on this day
+                      Couldn’t load this day
                     </span>
                   ) : null}
                   {cantRead ? (
