@@ -78,6 +78,7 @@ export const metaContentSecurityPolicy = contentSecurityPolicy(["https:"]);
 
 export default defineConfig({
   base: "./",
+  resolve: { dedupe: ["zod"] },
   build: { assetsInlineLimit: 0, license: { fileName: "licences.txt" } },
   plugins: [
     react(),

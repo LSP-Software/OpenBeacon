@@ -77,6 +77,15 @@ describe("built web viewer", () => {
     }
   });
 
+  test("bundles one copy of zod", async () => {
+    const assets = join(outDir, "assets");
+    let copies = 0;
+    for (const file of (await readdir(assets)).filter((name) => name.endsWith(".js"))) {
+      copies += (await readFile(join(assets, file), "utf8")).split("Cloudflare").length - 1;
+    }
+    expect(copies).toBe(1);
+  });
+
   test("uses relative paths so it works at / and at /viewer", async () => {
     expect(html).not.toMatch(/(?:src|href)="\//);
     const css = (await readdir(join(outDir, "assets"))).filter((file) => file.endsWith(".css"));
