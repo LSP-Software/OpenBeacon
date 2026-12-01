@@ -25,7 +25,7 @@ import {
 } from "./groups.ts";
 import { createKeyStore, type ViewerKeys } from "./keyStore.ts";
 import { isNetworkFailure } from "./networkFailure.ts";
-import { createPictureLoader, type PictureLoader } from "./pictures.ts";
+import { createPictureLoader, type PictureLoader, releaseRemovedPictures } from "./pictures.ts";
 import { isPastExpiry, needsRelink } from "./relink.ts";
 import { useSettings, wipeSettings } from "./settings.ts";
 
@@ -189,7 +189,17 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   const keys = state.kind === "loading" || state.kind === "ready" ? state.keys : null;
   const pictures = state.kind === "ready" ? state.pictures : null;
 
-  useEffect(() => () => pictures?.dispose(), [pictures]);
+  useEffect(() => {
+    if (!pictures) return;
+    const stopReleasing = releaseRemovedPictures({
+      pictures,
+      queryCache: queryClient.getQueryCache(),
+    });
+    return () => {
+      stopReleasing();
+      pictures.dispose();
+    };
+  }, [pictures]);
 
   const reportError = useCallback((error: unknown) => handleQueryError(error), []);
 

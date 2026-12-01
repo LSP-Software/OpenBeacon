@@ -1,5 +1,6 @@
 import { initialsFromName } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { useQuery } from "@tanstack/react-query";
+import { pictureQueryOptions } from "../pictures.ts";
 import { useViewer } from "../viewer.tsx";
 
 const usePicture = (url: string | null) => {
@@ -9,12 +10,9 @@ const usePicture = (url: string | null) => {
     enabled: false,
   });
   const groups = polledGroups ?? loadedGroups;
-  const { data } = useQuery({
-    queryKey: ["viewerPicture", url],
-    enabled: url !== null,
-    staleTime: Number.POSITIVE_INFINITY,
-    queryFn: () => pictures.load({ groups, url }),
-  });
+  const { data } = useQuery(
+    pictureQueryOptions({ load: () => pictures.load({ groups, url }), url }),
+  );
   return data?.status === "ready" ? data.uri : null;
 };
 
