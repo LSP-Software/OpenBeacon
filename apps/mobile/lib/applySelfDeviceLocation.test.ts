@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { applySelfDeviceLocation } from "./applySelfDeviceLocation.ts";
-import type { LiveMapMarker } from "./buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 
 const marker = (
   overrides: Partial<LiveMapMarker> & Pick<LiveMapMarker, "userId">,

@@ -73,7 +73,7 @@ import { useUses24HourClock } from "../hooks/useUses24HourClock.ts";
 import { useTimelineDay, useTimelineDays } from "../hooks/useTimeline.ts";
 import { trpc } from "../lib/api.ts";
 import { authClient } from "../lib/auth-client.ts";
-import { initialsFromName } from "../lib/buildLiveMapMarkers.ts";
+import { initialsFromName } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { mapFitBounds } from "../lib/fitLiveMapMarkers.ts";
 import { driveFigures, driveTitle, unscoredDriveNote } from "../lib/driveFormat.ts";
 import { driveAt, driveListDays, drivePlaceId } from "../lib/driveList.ts";

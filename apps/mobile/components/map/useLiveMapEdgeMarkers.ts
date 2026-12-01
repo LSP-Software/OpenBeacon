@@ -2,7 +2,10 @@ import type { MapRef } from "@maplibre/maplibre-react-native";
 import { tryCatch } from "@openbeacon/shared";
 import { useEffect, useRef, useState } from "react";
 import type { LayoutRectangle } from "react-native";
-import { type LiveMapPinGlide, liveMapPinGlideOffsetPosition } from "../../lib/liveMapPinGlide.ts";
+import {
+  type LiveMapPinGlide,
+  liveMapPinGlideOffsetPosition,
+} from "@openbeacon/client-core/liveMapPinGlide.ts";
 import { MAP_CONTROL_CLEARANCE, mapEdgePoint } from "../../lib/mapEdgePoint.ts";
 import { mapViewportPoint } from "../../lib/mapViewportPoint.ts";
 import { mergeMapEdgePoints } from "../../lib/mergeMapEdgePoints.ts";

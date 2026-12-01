@@ -1,6 +1,6 @@
 import type { CameraRef } from "@maplibre/maplibre-react-native";
 import React, { forwardRef, type ReactNode, useEffect, useImperativeHandle, useState } from "react";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 
 const cameraCommands: Array<
   | {

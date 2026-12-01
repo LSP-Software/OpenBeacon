@@ -1,10 +1,10 @@
 import { useMemo, useRef } from "react";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import {
   continueLiveMapPinGlide,
   type LiveMapPinGlide,
   restingLiveMapPinGlide,
-} from "../../lib/liveMapPinGlide.ts";
+} from "@openbeacon/client-core/liveMapPinGlide.ts";
 
 export const useLiveMapPinGlides = (markers: readonly LiveMapMarker[], showAtOnce: boolean) => {
   const glidesRef = useRef<ReadonlyMap<string, LiveMapPinGlide>>(new Map());

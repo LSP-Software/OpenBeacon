@@ -9,7 +9,7 @@ import type {
   MapPerson,
   MapUnreadablePerson,
   MapWaitingForLocationPerson,
-} from "../../lib/mapPeopleTypes.ts";
+} from "@openbeacon/client-core/mapPeopleTypes.ts";
 import { DecryptedAvatarImage } from "../image/DecryptedAvatarImage.tsx";
 import { Avatar, AvatarFallback } from "../ui/Avatar.tsx";
 import { Button } from "../ui/Button.tsx";

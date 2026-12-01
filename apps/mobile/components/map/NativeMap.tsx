@@ -15,7 +15,7 @@ import { AccessibilityInfo, ActivityIndicator, BackHandler, Platform, View } fro
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLiveSpeedLabel } from "../../hooks/useLiveSpeedLabel.ts";
 import { useReducedMotion } from "../../hooks/useReducedMotion.ts";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import {
   type LiveMapPinGroup,
   type LiveMapPinOffset,
@@ -24,7 +24,7 @@ import {
 } from "../../lib/liveMapPinGroups.ts";
 import { cn } from "../../lib/cn.ts";
 import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
-import type { MapGroupOption, MapPeople } from "../../lib/mapPeopleTypes.ts";
+import type { MapGroupOption, MapPeople } from "@openbeacon/client-core/mapPeopleTypes.ts";
 import {
   type MapPlace,
   metersBetween,

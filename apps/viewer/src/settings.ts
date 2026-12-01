@@ -9,6 +9,8 @@ const settingsSchema = z.object({
   distance: z.enum(["auto", "mi", "km"]).catch("auto"),
   theme: z.enum(["system", "light", "dark"]).catch("system"),
   hiddenGroups: z.array(z.string()).catch([]),
+  mapLabels: z.boolean().catch(true),
+  boardFolded: z.boolean().nullable().catch(null),
 });
 
 export type ViewerSettings = z.infer<typeof settingsSchema>;
@@ -18,6 +20,8 @@ const defaults: ViewerSettings = {
   distance: "auto",
   theme: "system",
   hiddenGroups: [],
+  mapLabels: true,
+  boardFolded: null,
 };
 const listeners = new Set<() => void>();
 

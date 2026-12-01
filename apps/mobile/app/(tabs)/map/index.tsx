@@ -26,8 +26,14 @@ import { useSelfDeviceLocation } from "../../../hooks/useSelfDeviceLocation.ts";
 import { trpc } from "../../../lib/api.ts";
 import { applySelfDeviceLocation } from "../../../lib/applySelfDeviceLocation.ts";
 import { authClient } from "../../../lib/auth-client.ts";
-import { buildLiveMapMarkers, labelDeviceIcons } from "../../../lib/buildLiveMapMarkers.ts";
-import { classifyMapPeople, flagUnreadableMarkers } from "../../../lib/classifyMapPeople.ts";
+import {
+  buildLiveMapMarkers,
+  labelDeviceIcons,
+} from "@openbeacon/client-core/buildLiveMapMarkers.ts";
+import {
+  classifyMapPeople,
+  flagUnreadableMarkers,
+} from "@openbeacon/client-core/classifyMapPeople.ts";
 import { loadPersonalNicknames } from "../../../lib/personalNicknames.ts";
 import { Alert } from "../../../lib/alert.ts";
 import { useOfflineStatus } from "../../../lib/networkStatus.ts";
@@ -46,7 +52,7 @@ import {
   listHiddenMapPeople,
   resolveHiddenGroupIds,
   shownMapGroups,
-} from "../../../lib/mapGroupVisibility.ts";
+} from "@openbeacon/client-core/mapGroupVisibility.ts";
 import { nextMapMarkerSelection } from "../../../lib/mapMarkerSelection.ts";
 import type { MapMemberDevice } from "@openbeacon/client-core/mapTrackingTypes.ts";
 import { registeredDeviceQueryOptions } from "../../../lib/registeredDevice.ts";

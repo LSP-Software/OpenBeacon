@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { GROUP_COLOR_PALETTE } from "@openbeacon/client-core/groupColor.ts";
 import { act, useMemo } from "react";
 import { createRoot, type Root } from "test-renderer";
-import { buildLiveMapMarkers } from "../lib/buildLiveMapMarkers.ts";
+import { buildLiveMapMarkers } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import type { LiveMapPosition } from "@openbeacon/client-core/mapTrackingTypes.ts";
 
 (

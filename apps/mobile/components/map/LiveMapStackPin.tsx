@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { DecryptedAvatarImage } from "../image/DecryptedAvatarImage.tsx";
 import { Avatar, AvatarFallback } from "../ui/Avatar.tsx";
 import { Text } from "../ui/Text.tsx";

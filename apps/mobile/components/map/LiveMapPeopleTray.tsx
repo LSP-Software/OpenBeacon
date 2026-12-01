@@ -2,9 +2,13 @@ import { memo, useRef } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { cn } from "../../lib/cn.ts";
-import type { MapPeople, MapPerson, MapPersonStatus } from "../../lib/mapPeopleTypes.ts";
+import type {
+  MapPeople,
+  MapPerson,
+  MapPersonStatus,
+} from "@openbeacon/client-core/mapPeopleTypes.ts";
 import { shortTimeSince, timeSince } from "@openbeacon/client-core/timeSince.ts";
 import { Text } from "../ui/Text.tsx";
 import { LiveMapMarkerPin } from "./LiveMapMarkerPin.tsx";

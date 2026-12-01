@@ -4,7 +4,7 @@ import {
   type LiveMapPinGlide,
   liveMapPinGlideOffsetPosition,
   liveMapPinPixelsBetween,
-} from "../../lib/liveMapPinGlide.ts";
+} from "@openbeacon/client-core/liveMapPinGlide.ts";
 
 export const useLiveMapPinPosition = ({
   base,

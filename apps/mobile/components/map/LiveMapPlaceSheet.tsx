@@ -3,7 +3,7 @@ import { PencilIcon, Trash2Icon } from "lucide-react-native";
 import { ScrollView, View } from "react-native";
 import { usePlaceAlertMutes } from "../../hooks/usePlaceAlertMutes.ts";
 import { useUnits } from "../../hooks/useUnits.ts";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { isEveryoneMuted } from "../../lib/placeAlertMutes.ts";
 import { formatPlaceSize, type MapPlace } from "@openbeacon/client-core/places.ts";
 import { Button } from "../ui/Button.tsx";

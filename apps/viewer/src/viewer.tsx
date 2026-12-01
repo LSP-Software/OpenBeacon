@@ -3,14 +3,28 @@ import { tryCatch } from "@openbeacon/shared";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import type { AppRouter } from "@openbeacon/api";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createApi, signOutViewerSession, type ViewerApi } from "./api.ts";
 import { type ViewerCompatibility, viewerCompatibility } from "./compatibility.ts";
 import { type ViewerConfig, loadConfig } from "./config.ts";
 import { Door, DoorButton, DoorHeading, Lede } from "./components/Door.tsx";
 import { SignIn } from "./components/SignIn.tsx";
-import { type LoadedGroup, loadGroups } from "./groups.ts";
+import {
+  createEpochKeyResolver,
+  type EpochKeyResolver,
+  type LoadedGroup,
+  loadGroups,
+} from "./groups.ts";
 import { createKeyStore, type ViewerKeys } from "./keyStore.ts";
+import { createPictureLoader, type PictureLoader } from "./pictures.ts";
 import { isPastExpiry, needsRelink } from "./relink.ts";
 import { useSettings, wipeSettings } from "./settings.ts";
 
@@ -30,6 +44,9 @@ const ViewerContext = createContext<{
   config: ViewerConfig;
   groups: LoadedGroup[];
   keys: ViewerKeys;
+  pictures: PictureLoader;
+  reportError: (error: unknown) => void;
+  resolveEpochKey: EpochKeyResolver;
   signOut: () => Promise<void>;
   trpc: ReturnType<typeof createTRPCOptionsProxy<AppRouter>>;
 } | null>(null);
@@ -50,20 +67,32 @@ type State =
       keys: ViewerKeys;
       api: ViewerApi;
       groups: LoadedGroup[];
+      pictures: PictureLoader;
+      resolveEpochKey: EpochKeyResolver;
       trpc: ReturnType<typeof createTRPCOptionsProxy<AppRouter>>;
     };
 
-const useTheme = () => {
+const darkQuery = "(prefers-color-scheme: dark)";
+
+const subscribeToBrowserTheme = (listener: () => void) => {
+  const media = matchMedia(darkQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+};
+
+export const useResolvedTheme = () => {
   const { theme } = useSettings();
+  const browserDark = useSyncExternalStore(
+    subscribeToBrowserTheme,
+    () => matchMedia(darkQuery).matches,
+  );
+  return theme === "system" ? (browserDark ? "dark" : "light") : theme;
+};
+
+const useTheme = () => {
+  const theme = useResolvedTheme();
   useEffect(() => {
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      document.documentElement.dataset["theme"] =
-        theme === "system" ? (media.matches ? "dark" : "light") : theme;
-    };
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
+    document.documentElement.dataset["theme"] = theme;
   }, [theme]);
 };
 
@@ -131,8 +160,9 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
       onCompatibility: setCompatibility,
       server: config.server,
     });
+    const resolveEpochKey = createEpochKeyResolver({ api, keys: state.keys });
     void (async () => {
-      const groups = await tryCatch(loadGroups({ api, keys: state.keys }));
+      const groups = await tryCatch(loadGroups({ api, resolveEpochKey }));
       if (cancelled) return;
       if (groups.error) {
         if (needsRelink(groups.error)) await relinkRef.current();
@@ -144,6 +174,8 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
         keys: state.keys,
         api,
         groups: groups.data,
+        pictures: createPictureLoader({ resolveEpochKey }),
+        resolveEpochKey,
         trpc: createTRPCOptionsProxy<AppRouter>({ client: api, queryClient }),
       });
     })();
@@ -153,6 +185,11 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   }, [state, config]);
 
   const keys = state.kind === "loading" || state.kind === "ready" ? state.keys : null;
+  const pictures = state.kind === "ready" ? state.pictures : null;
+
+  useEffect(() => () => pictures?.dispose(), [pictures]);
+
+  const reportError = useCallback((error: unknown) => handleQueryError(error), []);
 
   useEffect(() => {
     if (!keys) return;
@@ -243,6 +280,9 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
           config,
           groups: state.groups,
           keys: state.keys,
+          pictures: state.pictures,
+          reportError,
+          resolveEpochKey: state.resolveEpochKey,
           signOut,
           trpc: state.trpc,
         }}

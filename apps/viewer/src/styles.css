@@ -44,3 +44,13 @@
 body {
   @apply bg-background font-sans text-[15px] leading-[1.4] text-foreground;
 }
+
+.maplibregl-ctrl.maplibregl-ctrl-attrib,
+.maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--color-card);
+  color: var(--color-secondary-text);
+}
+
+.maplibregl-ctrl-attrib a {
+  color: inherit;
+}

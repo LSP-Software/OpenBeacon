@@ -23,6 +23,8 @@
     "@trpc/client": "^11.15.0",
     "@trpc/server": "^11.15.0",
     "@trpc/tanstack-react-query": "^11.15.0",
+    "maplibre-gl": "^6.20.0",
+    "pmtiles": "^4.5.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "superjson": "^2.2.7",

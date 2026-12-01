@@ -1,4 +1,10 @@
-const Icon = ({ children, size = 20 }: { children: React.ReactNode; size?: number }) => (
+const Icon = ({
+  children,
+  size = 20,
+}: {
+  children: React.ReactNode;
+  size?: number | undefined;
+}) => (
   <svg
     width={size}
     height={size}
@@ -26,5 +32,47 @@ export const CloseIcon = () => (
   <Icon>
     <path d="M18 6 6 18" />
     <path d="m6 6 12 12" />
+  </Icon>
+);
+
+export const LayersIcon = () => (
+  <Icon>
+    <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+    <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+    <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+  </Icon>
+);
+
+export const FitIcon = () => (
+  <Icon>
+    <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+    <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+    <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+    <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+  </Icon>
+);
+
+export const PlusIcon = () => (
+  <Icon>
+    <path d="M5 12h14" />
+    <path d="M12 5v14" />
+  </Icon>
+);
+
+export const MinusIcon = () => (
+  <Icon>
+    <path d="M5 12h14" />
+  </Icon>
+);
+
+export const ChevronDownIcon = ({ size }: { size?: number }) => (
+  <Icon size={size}>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
+
+export const ChevronUpIcon = () => (
+  <Icon>
+    <path d="m18 15-6-6-6 6" />
   </Icon>
 );

@@ -1,4 +1,4 @@
-import type { LiveMapMarker } from "./buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { mergeClosestPairs } from "./mergeClosestPairs.ts";
 
 const SAME_PERSON_MERGE_METERS = 50;

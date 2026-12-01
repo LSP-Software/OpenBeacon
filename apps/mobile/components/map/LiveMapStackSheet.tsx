@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, View } from "react-native";
 import { useTimeSince } from "../../hooks/useTimeSince.ts";
-import type { LiveMapMarker } from "../../lib/buildLiveMapMarkers.ts";
+import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { Text } from "../ui/Text.tsx";
 import { LiveMapBottomSheet } from "./LiveMapBottomSheet.tsx";
 import { LiveMapMarkerPin } from "./LiveMapMarkerPin.tsx";
