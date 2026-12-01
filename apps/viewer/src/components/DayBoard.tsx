@@ -372,6 +372,7 @@ export const DayBoard = ({
             const selected = person.userId === selectedUserId;
             const notShown = !row && board.notShown.has(person.userId);
             const cantRead =
+              clock.live &&
               !row &&
               !notShown &&
               data.people.cantRead.some(
