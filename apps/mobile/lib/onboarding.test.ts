@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { createReactNativeTestModule } from "../test/reactNativeTestModule.ts";
 import type { OnboardingProgress } from "./onboardingTypes.ts";
 
 const storageValues = new Map<string, string>();
@@ -10,6 +11,9 @@ let recoveryKey: string | null | Error = null;
 let appLockEnabled = false;
 let statusChecks = 0;
 
+const reactNative = createReactNativeTestModule({ platformOS: "android" });
+
+mock.module("react-native", () => reactNative);
 mock.module("./storage.ts", () => ({
   storage: {
     getString: (key: string) => storageValues.get(key),
@@ -78,6 +82,7 @@ beforeEach(() => {
   recoveryKey = null;
   appLockEnabled = false;
   statusChecks = 0;
+  reactNative.Platform.OS = "android";
 });
 
 describe("advancing onboarding", () => {
@@ -187,6 +192,8 @@ describe("planning onboarding", () => {
       "notifications",
       "location",
       "background",
+      "drives",
+      "history",
       "recovery",
       "appLock",
     ]);
@@ -216,9 +223,21 @@ describe("planning onboarding", () => {
       "notifications",
       "location",
       "background",
+      "drives",
+      "history",
       "recovery",
       "appLock",
     ]);
+  });
+
+  test("leaves out Drive detection where the phone can't detect drives", async () => {
+    startOnboarding("user-1", "newAccount");
+    reactNative.Platform.OS = "ios";
+
+    const steps = (await planCurrentOnboarding())?.steps;
+
+    expect(steps).not.toContain("drives");
+    expect(steps).toContain("history");
   });
 
   test("has nothing to plan without onboarding or a registered device", async () => {

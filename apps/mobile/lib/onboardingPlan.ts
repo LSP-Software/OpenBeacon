@@ -7,12 +7,14 @@ export const planOnboarding = ({
   location,
   hasRecoveryPhrase,
   appLockEnabled,
+  drivesAvailable,
 }: {
   kind: OnboardingKind;
   notificationsEnabled: boolean;
   location: Pick<LocationPermissionState, "missing">;
   hasRecoveryPhrase: boolean;
   appLockEnabled: boolean;
+  drivesAvailable: boolean;
 }): OnboardingStep[] => {
   const firstTimeOnThisPhone = kind !== "returning";
   const steps: OnboardingStep[] = [];
@@ -25,6 +27,8 @@ export const planOnboarding = ({
   if (location.missing.includes("foreground") || location.missing.includes("background")) {
     steps.push("background");
   }
+  if (kind === "newAccount" && drivesAvailable) steps.push("drives");
+  if (kind === "newAccount") steps.push("history");
   if (kind === "newAccount" && !hasRecoveryPhrase) steps.push("recovery");
   if (firstTimeOnThisPhone && !appLockEnabled) steps.push("appLock");
   return steps;

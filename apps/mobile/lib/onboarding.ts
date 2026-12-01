@@ -1,5 +1,6 @@
 import { tryCatch } from "@openbeacon/shared";
 import { type Href, router } from "expo-router";
+import { Platform } from "react-native";
 import { z } from "zod";
 import { trpcClient } from "./api.ts";
 import { getAppLockState } from "./appLock.ts";
@@ -23,6 +24,8 @@ const stepSchema = z.enum([
   "notifications",
   "location",
   "background",
+  "drives",
+  "history",
   "recovery",
   "appLock",
 ]);
@@ -44,6 +47,8 @@ const stepRoutes = {
   notifications: "/onboarding/notifications",
   location: "/onboarding/location",
   background: "/onboarding/background",
+  drives: "/onboarding/drives",
+  history: "/onboarding/history",
   recovery: "/onboarding/recovery",
   appLock: "/onboarding/app-lock",
 } as const satisfies Record<OnboardingStep, Href>;
@@ -101,6 +106,7 @@ export const planCurrentOnboarding = async (): Promise<OnboardingProgress | null
       location: location.data ?? { missing: ["foreground"] },
       hasRecoveryPhrase: Boolean(recovery.data?.recoveryKey),
       appLockEnabled: getAppLockState().enabled,
+      drivesAvailable: Platform.OS === "android",
     }),
   };
   save(userId, planned);

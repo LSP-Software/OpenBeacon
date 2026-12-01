@@ -11,12 +11,14 @@ const nothingAllowed = {
   location: { missing: ["foreground" as const] },
   hasRecoveryPhrase: false,
   appLockEnabled: false,
+  drivesAvailable: true,
 };
 const everythingAllowed = {
   notificationsEnabled: true,
   location: { missing: [] },
   hasRecoveryPhrase: true,
   appLockEnabled: true,
+  drivesAvailable: true,
 };
 
 describe("planOnboarding", () => {
@@ -26,6 +28,8 @@ describe("planOnboarding", () => {
       "notifications",
       "location",
       "background",
+      "drives",
+      "history",
       "recovery",
       "appLock",
     ]);
@@ -56,7 +60,11 @@ describe("planOnboarding", () => {
   });
 
   test("permissions already granted are skipped", () => {
-    expect(planOnboarding({ kind: "newAccount", ...everythingAllowed })).toEqual(["name"]);
+    expect(planOnboarding({ kind: "newAccount", ...everythingAllowed })).toEqual([
+      "name",
+      "drives",
+      "history",
+    ]);
   });
 
   test("only missing precise location asks again for location but not background", () => {
@@ -67,6 +75,22 @@ describe("planOnboarding", () => {
         location: { missing: ["precise"] },
       }),
     ).toEqual(["location"]);
+  });
+
+  test("only a new account chooses Drive detection and how much history to share", () => {
+    expect(planOnboarding({ kind: "newDevice", ...nothingAllowed })).not.toContain("drives");
+    expect(planOnboarding({ kind: "newDevice", ...nothingAllowed })).not.toContain("history");
+    expect(planOnboarding({ kind: "returning", ...nothingAllowed, appLockEnabled: true })).toEqual([
+      "notifications",
+      "location",
+      "background",
+    ]);
+  });
+
+  test("a phone without Drive detection skips the drives step but still chooses history", () => {
+    expect(
+      planOnboarding({ kind: "newAccount", ...everythingAllowed, drivesAvailable: false }),
+    ).toEqual(["name", "history"]);
   });
 
   test("a new account that already has a phrase skips the recovery step", () => {

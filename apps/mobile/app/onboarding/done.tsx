@@ -1,13 +1,17 @@
+import { historyShareLabel } from "@openbeacon/client-core/historyShare.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { CheckIcon, CircleAlertIcon, MinusIcon } from "lucide-react-native";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { OnboardingScreen } from "../../components/onboarding/OnboardingScreen.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Text } from "../../components/ui/Text.tsx";
+import { useHistoryShare } from "../../hooks/useHistoryShare.ts";
 import { trpc } from "../../lib/api.ts";
 import { useAppLock } from "../../lib/appLock.ts";
 import { cn } from "../../lib/cn.ts";
+import { useCrashAlerts, useCrashCountdownNotices } from "../../lib/crashAlerts.ts";
+import { useDriveDetection } from "../../lib/driveDetection.ts";
 import { useNotificationSettings } from "../../lib/notifications.ts";
 import { finishOnboarding } from "../../lib/onboarding.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
@@ -19,12 +23,19 @@ const OnboardingDoneScreen = () => {
   const { permissionState, openLocationPermissionSettings } = useLocationPermissions();
   const recovery = useQuery(trpc.accountRecovery.status.queryOptions());
   const appLock = useAppLock();
+  const driveDetection = useDriveDetection();
+  const crashAlerts = useCrashAlerts();
+  const crashCountdownNotices = useCrashCountdownNotices();
+  const historyShare = useHistoryShare();
 
   const rows: {
     label: string;
     tone: "on" | "missing" | "off";
     value: string;
-    href?: "/account/recovery-setup";
+    link?: {
+      href: "/account/recovery-setup" | "/account/location-history";
+      accessibilityLabel: string;
+    };
     action?: { onPress: () => void; accessibilityLabel: string; disabled?: boolean };
   }[] = [
     notifications.enabled === null
@@ -54,6 +65,46 @@ const OnboardingDoneScreen = () => {
               accessibilityLabel: "Fix location access",
             },
           },
+    ...(Platform.OS === "android"
+      ? [
+          {
+            label: "Drive detection",
+            tone: driveDetection ? ("on" as const) : ("off" as const),
+            value: driveDetection ? "On" : "Off",
+          },
+          !(driveDetection && crashAlerts)
+            ? { label: "Crash alerts", tone: "off" as const, value: "Off" }
+            : crashCountdownNotices.canShow === false
+              ? {
+                  label: "Crash alerts",
+                  tone: "missing" as const,
+                  value: "Turn on",
+                  action: {
+                    onPress: crashCountdownNotices.turnOn,
+                    accessibilityLabel: "Turn on crash countdown notifications",
+                    disabled: crashCountdownNotices.turningOn,
+                  },
+                }
+              : { label: "Crash alerts", tone: "on" as const, value: "On" },
+        ]
+      : []),
+    historyShare.setting
+      ? {
+          label: "Location history",
+          tone: historyShare.setting.account === "LAST_LOCATION" ? "off" : "on",
+          value: historyShareLabel(historyShare.setting.account),
+        }
+      : historyShare.query.isPending && historyShare.query.fetchStatus === "fetching"
+        ? { label: "Location history", tone: "off", value: "Checking…" }
+        : {
+            label: "Location history",
+            tone: "missing",
+            value: "Check",
+            link: {
+              href: "/account/location-history",
+              accessibilityLabel: "Check your location history setting",
+            },
+          },
     ...(recovery.data
       ? [
           recovery.data.recoveryKey
@@ -62,7 +113,10 @@ const OnboardingDoneScreen = () => {
                 label: "Recovery phrase",
                 tone: "missing" as const,
                 value: "Create now",
-                href: "/account/recovery-setup" as const,
+                link: {
+                  href: "/account/recovery-setup" as const,
+                  accessibilityLabel: "Create recovery phrase now",
+                },
               },
         ]
       : []),
@@ -124,11 +178,11 @@ const OnboardingDoneScreen = () => {
               />
             </View>
             <Text className="text-foreground flex-1 text-base font-medium">{row.label}</Text>
-            {row.href ? (
+            {row.link ? (
               <Link
-                href={row.href}
+                href={row.link.href}
                 accessibilityRole="link"
-                accessibilityLabel={`Create ${row.label.toLowerCase()} now`}
+                accessibilityLabel={row.link.accessibilityLabel}
                 className="py-1"
               >
                 <Text className="text-primary-text text-sm font-semibold">{row.value}</Text>

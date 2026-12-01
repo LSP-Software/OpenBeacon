@@ -209,7 +209,6 @@ const accountStorageKeys = [
   `notices.cursor.${JSON.stringify([baseUrl, "user-a"])}`,
   `locationSharing.synced.${JSON.stringify([baseUrl, "user-a", "device-a"])}`,
   `locationSharing.localPause.${JSON.stringify([baseUrl, "user-a", "device-a"])}`,
-  `historyShareNotice.${JSON.stringify([baseUrl, "user-a"])}`,
   "map.hiddenGroups.user-a",
   "map.peopleTrayOpen.user-a",
   "timeline.groupId.user-a",

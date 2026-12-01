@@ -53,8 +53,8 @@ const LocationHistoryScreen = () => {
               can always see where you are now while you’re sharing.
             </Text>
             <HistoryShareChoices
-              title="Share with your groups"
-              footer={`Choosing less deletes your older history from the server straight away. Choosing more only applies from now on. You can choose differently for a group in that group’s settings.${
+              title="Default for your groups"
+              footer={`Choosing less deletes your older history from the server straight away. Choosing more only applies from now on. You can choose more or less for a group in that group’s settings.${
                 overridden > 0
                   ? overridden === 1
                     ? " 1 group has its own setting."
