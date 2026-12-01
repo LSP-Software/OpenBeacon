@@ -403,6 +403,23 @@ describe("refreshTimelineDay", () => {
     await expectSameAsFullLoad(server, next, at(8, 31));
   });
 
+  test("refetches the whole day when the last hour before the day moves with the same count", async () => {
+    const server = fakeServer();
+    server.addEpoch("epoch-1", day.start - 40 * HOUR_MS);
+    server.addStream("10", "alice", "epoch-1");
+    server.send("10", at(-3));
+    server.send("10", at(-3, 30));
+    server.sendEvery("10", at(6), at(8, 30), 10 * MINUTE_MS);
+    const first = await refresh(server, undefined, at(8, 30));
+    server.send("10", at(-2));
+    server.send("10", at(-2, 30));
+    server.resetCounts();
+    const next = await refresh(server, first.held, at(8, 31));
+    expect(server.ranges[0]).toMatchObject({ fromHour: day.start / HOUR_MS });
+    expect(server.ranges[0]?.cursor).toBeUndefined();
+    await expectSameAsFullLoad(server, next, at(8, 31));
+  });
+
   test("keeps trying an epoch it can't open and counts its points as undecryptable", async () => {
     const server = startedServer();
     server.addEpoch("epoch-2", at(7));
