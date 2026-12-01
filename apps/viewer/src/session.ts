@@ -155,5 +155,3 @@ export const createViewerSession = ({
     },
   };
 };
-
-export type ViewerSession = ReturnType<typeof createViewerSession>;
