@@ -52,6 +52,7 @@ const DialogPortal = ({ children }: { children?: React.ReactNode }) => {
   }, [open, children]);
   return null;
 };
+mock.module("@react-navigation/native", () => ({ useIsFocused: () => true }));
 mock.module("@rn-primitives/dialog", () => ({
   Close: host("dialog-close"),
   Content: host("dialog-content"),

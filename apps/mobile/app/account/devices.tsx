@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { deviceIconSchema, deviceNameSchema } from "@openbeacon/schemas";
 import { tryCatch } from "@openbeacon/shared";
+import { useIsFocused } from "@react-navigation/native";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useFocusEffect } from "expo-router";
 import { MonitorIcon, PlusIcon } from "lucide-react-native";
@@ -40,7 +41,12 @@ const DevicesScreen = () => {
   const groups = useQuery(trpc.groupMembership.list.queryOptions());
   const { positions } = useLiveTrackingPositions();
   const updateDevice = useMutation(trpc.account.updateDevice.mutationOptions());
-  const viewers = useQuery(trpc.viewerLink.list.queryOptions());
+  const isFocused = useIsFocused();
+  const viewers = useQuery({
+    ...trpc.viewerLink.list.queryOptions(),
+    refetchInterval: 30_000,
+    subscribed: isFocused,
+  });
   const signOutViewer = useMutation(trpc.viewerLink.signOut.mutationOptions());
   const pendingViewerSignOuts = useMutationState({
     filters: { mutationKey: trpc.viewerLink.signOut.mutationKey(), status: "pending" },

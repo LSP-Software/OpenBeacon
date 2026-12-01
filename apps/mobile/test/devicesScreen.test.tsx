@@ -21,6 +21,8 @@ let viewers: { data: Viewer[] | undefined; isError: boolean; isPending: boolean 
   isPending: false,
 };
 let pendingSignOuts: { isPaused: boolean; variables: { sessionId: string } }[] = [];
+let focused = true;
+let viewerQueryOptions: { refetchInterval?: number; subscribed?: boolean } | null = null;
 
 const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 mock.module("expo-router", () => ({
@@ -28,6 +30,7 @@ mock.module("expo-router", () => ({
   router: { dismissTo: () => {} },
   useFocusEffect: () => {},
 }));
+mock.module("@react-navigation/native", () => ({ useIsFocused: () => focused }));
 mock.module("lucide-react-native", () => ({ MonitorIcon: () => null, PlusIcon: () => null }));
 mock.module("react-hook-form", () => ({
   useForm: () => ({
@@ -46,12 +49,14 @@ mock.module("@tanstack/react-query", () => ({
   }: {
     select: (mutation: { state: (typeof pendingSignOuts)[number] }) => unknown;
   }) => pendingSignOuts.map((state) => select({ state })),
-  useQuery: (options: { key?: string }) =>
-    options.key === "viewers"
+  useQuery: (options: { key?: string; refetchInterval?: number; subscribed?: boolean }) => {
+    if (options.key === "viewers") viewerQueryOptions = options;
+    return options.key === "viewers"
       ? { ...viewers, refetch: refetchViewers }
       : options.key === "devices"
         ? { data: [], isError: false, isPending: false, refetch: async () => {} }
-        : { data: undefined, isError: false, isPending: false, refetch: async () => {} },
+        : { data: undefined, isError: false, isPending: false, refetch: async () => {} };
+  },
   useQueryClient: () => ({ invalidateQueries: async () => {} }),
 }));
 mock.module("react-native", () => ({ Pressable: View, ScrollView: View, View }));
@@ -156,6 +161,8 @@ const viewer = (overrides: Partial<Viewer>): Viewer => ({
 beforeEach(() => {
   viewers = { data: [], isError: false, isPending: false };
   pendingSignOuts = [];
+  focused = true;
+  viewerQueryOptions = null;
   refetchViewers.mockClear();
 });
 
@@ -241,4 +248,14 @@ test("Add a device and Link a web viewer open their scanners from the app", asyn
   expect(takeScannerOpening("linkWebViewer")).toBe(true);
   press("Add a device");
   expect(takeScannerOpening("addDevice")).toBe(true);
+});
+
+test("the Web viewers list refreshes every 30 seconds only while Devices is on screen", async () => {
+  await renderScreen();
+  expect(viewerQueryOptions).toMatchObject({ refetchInterval: 30_000, subscribed: true });
+
+  await act(async () => root?.unmount());
+  focused = false;
+  await renderScreen();
+  expect(viewerQueryOptions).toMatchObject({ refetchInterval: 30_000, subscribed: false });
 });
