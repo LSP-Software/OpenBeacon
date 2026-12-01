@@ -25,7 +25,7 @@ const uploads: {
 }[] = [];
 const serverInputs: unknown[] = [];
 let phoneLock: "confirmed" | "noScreenLock" | "lockedOut" | "failed" = "confirmed";
-const lockPrompts: string[] = [];
+const lockPrompts: { promptMessage: string; strongBiometrics?: boolean }[] = [];
 let failUpload = false;
 const notices: {
   body: string | null;
@@ -68,8 +68,11 @@ mock.module("./api.ts", () => ({
 }));
 
 mock.module("./appLock.ts", () => ({
-  confirmWithPhoneLock: async (promptMessage: string) => {
-    lockPrompts.push(promptMessage);
+  confirmWithPhoneLock: async (
+    promptMessage: string,
+    options: { strongBiometrics?: boolean } = {},
+  ) => {
+    lockPrompts.push({ promptMessage, ...options });
     return phoneLock;
   },
 }));
@@ -237,7 +240,7 @@ describe("linking a web viewer on the phone", () => {
 
       expect(await approveViewerLink(scannedLink())).toBe(outcome);
 
-      expect(lockPrompts).toEqual(["Link a web viewer"]);
+      expect(lockPrompts).toEqual([{ promptMessage: "Link a web viewer", strongBiometrics: true }]);
       expect(serverInputs).toEqual([]);
       expect(notices).toEqual([]);
     },
@@ -250,7 +253,7 @@ describe("linking a web viewer on the phone", () => {
 
       expect(await approveViewerLink(scannedLink())).toBe("linked");
 
-      expect(lockPrompts).toEqual(["Link a web viewer"]);
+      expect(lockPrompts).toEqual([{ promptMessage: "Link a web viewer", strongBiometrics: true }]);
       expect(uploads).toHaveLength(1);
       expect(notices).toEqual([
         expect.objectContaining({

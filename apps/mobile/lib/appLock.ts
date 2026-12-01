@@ -147,6 +147,7 @@ export const phoneScreenLockQueryOptions = queryOptions({
 
 export const confirmWithPhoneLock = async (
   promptMessage: string,
+  { strongBiometrics = false }: { strongBiometrics?: boolean } = {},
 ): Promise<"confirmed" | "noScreenLock" | "lockedOut" | "failed"> => {
   if (authenticating) return "failed";
   if (AppState.currentState !== "active") {
@@ -155,7 +156,14 @@ export const confirmWithPhoneLock = async (
   }
   authentication += 1;
   authenticating = true;
-  const result = await tryCatch(LocalAuthentication.authenticateAsync({ promptMessage }));
+  const result = await tryCatch(
+    LocalAuthentication.authenticateAsync({
+      promptMessage,
+      ...(strongBiometrics && Platform.OS === "android" && Number(Platform.Version) >= 30
+        ? { biometricsSecurityLevel: "strong" as const }
+        : {}),
+    }),
+  );
   authenticating = false;
   const outcome = result.error
     ? "failed"

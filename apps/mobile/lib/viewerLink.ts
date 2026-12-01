@@ -38,7 +38,7 @@ export const approveViewerLink = async (
   const phone = await ensureDeviceKeyRegistration();
   const { hasCurrent, historyKeys } = await readHeldHistoryKeys(phone.userId);
   if (!hasCurrent) throw new Error(VIEWER_MISSING_HISTORY_KEY_MESSAGE);
-  const phoneLock = await confirmWithPhoneLock("Link a web viewer");
+  const phoneLock = await confirmWithPhoneLock("Link a web viewer", { strongBiometrics: true });
   if (phoneLock !== "confirmed" && phoneLock !== "noScreenLock") return phoneLock;
   const sealed = sealViewerLinkHandover({
     deviceId: phone.deviceId,
