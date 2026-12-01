@@ -1,25 +1,32 @@
+import {
+  continueLiveMapPinGlide,
+  type LiveMapPinGlide,
+  restingLiveMapPinGlide,
+} from "@openbeacon/client-core/liveMapPinGlide.ts";
 import { mayBeOutOfBattery } from "@openbeacon/client-core/mayBeOutOfBattery.ts";
 import { shortTimeSince, timeSince } from "@openbeacon/client-core/timeSince.ts";
 
 export const pinStatus = ({
   battery,
+  isSelf,
   live,
   now,
   placeName,
   timestamp,
 }: {
   battery: { charging: boolean; level: number | null } | null;
+  isSelf: boolean;
   live: boolean;
   now: number;
   placeName: string | null;
   timestamp: string | null;
 }): { long: string; short: string; tone: "live" | "warn" | "plain" } => {
-  if (live) return { long: "Updating live", short: "Updating live", tone: "live" };
+  if (live && !isSelf) return { long: "Updating live", short: "Updating live", tone: "live" };
   if (timestamp === null) {
     return { long: "No location sent yet", short: "No location sent yet", tone: "plain" };
   }
-  const updated = `Updated ${timeSince(timestamp, now)}`;
-  if (mayBeOutOfBattery({ battery, now, timestamp })) {
+  const updated = `${isSelf ? "Location sent" : "Updated"} ${timeSince(timestamp, now)}`;
+  if (!isSelf && mayBeOutOfBattery({ battery, now, timestamp })) {
     return {
       long: updated,
       short: `May be out of battery, ${shortTimeSince(timestamp, now)} ago`,
@@ -31,6 +38,21 @@ export const pinStatus = ({
   const age = shortTimeSince(timestamp, now);
   return { long: updated, short: age === "now" ? "Just now" : `${age} ago`, tone: "plain" };
 };
+
+export const pinGlide = ({
+  now,
+  pin,
+  previous,
+  reduceMotion,
+}: {
+  now: number;
+  pin: { isSelf: boolean; latitude: number; longitude: number; timestamp: string | null };
+  previous: LiveMapPinGlide | undefined;
+  reduceMotion: boolean;
+}) =>
+  pin.isSelf || reduceMotion
+    ? restingLiveMapPinGlide(pin, now)
+    : continueLiveMapPinGlide(previous, pin, now);
 
 type Box = { bottom: number; left: number; right: number; top: number };
 

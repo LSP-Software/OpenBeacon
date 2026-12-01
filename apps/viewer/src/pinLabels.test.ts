@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pinStatus, placePinLabels } from "./pinLabels.ts";
+import { pinGlide, pinStatus, placePinLabels } from "./pinLabels.ts";
 
 const now = Date.parse("2026-12-01T12:00:00Z");
 const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
@@ -8,19 +8,34 @@ const battery = { charging: false, level: 64 };
 describe("pin status", () => {
   test("a gliding pin reads as updating live", () => {
     expect(
-      pinStatus({ battery, live: true, now, placeName: "Home", timestamp: minutesAgo(0) }),
+      pinStatus({
+        battery,
+        isSelf: false,
+        live: true,
+        now,
+        placeName: "Home",
+        timestamp: minutesAgo(0),
+      }),
     ).toEqual({ long: "Updating live", short: "Updating live", tone: "live" });
   });
 
   test("a person at a Place shows the Place", () => {
     expect(
-      pinStatus({ battery, live: false, now, placeName: "Home", timestamp: minutesAgo(3) }).short,
+      pinStatus({
+        battery,
+        isSelf: false,
+        live: false,
+        now,
+        placeName: "Home",
+        timestamp: minutesAgo(3),
+      }).short,
     ).toBe("At Home");
   });
 
   test("otherwise the label says how long ago it was updated", () => {
     const status = pinStatus({
       battery,
+      isSelf: false,
       live: false,
       now,
       placeName: null,
@@ -29,7 +44,14 @@ describe("pin status", () => {
     expect(status.short).toBe("3h ago");
     expect(status.long).toBe("Updated 3 hours and 10 minutes ago");
     expect(
-      pinStatus({ battery, live: false, now, placeName: null, timestamp: minutesAgo(0) }).short,
+      pinStatus({
+        battery,
+        isSelf: false,
+        live: false,
+        now,
+        placeName: null,
+        timestamp: minutesAgo(0),
+      }).short,
     ).toBe("Just now");
   });
 
@@ -37,6 +59,7 @@ describe("pin status", () => {
     expect(
       pinStatus({
         battery: { charging: false, level: 2 },
+        isSelf: false,
         live: false,
         now,
         placeName: "Home",
@@ -47,6 +70,52 @@ describe("pin status", () => {
       short: "May be out of battery, 3h ago",
       tone: "warn",
     });
+  });
+
+  test("your own pin never reads as updating live or out of battery", () => {
+    expect(
+      pinStatus({
+        battery: { charging: false, level: 2 },
+        isSelf: true,
+        live: true,
+        now,
+        placeName: null,
+        timestamp: minutesAgo(180),
+      }),
+    ).toEqual({
+      long: "Location sent 3 hours and 0 minutes ago",
+      short: "3h ago",
+      tone: "plain",
+    });
+  });
+});
+
+describe("pin glides", () => {
+  const previous = {
+    durationMs: 0,
+    fixTimeMs: now - 20_000,
+    fromLatitude: 51.5,
+    fromLongitude: -0.12,
+    latitude: 51.5,
+    longitude: -0.12,
+    startedAtMs: now - 20_000,
+  };
+  const moved = { latitude: 51.501, longitude: -0.12, timestamp: minutesAgo(0) };
+
+  test("other people's pins glide to a new fix", () => {
+    expect(
+      pinGlide({ now, pin: { ...moved, isSelf: false }, previous, reduceMotion: false }).durationMs,
+    ).toBeGreaterThan(0);
+  });
+
+  test("your own pin and every pin under reduced motion jump straight there", () => {
+    for (const glide of [
+      pinGlide({ now, pin: { ...moved, isSelf: true }, previous, reduceMotion: false }),
+      pinGlide({ now, pin: { ...moved, isSelf: false }, previous, reduceMotion: true }),
+    ]) {
+      expect(glide.durationMs).toBe(0);
+      expect(glide.latitude).toBe(moved.latitude);
+    }
   });
 });
 

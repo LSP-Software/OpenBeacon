@@ -1,6 +1,5 @@
 import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import {
-  continueLiveMapPinGlide,
   type LiveMapPinGlide,
   liveMapPinGlidePosition,
 } from "@openbeacon/client-core/liveMapPinGlide.ts";
@@ -20,12 +19,12 @@ import {
   type StyleSpecification,
 } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DayRow, DayRows } from "../dayBoard.ts";
 import { useEscape } from "../escape.ts";
 import type { MapData } from "../mapData.ts";
 import { registerPmtilesProtocol, useSignedPmtilesKey } from "../mapSource.ts";
-import { placePinLabels, pinStatus } from "../pinLabels.ts";
+import { pinGlide, placePinLabels, pinStatus } from "../pinLabels.ts";
 import { resolveUnits, updateSettings, useSettings } from "../settings.ts";
 import { entryAt, formatEntryDuration, personAt } from "../timelineDay.ts";
 import { useResolvedTheme } from "../viewer.tsx";
@@ -64,18 +63,30 @@ const displayName = (pin: LiveMapMarker) => (pin.isSelf ? "You" : pin.name);
 const isLive = (glide: LiveMapPinGlide | undefined, now: number) =>
   glide !== undefined && glide.durationMs > 0 && now < glide.startedAtMs + glide.durationMs;
 
+const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
+
+const subscribeToReducedMotion = (listener: () => void) => {
+  const media = matchMedia(reducedMotionQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+};
+
 const useGlides = (pins: readonly LiveMapMarker[]) => {
   const glidesRef = useRef<ReadonlyMap<string, LiveMapPinGlide>>(new Map());
+  const reduceMotion = useSyncExternalStore(
+    subscribeToReducedMotion,
+    () => matchMedia(reducedMotionQuery).matches,
+  );
   return useMemo(() => {
     const now = Date.now();
     glidesRef.current = new Map(
       pins.map((pin) => [
         pin.deviceId,
-        continueLiveMapPinGlide(glidesRef.current.get(pin.deviceId), pin, now),
+        pinGlide({ now, pin, previous: glidesRef.current.get(pin.deviceId), reduceMotion }),
       ]),
     );
     return glidesRef.current;
-  }, [pins]);
+  }, [pins, reduceMotion]);
 };
 
 const useMapFrame = (map: MapLibreMap | null, glides: ReadonlyMap<string, LiveMapPinGlide>) => {
@@ -317,6 +328,7 @@ const PinLayer = ({
           ringColors: pin.ringColors ?? [pin.ringColor],
           status: pinStatus({
             battery: pin.battery,
+            isSelf: pin.isSelf,
             live: isLive(glide, now),
             now,
             placeName: place?.name ?? null,
