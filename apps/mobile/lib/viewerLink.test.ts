@@ -186,6 +186,26 @@ describe("linking a web viewer on the phone", () => {
     ).toBe("otherServer");
   });
 
+  test("refuses a code with a key that isn't canonical without throwing", async () => {
+    const parts = createViewerLinkRequest({ server: "https://api.openbeacon.net" }).code.split(":");
+    const crafted = [...parts.slice(0, 3), `${parts[3]?.slice(0, 42)}B`, ...parts.slice(4)].join(
+      ":",
+    );
+
+    expect(await scanAndApprove(crafted)).toBe("notViewerCode");
+    expect(serverInputs).toEqual([]);
+  });
+
+  test("says a code from a newer web viewer needs an app update", async () => {
+    const code = createViewerLinkRequest({ server: "https://api.openbeacon.net" }).code.replace(
+      "openbeacon-viewer:1:",
+      "openbeacon-viewer:2:",
+    );
+
+    expect(await scanAndApprove(code)).toBe("newerVersion");
+    expect(serverInputs).toEqual([]);
+  });
+
   test("refuses a code that isn't a web viewer's", async () => {
     expect(await scanAndApprove("openbeacon-link:1:not-a-viewer")).toBe("notViewerCode");
     expect(serverInputs).toEqual([]);

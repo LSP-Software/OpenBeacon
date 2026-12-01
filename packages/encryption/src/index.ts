@@ -513,6 +513,7 @@ export {
   createViewerLinkRequest,
   formatViewerLinkCode,
   hashViewerCollectToken,
+  isNewerViewerLinkCode,
   openViewerLinkHandover,
   parseViewerLinkCode,
   sealViewerLinkHandover,

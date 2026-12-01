@@ -49,7 +49,12 @@ const LinkWebViewerScreen = () => {
     if (scanned.current || !address.data || code === otherServerCode.current) return;
     scanned.current = true;
     setProblem(null);
-    const read = readViewerLinkCode(code);
+    let read: ReturnType<typeof readViewerLinkCode>;
+    try {
+      read = readViewerLinkCode(code);
+    } catch {
+      read = { kind: "notViewerCode" };
+    }
     if (read.kind === "otherServer") {
       otherServerCode.current = code;
       Alert.alert(
@@ -57,6 +62,10 @@ const LinkWebViewerScreen = () => {
         `Open ${address.data} in the browser and scan the code there.`,
         [{ text: "OK", onPress: scanAgain }],
       );
+      return;
+    }
+    if (read.kind === "newerVersion") {
+      setProblem(`Update OpenBeacon on this ${thisDeviceNoun()} to link this web viewer.`);
       return;
     }
     if (read.kind === "notViewerCode") {

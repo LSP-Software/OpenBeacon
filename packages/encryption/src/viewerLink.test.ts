@@ -8,6 +8,7 @@ import {
   encodeBase64,
   formatViewerLinkCode,
   hashViewerCollectToken,
+  isNewerViewerLinkCode,
   openViewerLinkHandover,
   parseViewerLinkCode,
   sealViewerLinkHandover,
@@ -110,6 +111,30 @@ describe("viewer link code", () => {
         request.code.replace(request.linkId, "not-a-uuid-not-a-uuid-not-a-uuid-00"),
       ),
     ).toBeNull();
+  });
+
+  test("refuses a code whose key or secret isn't canonical base64url instead of throwing", () => {
+    const withLastCharacter = (part: 3 | 4, last: string) => {
+      const parts = request.code.split(":");
+      parts[part] = `${parts[part]?.slice(0, 42)}${last}`;
+      return parts.join(":");
+    };
+    for (const part of [3, 4] as const) {
+      expect(parseViewerLinkCode(withLastCharacter(part, "A"))).not.toBeNull();
+      expect(parseViewerLinkCode(withLastCharacter(part, "B"))).toBeNull();
+      expect(parseViewerLinkCode(withLastCharacter(part, "_"))).toBeNull();
+    }
+  });
+
+  test("tells a code from a newer web viewer apart from one that isn't a web viewer code", () => {
+    expect(
+      isNewerViewerLinkCode(request.code.replace("openbeacon-viewer:1:", "openbeacon-viewer:2:")),
+    ).toBe(true);
+    expect(isNewerViewerLinkCode("openbeacon-viewer:12:anything")).toBe(true);
+    expect(isNewerViewerLinkCode(request.code)).toBe(false);
+    expect(isNewerViewerLinkCode("openbeacon-viewer:0:anything")).toBe(false);
+    expect(isNewerViewerLinkCode("openbeacon-link:2:anything")).toBe(false);
+    expect(isNewerViewerLinkCode("https://example.com")).toBe(false);
   });
 
   test("hashes the collect token the same way every time", () => {

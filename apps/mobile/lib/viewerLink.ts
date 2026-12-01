@@ -1,4 +1,8 @@
-import { parseViewerLinkCode, sealViewerLinkHandover } from "@openbeacon/encryption";
+import {
+  isNewerViewerLinkCode,
+  parseViewerLinkCode,
+  sealViewerLinkHandover,
+} from "@openbeacon/encryption";
 import { tryCatch } from "@openbeacon/shared";
 import { startAccountRound } from "./accountSession.ts";
 import { trpcClient } from "./api.ts";
@@ -18,6 +22,7 @@ export const viewerAddress = (viewerUrl: string) => {
 };
 
 export const readViewerLinkCode = (code: string) => {
+  if (isNewerViewerLinkCode(code)) return { kind: "newerVersion" } as const;
   const link = parseViewerLinkCode(code);
   if (!link) return { kind: "notViewerCode" } as const;
   const server = normaliseServerUrl(link.server).url;

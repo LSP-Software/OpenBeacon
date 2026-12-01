@@ -11,7 +11,8 @@ import {
 } from "./sensitive.ts";
 
 const VIEWER_LINK_CONTEXT = "openbeacon.viewer-link.v1";
-const VIEWER_LINK_CODE_PREFIX = "openbeacon-viewer:1:";
+const VIEWER_LINK_CODE_VERSION = 1;
+const VIEWER_LINK_CODE_PREFIX = `openbeacon-viewer:${VIEWER_LINK_CODE_VERSION}:`;
 const KEY_LENGTH = 32;
 const textEncoder = new TextEncoder();
 
@@ -103,13 +104,22 @@ export const parseViewerLinkCode = (code: string) => {
   ) {
     return null;
   }
-  return {
-    collectTokenHash: match[4],
-    linkId: match[1].toLowerCase(),
-    publicKey: encodeBase64(decodeBase64Url(match[2])),
-    secret: decodeBase64Url(match[3]),
-    server: match[5],
-  };
+  try {
+    return {
+      collectTokenHash: match[4],
+      linkId: match[1].toLowerCase(),
+      publicKey: encodeBase64(ensureKeyLength(decodeBase64Url(match[2]))),
+      secret: ensureKeyLength(decodeBase64Url(match[3])),
+      server: match[5],
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const isNewerViewerLinkCode = (code: string) => {
+  const version = /^openbeacon-viewer:(\d{1,6}):/.exec(code.trim())?.[1];
+  return version !== undefined && Number(version) > VIEWER_LINK_CODE_VERSION;
 };
 
 export const sealViewerLinkHandover = ({
