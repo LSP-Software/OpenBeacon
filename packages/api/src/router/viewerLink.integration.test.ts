@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { auth, createSecurityAlerts } from "@openbeacon/auth";
 import { createAuth } from "@openbeacon/auth/createAuth.ts";
 import { createViewerSession } from "@openbeacon/auth/testing";
@@ -255,6 +255,10 @@ const viewerSessions = (userId: string) =>
 
 beforeEach(() => {
   sent.length = 0;
+});
+
+afterEach(() => {
+  setSystemTime();
 });
 
 afterAll(async () => {
@@ -832,6 +836,31 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer link", ()
     });
 
     expect(signedOut.data).toEqual({ signedOut: 1 });
+    expect(await viewerSessions(account.userId)).toEqual([]);
+  });
+
+  test("Sign out other sessions judges expiry by the database clock", async () => {
+    const account = await createAccount();
+    await prisma.session.deleteMany({
+      where: { userId: account.userId, id: { not: account.phone.sessionId } },
+    });
+    const expired = await createViewerSession({
+      userId: account.userId,
+      deviceId: account.phone.deviceId,
+    });
+    await prisma.session.update({
+      where: { id: expired.id },
+      data: { expiresAt: new Date((await readDatabaseTime(prisma)).getTime() - 60_000) },
+    });
+    setSystemTime(new Date(Date.now() - 24 * 60 * 60_000));
+
+    const signedOut = await call({
+      path: "account.signOutOtherSessions",
+      cookie: account.phone.cookie,
+      deviceId: account.phone.deviceId,
+    });
+
+    expect(signedOut.data).toEqual({ signedOut: 0 });
     expect(await viewerSessions(account.userId)).toEqual([]);
   });
 
