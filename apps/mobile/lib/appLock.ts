@@ -173,13 +173,9 @@ export const confirmWithPhoneLock = async (
         ? "noScreenLock"
         : result.data.error === "lockout"
           ? "lockedOut"
-          : [
-                "not_available",
-                "no_space",
-                "unable_to_process",
-                "unknown",
-                "invalid_context",
-              ].includes(result.data.error)
+          : ["not_available", "no_space", "unable_to_process", "invalid_context"].includes(
+                result.data.error,
+              ) || result.data.error.startsWith("unknown")
             ? "error"
             : "failed";
   if (outcome === "confirmed") {

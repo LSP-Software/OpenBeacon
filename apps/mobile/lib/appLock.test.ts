@@ -592,6 +592,7 @@ test.each([
       undefined,
     ]);
     platform.OS = "android";
+    platform.Version = 33;
   },
 );
 
@@ -603,6 +604,7 @@ test("a cancelled prompt is failed, but a prompt that couldn't run is an error",
     ["authentication_failed", "failed"],
     ["not_available", "error"],
     ["unknown", "error"],
+    ["unknown: -1000, Something went wrong", "error"],
     ["unable_to_process", "error"],
   ] as const) {
     phone.results = [{ success: false, error }];
