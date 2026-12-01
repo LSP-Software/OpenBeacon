@@ -113,7 +113,7 @@ export const ConfirmIdentity = ({ onConfirmed }: { onConfirmed: () => void }) =>
     const previous = { token: session.session.token, userId: session.user.id };
     setPending(true);
     const phoneLock = await confirmWithPhoneLock("Confirm it’s you");
-    if (phoneLock === "lockedOut" || phoneLock === "failed") {
+    if (phoneLock !== "confirmed" && phoneLock !== "noScreenLock") {
       setPending(false);
       if (phoneLock === "lockedOut") {
         Alert.alert("Couldn’t confirm it’s you", "Too many tries. Wait a moment, then try again.");

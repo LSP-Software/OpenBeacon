@@ -2,12 +2,13 @@ import { tryCatch } from "@openbeacon/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router } from "expo-router";
-import { useRef, useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Linking, ScrollView, View } from "react-native";
 import { ScreenHeader } from "../../components/headers/ScreenHeader.tsx";
 import { LoadingIndicator } from "../../components/LoadingIndicator.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Text } from "../../components/ui/Text.tsx";
+import { useAppForeground } from "../../hooks/useAppForeground.ts";
 import { Alert } from "../../lib/alert.ts";
 import { trpc } from "../../lib/api.ts";
 import { checkServerCompatibility } from "@openbeacon/client-core/apiCompatibility.ts";
@@ -15,11 +16,16 @@ import { getBaseUrl } from "../../lib/currentServer.ts";
 import { withOwnScreen } from "../../lib/ownScreen.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 import { userMessage } from "../../lib/userMessage.ts";
-import { approveViewerLink, readViewerLinkCode, viewerAddress } from "../../lib/viewerLink.ts";
+import {
+  approveViewerLink,
+  readViewerLinkCode,
+  VIEWER_MISSING_HISTORY_KEY_MESSAGE,
+  viewerAddress,
+} from "../../lib/viewerLink.ts";
 
 const LinkWebViewerScreen = () => {
   const queryClient = useQueryClient();
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [step, setStep] = useState<"scan" | "confirm" | "approving" | "done">("scan");
   const [link, setLink] = useState<
     Extract<ReturnType<typeof readViewerLinkCode>, { kind: "viewerCode" }>["link"] | null
@@ -27,6 +33,7 @@ const LinkWebViewerScreen = () => {
   const [problem, setProblem] = useState<string | null>(null);
   const scanned = useRef(false);
   const otherServerCode = useRef<string | null>(null);
+  const leaving = useRef<AbortController | null>(null);
   const server = getBaseUrl();
   const address = useQuery({
     queryKey: ["viewerAddress", server],
@@ -37,6 +44,14 @@ const LinkWebViewerScreen = () => {
     },
     staleTime: 5 * 60_000,
   });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    leaving.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  useAppForeground(() => void tryCatch(getPermission()));
 
   const scanAgain = () => {
     scanned.current = false;
@@ -74,12 +89,15 @@ const LinkWebViewerScreen = () => {
     }
     setLink(read.link);
     setStep("confirm");
+    AccessibilityInfo.announceForAccessibility("Link this web viewer?");
   };
 
   const approve = async () => {
     if (!link) return;
     setStep("approving");
-    const result = await tryCatch(approveViewerLink(link));
+    const signal = leaving.current?.signal;
+    const result = await tryCatch(approveViewerLink(link, signal));
+    if (signal?.aborted) return;
     if (result.error) {
       setStep("confirm");
       Alert.alert("Couldn’t link the web viewer", userMessage(result.error), [
@@ -92,11 +110,25 @@ const LinkWebViewerScreen = () => {
       Alert.alert("Couldn’t link the web viewer", "Too many tries. Wait a moment, then try again.");
       return;
     }
+    if (result.data === "missingHistoryKey") {
+      setStep("confirm");
+      Alert.alert("Couldn’t link the web viewer", VIEWER_MISSING_HISTORY_KEY_MESSAGE, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Open Recovery phrase", onPress: () => router.push("/account/recovery") },
+      ]);
+      return;
+    }
+    if (result.data === "error") {
+      setStep("confirm");
+      Alert.alert("Couldn’t link the web viewer", "Couldn’t check your screen lock. Try again.");
+      return;
+    }
     if (result.data !== "linked") {
       setStep("confirm");
       return;
     }
     setStep("done");
+    AccessibilityInfo.announceForAccessibility("Web viewer linked");
   };
 
   const finish = () => {
@@ -131,7 +163,11 @@ const LinkWebViewerScreen = () => {
                 Open <Text className="text-foreground font-semibold">{address.data}</Text> on a
                 computer, then scan the code it shows.
               </Text>
-              {problem && <Text className="text-destructive-text text-base">{problem}</Text>}
+              {problem && (
+                <Text accessibilityLiveRegion="polite" className="text-destructive-text text-base">
+                  {problem}
+                </Text>
+              )}
               {permission?.granted ? (
                 <View
                   accessible
@@ -178,7 +214,9 @@ const LinkWebViewerScreen = () => {
 
         {(step === "confirm" || step === "approving") && link && (
           <View className="gap-4">
-            <Text className="text-foreground px-1 text-2xl font-bold">Link this web viewer?</Text>
+            <Text accessibilityRole="header" className="text-foreground px-1 text-2xl font-bold">
+              Link this web viewer?
+            </Text>
             <Text className="text-secondary px-1 text-[15px] leading-5">
               It will see everything this {thisDeviceNoun()} can see, including location history,
               for 30 days. You can sign it out in Devices at any time.
@@ -202,7 +240,9 @@ const LinkWebViewerScreen = () => {
 
         {step === "done" && (
           <View className="gap-4">
-            <Text className="text-foreground px-1 text-2xl font-bold">Web viewer linked</Text>
+            <Text accessibilityRole="header" className="text-foreground px-1 text-2xl font-bold">
+              Web viewer linked
+            </Text>
             <Text className="text-secondary px-1 text-[15px] leading-5">
               Your map will open in the browser in a moment.
             </Text>

@@ -27,6 +27,7 @@ const serverInputs: unknown[] = [];
 let phoneLock: "confirmed" | "noScreenLock" | "lockedOut" | "failed" = "confirmed";
 const lockPrompts: { promptMessage: string; strongBiometrics?: boolean }[] = [];
 let failUpload = false;
+let afterLockPrompt = () => {};
 const notices: {
   body: string | null;
   kind: string;
@@ -73,6 +74,7 @@ mock.module("./appLock.ts", () => ({
     options: { strongBiometrics?: boolean } = {},
   ) => {
     lockPrompts.push({ promptMessage, ...options });
+    afterLockPrompt();
     return phoneLock;
   },
 }));
@@ -93,8 +95,7 @@ mock.module("./historyKeys.ts", () => ({
   storeHistoryKey: async () => {},
 }));
 
-const { approveViewerLink, readViewerLinkCode, VIEWER_MISSING_HISTORY_KEY_MESSAGE, viewerAddress } =
-  await import("./viewerLink.ts");
+const { approveViewerLink, readViewerLinkCode, viewerAddress } = await import("./viewerLink.ts");
 const { setServerUrl } = await import("./currentServer.ts");
 
 const scanAndApprove = async (code: string) => {
@@ -112,6 +113,7 @@ describe("linking a web viewer on the phone", () => {
     phoneLock = "confirmed";
     lockPrompts.length = 0;
     failUpload = false;
+    afterLockPrompt = () => {};
     notices.length = 0;
     delete process.env.EXPO_PUBLIC_DEV_API_URL;
   });
@@ -221,7 +223,7 @@ describe("linking a web viewer on the phone", () => {
     );
     if (read.kind !== "viewerCode") throw new Error("The code didn't read.");
 
-    await expect(approveViewerLink(read.link)).rejects.toThrow(VIEWER_MISSING_HISTORY_KEY_MESSAGE);
+    expect(await approveViewerLink(read.link)).toBe("missingHistoryKey");
     expect(uploads).toEqual([]);
   });
 
@@ -281,10 +283,30 @@ describe("linking a web viewer on the phone", () => {
   test("asks for the screen lock only after checking the phone can link", async () => {
     heldKeys = new Map();
 
-    await expect(approveViewerLink(scannedLink())).rejects.toThrow(
-      VIEWER_MISSING_HISTORY_KEY_MESSAGE,
-    );
+    expect(await approveViewerLink(scannedLink())).toBe("missingHistoryKey");
     expect(lockPrompts).toEqual([]);
+  });
+
+  test("stops before the screen lock when the person leaves while the phone checks its keys", async () => {
+    const leaving = new AbortController();
+    leaving.abort();
+
+    expect(await approveViewerLink(scannedLink(), leaving.signal)).toBe("cancelled");
+
+    expect(lockPrompts).toEqual([]);
+    expect(serverInputs).toEqual([]);
+    expect(notices).toEqual([]);
+  });
+
+  test("uploads nothing when the person leaves during the screen lock", async () => {
+    const leaving = new AbortController();
+    afterLockPrompt = () => leaving.abort();
+
+    expect(await approveViewerLink(scannedLink(), leaving.signal)).toBe("cancelled");
+
+    expect(lockPrompts).toHaveLength(1);
+    expect(serverInputs).toEqual([]);
+    expect(notices).toEqual([]);
   });
 
   test.each([

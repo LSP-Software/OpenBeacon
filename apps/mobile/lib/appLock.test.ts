@@ -594,3 +594,18 @@ test.each([
     platform.OS = "android";
   },
 );
+
+test("a cancelled prompt is failed, but a prompt that couldn't run is an error", async () => {
+  for (const [error, outcome] of [
+    ["user_cancel", "failed"],
+    ["system_cancel", "failed"],
+    ["app_cancel", "failed"],
+    ["authentication_failed", "failed"],
+    ["not_available", "error"],
+    ["unknown", "error"],
+    ["unable_to_process", "error"],
+  ] as const) {
+    phone.results = [{ success: false, error }];
+    expect(await appLock.confirmWithPhoneLock("Link a web viewer")).toBe(outcome);
+  }
+});

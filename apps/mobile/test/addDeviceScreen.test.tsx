@@ -10,6 +10,11 @@ import { createRoot, type Root } from "test-renderer";
 const alerts: unknown[][] = [];
 const back = mock(() => {});
 let scan: ((event: { data: string }) => void) | undefined;
+const appStateListeners = new Set<(state: string) => void>();
+const camera = {
+  atStart: { canAskAgain: true, granted: true },
+  inSettings: { canAskAgain: true, granted: true },
+};
 const link = {
   device: { deviceId: "device-new", model: "Pixel 9", name: "New phone", publicKey: "key" },
   devicePublicKey: "key",
@@ -26,12 +31,29 @@ mock.module("expo-camera", () => ({
     scan = onBarcodeScanned;
     return null;
   },
-  useCameraPermissions: () => [{ canAskAgain: true, granted: true }, async () => ({})],
+  useCameraPermissions: () => {
+    const [permission, setPermission] = React.useState(camera.atStart);
+    return [
+      permission,
+      async () => permission,
+      async () => {
+        setPermission(camera.inSettings);
+        return camera.inSettings;
+      },
+    ];
+  },
 }));
 mock.module("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: async () => {} }),
 }));
 mock.module("react-native", () => ({
+  AppState: {
+    currentState: "active",
+    addEventListener: (_event: string, listener: (state: string) => void) => {
+      appStateListeners.add(listener);
+      return { remove: () => appStateListeners.delete(listener) };
+    },
+  },
   Linking: { openSettings: async () => {} },
   ScrollView: View,
   View,
@@ -87,6 +109,8 @@ const refused = (
 ) => TRPCClientError.from({ error: { code: -32600, data: { code, reason }, message } });
 
 beforeEach(() => {
+  camera.atStart = { canAskAgain: true, granted: true };
+  camera.inSettings = { canAskAgain: true, granted: true };
   alerts.length = 0;
   back.mockClear();
   approveDeviceLink.mockReset();
@@ -155,4 +179,18 @@ test("Not me refused because the code was replaced goes back to scanning", async
   expect(rendered()).toContain(message);
   expect(rendered()).not.toContain("Not me");
   expect(back).not.toHaveBeenCalled();
+});
+
+test("camera access turned on in Settings is picked up on coming back to the app", async () => {
+  camera.atStart = { canAskAgain: false, granted: false };
+  root = createRoot();
+  await act(async () => root?.render(<AddDeviceScreen />));
+  expect(rendered()).toContain("Open settings");
+
+  await act(async () => {
+    for (const listener of appStateListeners) listener("background");
+    for (const listener of appStateListeners) listener("active");
+  });
+
+  expect(rendered()).not.toContain("Open settings");
 });

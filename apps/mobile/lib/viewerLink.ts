@@ -34,12 +34,15 @@ export const readViewerLinkCode = (code: string) => {
 
 export const approveViewerLink = async (
   link: Extract<ReturnType<typeof readViewerLinkCode>, { kind: "viewerCode" }>["link"],
+  signal?: AbortSignal,
 ) => {
   const phone = await ensureDeviceKeyRegistration();
   const { hasCurrent, historyKeys } = await readHeldHistoryKeys(phone.userId);
-  if (!hasCurrent) throw new Error(VIEWER_MISSING_HISTORY_KEY_MESSAGE);
+  if (signal?.aborted) return "cancelled" as const;
+  if (!hasCurrent) return "missingHistoryKey" as const;
   const phoneLock = await confirmWithPhoneLock("Link a web viewer", { strongBiometrics: true });
   if (phoneLock !== "confirmed" && phoneLock !== "noScreenLock") return phoneLock;
+  if (signal?.aborted) return "cancelled" as const;
   const sealed = sealViewerLinkHandover({
     deviceId: phone.deviceId,
     devicePrivateKey: phone.privateKey,

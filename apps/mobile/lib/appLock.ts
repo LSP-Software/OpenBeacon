@@ -148,7 +148,7 @@ export const phoneScreenLockQueryOptions = queryOptions({
 export const confirmWithPhoneLock = async (
   promptMessage: string,
   { strongBiometrics = false }: { strongBiometrics?: boolean } = {},
-): Promise<"confirmed" | "noScreenLock" | "lockedOut" | "failed"> => {
+): Promise<"confirmed" | "noScreenLock" | "lockedOut" | "failed" | "error"> => {
   if (authenticating) return "failed";
   if (AppState.currentState !== "active") {
     promptWhenActive = true;
@@ -166,14 +166,22 @@ export const confirmWithPhoneLock = async (
   );
   authenticating = false;
   const outcome = result.error
-    ? "failed"
+    ? "error"
     : result.data.success
       ? "confirmed"
       : result.data.error === "not_enrolled" || result.data.error === "passcode_not_set"
         ? "noScreenLock"
         : result.data.error === "lockout"
           ? "lockedOut"
-          : "failed";
+          : [
+                "not_available",
+                "no_space",
+                "unable_to_process",
+                "unknown",
+                "invalid_context",
+              ].includes(result.data.error)
+            ? "error"
+            : "failed";
   if (outcome === "confirmed") {
     backgroundedAt = null;
     leftDuring = "app";
