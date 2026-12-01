@@ -6,6 +6,10 @@ const rateLimitIdentifierSchema = z.discriminatedUnion("type", [
     value: z.string().min(1),
   }),
   z.object({
+    type: z.literal("session"),
+    value: z.string().min(1),
+  }),
+  z.object({
     type: z.literal("email"),
     value: z.string().min(1),
   }),

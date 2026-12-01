@@ -227,6 +227,41 @@ describe("rateLimitMiddleware", () => {
     });
   });
 
+  test("gives each web viewer its own budget, apart from the account's phones", async () => {
+    const cache = new TestOpenBeaconCache({
+      redisUrl: "redis://localhost:6379",
+      hashSecret: testRedisHashSecret,
+      now: () => 0,
+    });
+    const { createTRPCRouter, protectedProcedure } = createModules();
+    const router = createTRPCRouter({
+      groupMembership: createTRPCRouter({ list: protectedProcedure.query(() => "list") }),
+    });
+    type CallerContext = Parameters<typeof router.createCaller>[0];
+    const callerFor = (viewerSessionId: string | null) => {
+      const context: CallerContext = {
+        cache,
+        db: {},
+        deviceId: "device-1",
+        deviceActive: true,
+        viewer: viewerSessionId !== null,
+        session: { user: { id: "user-1" }, session: { id: viewerSessionId ?? "phone-session" } },
+      };
+      return router.createCaller(context);
+    };
+
+    for (let index = 0; index < 60; index += 1) {
+      await expect(callerFor("viewer-1").groupMembership.list()).resolves.toBe("list");
+    }
+    const warning = spyOn(console, "warn").mockImplementation(() => {});
+    await expect(callerFor("viewer-1").groupMembership.list()).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    warning.mockRestore();
+    await expect(callerFor("viewer-2").groupMembership.list()).resolves.toBe("list");
+    await expect(callerFor(null).groupMembership.list()).resolves.toBe("list");
+  });
+
   test("uses user ids across IP changes and hides rate limit details from clients", async () => {
     const cache = new TestOpenBeaconCache({
       redisUrl: "redis://localhost:6379",
