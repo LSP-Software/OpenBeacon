@@ -36,8 +36,14 @@ describe("describeBrowser", () => {
     expect(describeBrowser(userAgent)).toBe(expected);
   });
 
+  test("reads naturally mid-sentence when only the system is known", () => {
+    expect(`Sign out ${describeBrowser("SomeBrowser/1.0 (Windows NT 10.0)")}?`).toBe(
+      "Sign out a browser on Windows?",
+    );
+  });
+
   test("falls back when only part of the user agent is known", () => {
-    expect(describeBrowser("SomeBrowser/1.0 (Windows NT 10.0)")).toBe("A browser on Windows");
+    expect(describeBrowser("SomeBrowser/1.0 (Windows NT 10.0)")).toBe("a browser on Windows");
     expect(describeBrowser("Mozilla/5.0 Firefox/133.0")).toBe("Firefox");
     expect(describeBrowser("curl/8.5.0")).toBeNull();
     expect(describeBrowser("")).toBeNull();

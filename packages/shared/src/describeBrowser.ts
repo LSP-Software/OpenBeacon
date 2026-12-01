@@ -22,5 +22,5 @@ export const describeBrowser = (userAgent: string | null | undefined) => {
   const browser = browsers.find(([pattern]) => pattern.test(userAgent))?.[1];
   const system = systems.find(([pattern]) => pattern.test(userAgent))?.[1];
   if (browser && system) return `${browser} on ${system}`;
-  return browser ?? (system ? `A browser on ${system}` : null);
+  return browser ?? (system ? `a browser on ${system}` : null);
 };
