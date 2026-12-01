@@ -24,6 +24,7 @@ import {
   loadGroups,
 } from "./groups.ts";
 import { createKeyStore, type ViewerKeys } from "./keyStore.ts";
+import { isNetworkFailure } from "./networkFailure.ts";
 import { createPictureLoader, type PictureLoader } from "./pictures.ts";
 import { isPastExpiry, needsRelink } from "./relink.ts";
 import { useSettings, wipeSettings } from "./settings.ts";
@@ -60,6 +61,7 @@ export const useViewer = () => {
 type State =
   | { kind: "starting" }
   | { kind: "unreachable" }
+  | { kind: "failed" }
   | { kind: "signIn"; again: boolean }
   | { kind: "loading"; keys: ViewerKeys; fresh: boolean }
   | {
@@ -166,7 +168,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
       if (cancelled) return;
       if (groups.error) {
         if (needsRelink(groups.error)) await relinkRef.current();
-        else setState({ kind: "unreachable" });
+        else setState({ kind: isNetworkFailure(groups.error) ? "unreachable" : "failed" });
         return;
       }
       setState({
@@ -235,7 +237,23 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
     );
   }
 
-  if (state.kind === "starting") return null;
+  if (state.kind === "starting") {
+    return (
+      <Door>
+        <Lede status>Loading.</Lede>
+      </Door>
+    );
+  }
+
+  if (state.kind === "failed") {
+    return (
+      <Door>
+        <DoorHeading>Couldn’t load your groups</DoorHeading>
+        <Lede>Try again in a minute.</Lede>
+        <DoorButton onClick={() => location.reload()}>Try again</DoorButton>
+      </Door>
+    );
+  }
 
   if (state.kind === "unreachable" || !config) {
     return (
