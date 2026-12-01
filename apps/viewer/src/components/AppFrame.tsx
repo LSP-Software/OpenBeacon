@@ -1,10 +1,14 @@
+import { timelinePlayStart } from "@openbeacon/client-core/timeline.ts";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
-import type { Map as MapLibreMap } from "maplibre-gl";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { useDayRows } from "../dayBoard.ts";
+import { LngLatBounds, type Map as MapLibreMap } from "maplibre-gl";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type DayRow, useDayRows } from "../dayBoard.ts";
+import { useDayClock } from "../dayClock.ts";
 import { useMapData } from "../mapData.ts";
 import { updateSettings, useSettings } from "../settings.ts";
+import { firstLocatedStart, personAt } from "../timelineDay.ts";
 import { DayBoard } from "./DayBoard.tsx";
+import { DayPicker } from "./DayPicker.tsx";
 import { GroupsMenu } from "./GroupsMenu.tsx";
 import { SettingsIcon } from "./icons.tsx";
 import { LiveMap, MapControls } from "./LiveMap.tsx";
@@ -39,23 +43,125 @@ export const AppFrame = () => {
       ),
     [data.status.sharing],
   );
+  const clock = useDayClock(data.now);
   const board = useDayRows({
+    day: clock.day,
     groups: data.shownGroups,
-    now: data.now,
+    isToday: clock.isToday,
     pausedDeviceIds,
     places: data.places,
   });
   const folded = pathname !== "/" || (settings.boardFolded ?? phone);
+  const firstStarts = [...board.rows.values()].flatMap((row) => {
+    const start = firstLocatedStart(row.segments);
+    return start === null ? [] : [start];
+  });
+  const time =
+    clock.time === null
+      ? data.now
+      : clock.time === "start"
+        ? firstStarts.length > 0
+          ? Math.min(...firstStarts)
+          : clock.day.start
+        : clock.time;
+  const selectedRow = selectedUserId ? (board.rows.get(selectedUserId) ?? null) : null;
+  const shownRows = selectedRow ? [selectedRow] : [...board.rows.values()];
+
+  const centreOn = (position: { latitude: number; longitude: number } | null | undefined) => {
+    if (!map || !position) return;
+    map.easeTo({
+      center: [position.longitude, position.latitude],
+      padding: { bottom: boardHeight, left: 0, right: 0, top: 0 },
+    });
+  };
 
   const select = (userId: string | null) => {
     setSelectedUserId(userId);
-    const pin = data.pins.find((item) => item.userId === userId);
-    if (map && pin) {
-      map.easeTo({
-        center: [pin.longitude, pin.latitude],
-        padding: { bottom: boardHeight, left: 0, right: 0, top: 0 },
-      });
+    const row = userId ? board.rows.get(userId) : undefined;
+    centreOn(
+      clock.live || !row
+        ? data.pins.find((item) => item.userId === userId)
+        : personAt({ placeName: () => null, segments: row.segments, stops: row.stops, time })
+            .position,
+    );
+  };
+
+  const fitRoute = (row: DayRow) => {
+    const coordinates = row.segments.flatMap((segment) =>
+      segment.kind === "stay"
+        ? [segment.position]
+        : segment.kind === "noLocation"
+          ? []
+          : [segment.from, segment.to],
+    );
+    const [first, ...rest] = coordinates;
+    if (!map || !first) return;
+    const bounds = rest.reduce(
+      (current, item) => current.extend([item.longitude, item.latitude]),
+      new LngLatBounds([first.longitude, first.latitude], [first.longitude, first.latitude]),
+    );
+    const container = map.getContainer();
+    map.fitBounds(bounds, {
+      maxZoom: 16,
+      padding: {
+        top: Math.min(96, container.clientHeight / 4),
+        bottom: Math.min(boardHeight + 48, container.clientHeight / 2),
+        left: Math.min(64, container.clientWidth / 6),
+        right: Math.min(phone ? 64 : 360, container.clientWidth / 3),
+      },
+    });
+  };
+
+  const fittedRoute = useRef<string | null>(null);
+  const routeKey = !clock.live && selectedRow ? `${clock.day.key}:${selectedUserId}` : null;
+  useEffect(() => {
+    if (routeKey === null || fittedRoute.current === routeKey || !selectedRow) return;
+    fittedRoute.current = routeKey;
+    fitRoute(selectedRow);
+  });
+
+  const showTodaysRoute = (userId: string) => {
+    setSelectedUserId(userId);
+    const row = board.rows.get(userId);
+    if (!row) return;
+    clock.place(firstLocatedStart(row.segments) ?? clock.day.start);
+  };
+
+  const followed =
+    clock.playing && selectedRow
+      ? personAt({
+          placeName: () => null,
+          segments: selectedRow.segments,
+          stops: selectedRow.stops,
+          time,
+        }).position
+      : null;
+  useEffect(() => {
+    if (!map || !followed) return;
+    map.jumpTo({
+      center: [followed.longitude, followed.latitude],
+      padding: { bottom: boardHeight, left: 0, right: 0, top: 0 },
+    });
+  }, [boardHeight, followed, map]);
+
+  const play = () => {
+    if (clock.playing) {
+      clock.setPlaying(false);
+      return;
     }
+    const historyStarts = shownRows.map((row) => row.historyStart);
+    clock.play(
+      timelinePlayStart({
+        from: Math.max(clock.day.start, Math.min(clock.day.end, ...historyStarts)),
+        located: shownRows.flatMap((row) =>
+          row.segments.filter((segment) => segment.kind !== "noLocation"),
+        ),
+        scrubbed: clock.scrubbed,
+        time,
+        to: clock.isToday ? Date.now() : clock.day.end,
+        today: clock.isToday,
+      }),
+    );
   };
   const onMap = useCallback((next: MapLibreMap | null) => setMap(next), []);
   const waiting = data.status.connection === "failing" || data.status.membership === "failed";
@@ -67,9 +173,16 @@ export const AppFrame = () => {
         data={data}
         onMap={onMap}
         onSelect={select}
+        onTodaysRoute={board.rows.size > 0 ? showTodaysRoute : null}
+        past={clock.live ? null : { phone, rows: board.rows, time }}
         selectedUserId={selectedUserId}
       />
-      <GroupsMenu data={data} />
+      <GroupsMenu data={data}>
+        <DayPicker clock={clock} firstDayStart={board.firstDayStart} short={false} />
+      </GroupsMenu>
+      <div className="absolute top-[64px] left-3 flex h-11 items-center rounded-xl bg-card px-1 shadow-lift wide:hidden">
+        <DayPicker clock={clock} firstDayStart={board.firstDayStart} short />
+      </div>
       <nav className="absolute top-3 right-3 flex items-center gap-3.5 rounded-xl bg-card py-1 pr-0.5 pl-3 text-sm shadow-lift wide:top-4 wide:right-4 wide:gap-5 wide:pr-1 wide:pl-4 wide:text-[15px]">
         <Link to="/places" className={sectionClass} activeProps={activeSection}>
           Places
@@ -92,7 +205,7 @@ export const AppFrame = () => {
       {waiting ? (
         <p
           role="status"
-          className="absolute top-[64px] left-3 flex items-center gap-2 rounded-xl bg-card px-3.5 py-2 text-sm font-medium shadow-lift wide:top-4 wide:left-1/2 wide:-translate-x-1/2"
+          className="absolute top-[116px] left-3 flex items-center gap-2 rounded-xl bg-card px-3.5 py-2 text-sm font-medium shadow-lift wide:top-4 wide:left-1/2 wide:-translate-x-1/2"
         >
           <span
             aria-hidden="true"
@@ -103,13 +216,17 @@ export const AppFrame = () => {
       ) : null}
       <DayBoard
         board={board}
+        clock={clock}
         data={data}
         folded={folded}
-        now={data.now}
         onFold={(next) => updateSettings({ boardFolded: next })}
         onHeight={setBoardHeight}
+        onPlay={play}
         onSelect={select}
+        phone={phone}
         selectedUserId={selectedUserId}
+        stops={shownRows.flatMap((row) => row.stops)}
+        time={time}
       />
       <Outlet />
     </div>

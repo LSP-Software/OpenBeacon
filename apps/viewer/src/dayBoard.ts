@@ -1,38 +1,62 @@
-import type { GroupPlace } from "@openbeacon/client-core/places.ts";
-import { buildTimeline, pickPersonDevices } from "@openbeacon/client-core/timeline.ts";
-import { pickTimelinePeople } from "@openbeacon/client-core/timelineBudget.ts";
-import { localDayOf, timelineWindowStart } from "@openbeacon/client-core/timelineDays.ts";
-import { loadTimelineDay } from "@openbeacon/client-core/timelineLoad.ts";
 import { unwrapEpochKeyFromWraps } from "@openbeacon/client-core/epochKeys.ts";
+import type { GroupPlace } from "@openbeacon/client-core/places.ts";
+import {
+  buildTimeline,
+  pickPersonDevices,
+  timelineDayStats,
+} from "@openbeacon/client-core/timeline.ts";
+import { pickTimelinePeople } from "@openbeacon/client-core/timelineBudget.ts";
+import {
+  buildTimelineDayPicker,
+  timelineWindowStart,
+} from "@openbeacon/client-core/timelineDays.ts";
+import { loadTimelineDay } from "@openbeacon/client-core/timelineLoad.ts";
+import type { TimelineDay, TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type BoardBlock, boardBlocks } from "./boardBlocks.ts";
 import { keyMaterial } from "./groups.ts";
+import { type DayEntry, dayEntries } from "./timelineDay.ts";
 import { useViewer } from "./viewer.tsx";
 
 const ROWS_RELOAD_MS = 60_000;
 
+const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number }[]) =>
+  results.map((result) => ({ data: result.data, updatedAt: result.dataUpdatedAt }));
+
+const dataOnly = <Data>(results: { data: Data }[]) => results.map((result) => result.data);
+
+export type DayRow = {
+  blocks: BoardBlock[];
+  entries: DayEntry[];
+  historyStart: number;
+  places: readonly GroupPlace[];
+  segments: readonly TimelineSegment[];
+  stops: ReturnType<typeof timelineDayStats>["stops"];
+};
+
 export const useDayRows = ({
+  day,
   groups,
-  now,
+  isToday,
   pausedDeviceIds,
   places,
 }: {
+  day: TimelineDay;
   groups: readonly { id: string; members: readonly { userId: string }[] }[];
-  now: number;
+  isToday: boolean;
   pausedDeviceIds: ReadonlySet<string>;
   places: readonly (readonly GroupPlace[] | undefined)[];
 }) => {
   const { api, keys, trpc } = useViewer();
-  const dayStart = localDayOf(now).start;
-  const day = useMemo(() => localDayOf(dayStart), [dayStart]);
-  const daysData = useQueries({
+  const daysQueries = useQueries({
     queries: groups.map((group) => ({
       ...trpc.groupTracking.historyDays.queryOptions({ groupId: group.id }),
       refetchInterval: ROWS_RELOAD_MS,
     })),
-    combine: (results) => results.map((result) => result.data),
+    combine: withUpdatedAt,
   });
+  const daysData = useMemo(() => daysQueries.map((result) => result.data), [daysQueries]);
   const timelines = useQueries({
     queries: groups.map((group, index) => {
       const days = daysData[index];
@@ -45,11 +69,12 @@ export const useDayRows = ({
             selectedUserId: null,
           }).shown.toSorted()
         : [];
+      const shares = days?.senders.map((sender) => [sender.userId, sender.historyShare]);
       return {
         enabled: days !== undefined && userIds.length > 0,
-        queryKey: ["viewerDay", group.id, day.key, userIds],
-        refetchInterval: ROWS_RELOAD_MS,
-        staleTime: ROWS_RELOAD_MS,
+        queryKey: ["viewerDay", group.id, day.key, userIds, shares],
+        refetchInterval: isToday ? ROWS_RELOAD_MS : (false as const),
+        staleTime: isToday ? ROWS_RELOAD_MS : Infinity,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
           const loadedAt = Date.now();
@@ -77,15 +102,31 @@ export const useDayRows = ({
         },
       };
     }),
-    combine: (results) => results.map((result) => result.data),
+    combine: dataOnly,
   });
 
-  return useMemo(() => {
-    const rows = new Map<string, { blocks: BoardBlock[]; to: number }>();
+  const firstDayStart = useMemo(() => {
+    const starts = groups.flatMap((_, index) => {
+      const { data, updatedAt } = daysQueries[index] ?? {};
+      if (!data) return [];
+      return buildTimelineDayPicker({
+        devices: data.devices,
+        now: updatedAt ?? Date.now(),
+        windowStart: timelineWindowStart(data),
+      })
+        .filter((item) => item.selectable)
+        .map((item) => item.start);
+    });
+    return starts.length > 0 ? Math.min(...starts) : null;
+  }, [daysQueries, groups]);
+
+  const rows = useMemo(() => {
+    const found = new Map<string, DayRow>();
     groups.forEach((group, index) => {
       const loaded = timelines[index];
       const days = daysData[index];
       if (!loaded || !days) return;
+      const groupPlaces = places[index] ?? [];
       const timeline = buildTimeline({
         day,
         devices: loaded.devices,
@@ -96,20 +137,25 @@ export const useDayRows = ({
         windowStart: timelineWindowStart(days).getTime(),
       });
       for (const member of group.members) {
-        if (rows.has(member.userId)) continue;
+        if (found.has(member.userId)) continue;
         const picked = pickPersonDevices(timeline.devices, member.userId);
         if (!picked) continue;
-        rows.set(member.userId, {
-          blocks: boardBlocks({
-            day,
-            historyStart: picked.selected.historyStart,
-            places: places[index] ?? [],
-            segments: picked.selected.segments,
-          }),
-          to: timeline.to,
+        const { segments, historyStart } = picked.selected;
+        const stats = timelineDayStats({ places: groupPlaces, segments });
+        found.set(member.userId, {
+          blocks: boardBlocks({ day, historyStart, places: groupPlaces, segments }),
+          entries: dayEntries({ segments, stops: stats.stops }),
+          historyStart,
+          places: groupPlaces,
+          segments,
+          stops: stats.stops,
         });
       }
     });
-    return { day, rows };
+    return found;
   }, [day, daysData, groups, pausedDeviceIds, places, timelines]);
+
+  return { day, firstDayStart, rows };
 };
+
+export type DayRows = ReturnType<typeof useDayRows>;

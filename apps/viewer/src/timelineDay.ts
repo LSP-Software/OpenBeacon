@@ -1,0 +1,104 @@
+import { metersBetween } from "@openbeacon/client-core/places.ts";
+import { timelinePositionAt } from "@openbeacon/client-core/timeline.ts";
+import type { TimelinePosition, TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
+
+type Stop = { end: number; placeId: string | null; start: number };
+
+export type DayEntry = {
+  distanceMeters: number;
+  end: number;
+  kind: "moving" | "noLocation" | "pause" | "stop";
+  placeId: string | null;
+  start: number;
+};
+
+export const dayEntries = ({
+  segments,
+  stops,
+}: {
+  segments: readonly TimelineSegment[];
+  stops: readonly Stop[];
+}): DayEntry[] => {
+  const others: DayEntry[] = [];
+  for (const segment of segments) {
+    if (segment.kind === "stay") continue;
+    if (stops.some((stop) => segment.start >= stop.start && segment.end <= stop.end)) continue;
+    const distanceMeters = segment.kind === "moving" ? metersBetween(segment.from, segment.to) : 0;
+    const last = others.at(-1);
+    if (last && last.kind === segment.kind && last.end === segment.start) {
+      last.end = segment.end;
+      last.distanceMeters += distanceMeters;
+      continue;
+    }
+    others.push({
+      distanceMeters,
+      end: segment.end,
+      kind: segment.kind,
+      placeId: null,
+      start: segment.start,
+    });
+  }
+  return [
+    ...stops.map(({ end, placeId, start }) => ({
+      distanceMeters: 0,
+      end,
+      kind: "stop" as const,
+      placeId,
+      start,
+    })),
+    ...others,
+  ].sort((first, second) => first.start - second.start);
+};
+
+export const entryAt = (entries: readonly DayEntry[], time: number) =>
+  entries.findLast((entry) => entry.start <= time && time <= entry.end) ?? null;
+
+export const personAt = ({
+  placeName,
+  segments,
+  stops,
+  time,
+}: {
+  placeName: (placeId: string | null) => string | null;
+  segments: readonly TimelineSegment[];
+  stops: readonly Stop[];
+  time: number;
+}): {
+  position: TimelinePosition | null;
+  state: "moving" | "noLocation" | "pause" | "stay";
+  status: string;
+} => {
+  const at = timelinePositionAt(segments, time);
+  if (at.state === "noLocation") {
+    const before = segments.findLast(
+      (segment) => segment.end <= time && segment.kind !== "noLocation",
+    );
+    return {
+      position: !before
+        ? null
+        : before.kind === "stay"
+          ? before.position
+          : before.kind === "noLocation"
+            ? null
+            : before.to,
+      state: "noLocation",
+      status: "No location",
+    };
+  }
+  if (at.state === "moving") return { ...at, status: "Moving" };
+  if (at.state === "pause") return { ...at, status: "Sharing paused" };
+  const stop = stops.find((item) => item.start <= time && time <= item.end);
+  const name = stop ? placeName(stop.placeId) : null;
+  return { ...at, status: name ? `At ${name}` : "Stopped" };
+};
+
+export const firstLocatedStart = (segments: readonly TimelineSegment[]) =>
+  segments.find((segment) => segment.kind !== "noLocation")?.start ?? null;
+
+export const formatEntryDuration = (ms: number) => {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} hr` : `${hours} hr ${rest} min`;
+};

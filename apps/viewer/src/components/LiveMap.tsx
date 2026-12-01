@@ -7,7 +7,11 @@ import {
 import { locationStaleAt } from "@openbeacon/client-core/locationStaleAt.ts";
 import { mayBeOutOfBattery } from "@openbeacon/client-core/mayBeOutOfBattery.ts";
 import { getProtomapsMapStyle } from "@openbeacon/client-core/protomaps-style.ts";
-import { liveSpeedLabel } from "@openbeacon/client-core/units.ts";
+import {
+  formatTimelineClock,
+  localeUses24HourClock,
+} from "@openbeacon/client-core/timelineClock.ts";
+import { formatDistance, liveSpeedLabel, movingSpeedLabel } from "@openbeacon/client-core/units.ts";
 import { describeBattery } from "@openbeacon/client-core/battery.ts";
 import {
   LngLatBounds,
@@ -17,14 +21,17 @@ import {
 } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { DayRow, DayRows } from "../dayBoard.ts";
 import { useEscape } from "../escape.ts";
 import type { MapData } from "../mapData.ts";
 import { registerPmtilesProtocol, useSignedPmtilesKey } from "../mapSource.ts";
 import { placePinLabels, pinStatus } from "../pinLabels.ts";
 import { resolveUnits, updateSettings, useSettings } from "../settings.ts";
+import { entryAt, formatEntryDuration, personAt } from "../timelineDay.ts";
 import { useResolvedTheme } from "../viewer.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { CloseIcon, FitIcon, LayersIcon, MinusIcon, PlusIcon } from "./icons.tsx";
+import { RouteLayer } from "./RouteLayer.tsx";
 
 setWorkerUrl(maplibreWorkerUrl);
 
@@ -32,7 +39,9 @@ const PIN_SIZE = 44;
 const LABEL_HEIGHT = 44;
 const LABEL_GAP = 6;
 const POPOVER_WIDTH = 232;
-const POPOVER_HEIGHT = 160;
+const POPOVER_HEIGHT = 200;
+const PAST_POPOVER_MAX = 420;
+const TOP_PLATES = 72;
 const FIT_MAX_ZOOM = 15;
 
 const blankStyle = (background: string): StyleSpecification => ({
@@ -129,12 +138,16 @@ export const LiveMap = ({
   data,
   onMap,
   onSelect,
+  onTodaysRoute,
+  past,
   selectedUserId,
 }: {
   bottomInset: number;
   data: MapData;
   onMap: (map: MapLibreMap | null) => void;
   onSelect: (userId: string | null) => void;
+  onTodaysRoute: ((userId: string) => void) | null;
+  past: { phone: boolean; rows: DayRows["rows"]; time: number } | null;
   selectedUserId: string | null;
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -194,6 +207,16 @@ export const LiveMap = ({
     }
   }, [bottomInset, map]);
 
+  const selectedRow = past && selectedUserId ? past.rows.get(selectedUserId) : undefined;
+  const selectedColor = data.rows.find((row) => row.userId === selectedUserId)?.color;
+  const route = useMemo(
+    () =>
+      selectedRow && selectedColor
+        ? { color: selectedColor, segments: selectedRow.segments, stops: selectedRow.stops }
+        : null,
+    [selectedColor, selectedRow],
+  );
+
   const fittedRef = useRef(false);
   useEffect(() => {
     if (!map || fittedRef.current || data.pins.length === 0) return;
@@ -205,21 +228,38 @@ export const LiveMap = ({
     <div className="absolute inset-0 bg-container">
       <div ref={containerRef} className="size-full bg-container" />
       {map ? (
-        <PinLayer map={map} data={data} onSelect={onSelect} selectedUserId={selectedUserId} />
+        <>
+          <RouteLayer map={map} route={route} />
+          <PinLayer
+            bottomInset={bottomInset}
+            map={map}
+            data={data}
+            onSelect={onSelect}
+            onTodaysRoute={onTodaysRoute}
+            past={past}
+            selectedUserId={selectedUserId}
+          />
+        </>
       ) : null}
     </div>
   );
 };
 
 const PinLayer = ({
+  bottomInset,
   data,
   map,
   onSelect,
+  onTodaysRoute,
+  past,
   selectedUserId,
 }: {
+  bottomInset: number;
   data: MapData;
   map: MapLibreMap;
   onSelect: (userId: string | null) => void;
+  onTodaysRoute: ((userId: string) => void) | null;
+  past: { phone: boolean; rows: DayRows["rows"]; time: number } | null;
   selectedUserId: string | null;
 }) => {
   const glides = useGlides(data.pins);
@@ -231,66 +271,131 @@ const PinLayer = ({
   const viewport = { height: container.clientHeight, width: container.clientWidth };
   useEscape(selectedUserId !== null, () => onSelect(null));
 
-  const shown = data.pins.flatMap((pin) => {
-    const glide = glides.get(pin.deviceId);
-    const at = glide ? liveMapPinGlidePosition(glide, now) : pin;
-    const point = map.project([at.longitude, at.latitude]);
-    const place = data.placeOf(pin);
-    const status = pinStatus({
-      battery: pin.battery,
-      live: isLive(glide, now),
-      now,
-      placeName: place?.name ?? null,
-      timestamp: pin.timestamp,
-    });
-    return [{ pin, place, point, status }];
-  });
-  const selected = shown.find(({ pin }) => pin.userId === selectedUserId) ?? null;
+  const shown: ShownPin[] = past
+    ? data.rows.flatMap((person) => {
+        const row = past.rows.get(person.userId);
+        if (!row) return [];
+        const at = personAt({
+          placeName: (placeId) => row.places.find((place) => place.id === placeId)?.name ?? null,
+          segments: row.segments,
+          stops: row.stops,
+          time: past.time,
+        });
+        if (!at.position) return [];
+        const speed =
+          at.state === "moving" ? movingSpeedLabel(at.position.speed, units.speed) : null;
+        return [
+          {
+            color: person.color,
+            image: person.image,
+            initialsName: person.memberName,
+            key: person.userId,
+            name: person.name,
+            point: map.project([at.position.longitude, at.position.latitude]),
+            ringColors: person.ringColors,
+            status: {
+              long: speed ? `${at.status}, ${speed}` : at.status,
+              short: at.status,
+              tone: "plain" as const,
+            },
+            userId: person.userId,
+          },
+        ];
+      })
+    : data.pins.map((pin) => {
+        const glide = glides.get(pin.deviceId);
+        const at = glide ? liveMapPinGlidePosition(glide, now) : pin;
+        const place = data.placeOf(pin);
+        return {
+          color: data.rows.find((row) => row.userId === pin.userId)?.color ?? pin.ringColor,
+          image: pin.image,
+          initialsName: pin.name,
+          key: pin.deviceId,
+          live: pin,
+          name: displayName(pin),
+          point: map.project([at.longitude, at.latitude]),
+          ringColors: pin.ringColors ?? [pin.ringColor],
+          status: pinStatus({
+            battery: pin.battery,
+            live: isLive(glide, now),
+            now,
+            placeName: place?.name ?? null,
+            timestamp: pin.timestamp,
+          }),
+          userId: pin.userId,
+        };
+      });
+  const selected = shown.find((item) => item.userId === selectedUserId) ?? null;
+  const selectedRow = past && selectedUserId ? (past.rows.get(selectedUserId) ?? null) : null;
+  const popover = !selected
+    ? null
+    : past
+      ? past.phone || !selectedRow
+        ? null
+        : { height: Math.min(PAST_POPOVER_MAX, 120 + selectedRow.entries.length * 42), width: 300 }
+      : { height: POPOVER_HEIGHT, width: POPOVER_WIDTH };
   const popoverSide =
-    selected && selected.point.x + PIN_SIZE / 2 + 12 + POPOVER_WIDTH > viewport.width
+    selected && popover && selected.point.x + PIN_SIZE / 2 + 12 + popover.width > viewport.width
       ? ("left" as const)
       : ("right" as const);
-  const popoverLeft = selected
-    ? popoverSide === "right"
-      ? selected.point.x + PIN_SIZE / 2 + 12
-      : selected.point.x - PIN_SIZE / 2 - 12 - POPOVER_WIDTH
-    : 0;
-  const popoverTop = selected ? selected.point.y - 44 : 0;
+  const popoverLeft =
+    selected && popover
+      ? Math.min(
+          Math.max(
+            8,
+            popoverSide === "right"
+              ? selected.point.x + PIN_SIZE / 2 + 12
+              : selected.point.x - PIN_SIZE / 2 - 12 - popover.width,
+          ),
+          viewport.width - popover.width - 8,
+        )
+      : 0;
+  const popoverTop =
+    selected && popover
+      ? Math.max(
+          TOP_PLATES,
+          Math.min(selected.point.y - 44, viewport.height - bottomInset - popover.height - 8),
+        )
+      : 0;
+  const labelText = (item: ShownPin) =>
+    item.userId === selectedUserId && past ? item.status.long : item.status.short;
   const sides = placePinLabels({
-    blocked: selected
-      ? [
-          {
-            bottom: popoverTop + POPOVER_HEIGHT,
-            left: popoverLeft,
-            right: popoverLeft + POPOVER_WIDTH,
-            top: popoverTop,
-          },
-        ]
-      : [],
+    blocked:
+      selected && popover
+        ? [
+            {
+              bottom: popoverTop + popover.height,
+              left: popoverLeft,
+              right: popoverLeft + popover.width,
+              top: popoverTop,
+            },
+          ]
+        : [],
     gap: LABEL_GAP,
     height: LABEL_HEIGHT,
     pinRadius: PIN_SIZE / 2,
     pins: [...shown]
       .sort(
         (first, second) =>
-          Number(second.pin.userId === selectedUserId) -
-          Number(first.pin.userId === selectedUserId),
+          Number(second.userId === selectedUserId) - Number(first.userId === selectedUserId),
       )
-      .map(({ pin, point, status }) => ({
-        id: pin.deviceId,
+      .map((item) => ({
+        id: item.key,
         labelWidth:
-          pin.userId === selectedUserId
+          item.userId === selectedUserId && popover
             ? null
             : 20 +
               Math.max(
-                textWidth(displayName(pin), "600 16px 'Red Hat Display Variable'"),
-                textWidth(status.short, "13px 'Figtree Variable'"),
+                textWidth(item.name, "600 16px 'Red Hat Display Variable'"),
+                textWidth(labelText(item), "13px 'Figtree Variable'"),
               ),
-        x: point.x,
-        y: point.y,
+        x: item.point.x,
+        y: item.point.y,
       })),
     viewport,
   });
+  const placeName = (placeId: string | null) =>
+    selectedRow?.places.find((place) => place.id === placeId) ?? null;
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -307,27 +412,44 @@ const PinLayer = ({
           </span>
         );
       })}
-      {shown.map(({ pin, point, status }) => {
-        const side = sides.get(pin.deviceId);
-        const isSelected = pin.userId === selectedUserId;
-        const name = displayName(pin);
+      {selectedRow?.stops.map((stop) => {
+        const place = placeName(stop.placeId);
+        if (!place) return null;
+        const point = map.project([stop.position.longitude, stop.position.latitude]);
         return (
-          <div key={pin.deviceId} className="absolute" style={{ left: point.x, top: point.y }}>
+          <span
+            key={`stop:${stop.start}`}
+            className="absolute translate-x-[-50%] translate-y-[14px] rounded-full border border-border bg-card px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap"
+            style={{ left: point.x, top: point.y }}
+          >
+            {place.emoji} {place.name}
+          </span>
+        );
+      })}
+      {shown.map((item) => {
+        const side = sides.get(item.key);
+        const isSelected = item.userId === selectedUserId;
+        return (
+          <div
+            key={item.key}
+            className="absolute"
+            style={{ left: item.point.x, top: item.point.y }}
+          >
             <button
               type="button"
-              aria-label={`${name}, ${status.long}`}
+              aria-label={`${item.name}, ${item.status.long}`}
               aria-pressed={isSelected}
-              onClick={() => onSelect(pin.userId)}
+              onClick={() => onSelect(item.userId)}
               className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_1px_4px_rgb(0_0_0/0.4)] ${
                 isSelected ? "outline-3 outline-foreground" : ""
               }`}
             >
               <Avatar
-                color={data.rows.find((row) => row.userId === pin.userId)?.color ?? pin.ringColor}
-                image={pin.image}
-                name={pin.name}
+                color={item.color}
+                image={item.image}
+                name={item.initialsName}
                 ring={3}
-                ringColors={pin.ringColors ?? [pin.ringColor]}
+                ringColors={item.ringColors}
                 size={PIN_SIZE}
               />
             </button>
@@ -341,36 +463,152 @@ const PinLayer = ({
                   left: side === "right" ? PIN_SIZE / 2 + LABEL_GAP : -PIN_SIZE / 2 - LABEL_GAP,
                 }}
               >
-                <span className="font-display text-base font-semibold">{name}</span>
+                <span className="font-display text-base font-semibold">{item.name}</span>
                 <span
                   className={`text-[13px] ${
-                    status.tone === "live"
+                    item.status.tone === "live"
                       ? "text-success"
-                      : status.tone === "warn"
+                      : item.status.tone === "warn"
                         ? "text-warning-text"
                         : "text-secondary-text"
                   }`}
                 >
-                  {status.short}
+                  {labelText(item)}
                 </span>
               </span>
             ) : null}
           </div>
         );
       })}
-      {selected ? (
+      {selected && popover && selected.live ? (
         <PersonPopover
           left={popoverLeft}
           now={now}
           onClose={() => onSelect(null)}
-          pin={selected.pin}
+          onTodaysRoute={
+            onTodaysRoute && past === null ? () => onTodaysRoute(selected.userId) : null
+          }
+          pin={selected.live}
           side={popoverSide}
           speedUnit={units.speed}
           status={selected.status}
           top={popoverTop}
         />
       ) : null}
+      {selected && popover && selectedRow && past ? (
+        <DayPopover
+          distanceUnit={units.distance}
+          left={popoverLeft}
+          maxHeight={popover.height}
+          name={selected.name}
+          onClose={() => onSelect(null)}
+          placeName={placeName}
+          row={selectedRow}
+          side={popoverSide}
+          status={selected.status.long}
+          time={past.time}
+          top={popoverTop}
+          width={popover.width}
+        />
+      ) : null}
     </div>
+  );
+};
+
+const DayPopover = ({
+  distanceUnit,
+  left,
+  maxHeight,
+  name,
+  onClose,
+  placeName,
+  row,
+  side,
+  status,
+  time,
+  top,
+  width,
+}: {
+  distanceUnit: "km" | "mi";
+  left: number;
+  maxHeight: number;
+  name: string;
+  onClose: () => void;
+  placeName: (placeId: string | null) => { emoji: string; name: string } | null;
+  row: DayRow;
+  side: "left" | "right";
+  status: string;
+  time: number;
+  top: number;
+  width: number;
+}) => {
+  const uses24HourClock = localeUses24HourClock();
+  const current = entryAt(row.entries, time);
+  const listRef = useRef<HTMLOListElement>(null);
+  const currentStart = current?.start;
+  useEffect(() => {
+    if (currentStart === undefined) return;
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-start="${currentStart}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [currentStart]);
+  return (
+    <section
+      aria-label={`${name} details`}
+      className="pointer-events-auto absolute flex flex-col rounded-xl bg-card px-4 pt-3.5 pb-1 shadow-lift"
+      style={{ left, maxHeight, top, width }}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute top-9 size-3 rotate-45 bg-card ${side === "right" ? "-left-1.5" : "-right-1.5"}`}
+      />
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="absolute top-1.5 right-1.5 flex size-9 items-center justify-center rounded-lg text-secondary-text"
+      >
+        <CloseIcon />
+      </button>
+      <h2 className="pr-8 font-display text-xl font-semibold">{name}</h2>
+      <p className="text-secondary-text">{status}</p>
+      <ol ref={listRef} className="-mx-4 mt-3 min-h-0 overflow-y-auto border-t border-border">
+        {row.entries.map((entry) => {
+          const place = entry.kind === "stop" ? placeName(entry.placeId) : null;
+          const label =
+            entry.kind === "stop"
+              ? place
+                ? `${place.emoji} ${place.name}`
+                : "Stopped"
+              : entry.kind === "moving"
+                ? "Moving"
+                : entry.kind === "pause"
+                  ? "Sharing paused"
+                  : "No location";
+          const duration = formatEntryDuration(entry.end - entry.start);
+          return (
+            <li
+              key={`${entry.kind}:${entry.start}`}
+              data-start={entry.start}
+              aria-current={entry === current ? "time" : undefined}
+              className={`grid grid-cols-[52px_1fr_auto] items-baseline gap-2 border-b border-border px-4 py-2 last:border-b-0 ${
+                entry === current ? "bg-container" : ""
+              }`}
+            >
+              <time className="font-display text-[15px] font-semibold tabular-nums">
+                {formatTimelineClock(entry.start, uses24HourClock)}
+              </time>
+              <b className="truncate font-semibold">{label}</b>
+              <span className="text-sm text-secondary-text tabular-nums">
+                {entry.kind === "moving"
+                  ? `${duration}, ${formatDistance(entry.distanceMeters, distanceUnit)}`
+                  : duration}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 };
 
@@ -378,6 +616,7 @@ const PersonPopover = ({
   left,
   now,
   onClose,
+  onTodaysRoute,
   pin,
   side,
   speedUnit,
@@ -387,6 +626,7 @@ const PersonPopover = ({
   left: number;
   now: number;
   onClose: () => void;
+  onTodaysRoute: (() => void) | null;
   pin: LiveMapMarker;
   side: "left" | "right";
   speedUnit: "mph" | "kmh";
@@ -455,8 +695,30 @@ const PersonPopover = ({
             : `${name}’s phone hasn’t sent a location since then. It might be offline, out of battery, or have location turned off.`}
         </p>
       ) : null}
+      {onTodaysRoute ? (
+        <button
+          type="button"
+          onClick={onTodaysRoute}
+          className="mt-3 font-semibold text-primary-text underline underline-offset-3"
+        >
+          Today’s route
+        </button>
+      ) : null}
     </section>
   );
+};
+
+type ShownPin = {
+  color: string;
+  image: string | null;
+  initialsName: string;
+  key: string;
+  live?: LiveMapMarker;
+  name: string;
+  point: { x: number; y: number };
+  ringColors: readonly string[];
+  status: { long: string; short: string; tone: "live" | "plain" | "warn" };
+  userId: string;
 };
 
 export const MapControls = ({

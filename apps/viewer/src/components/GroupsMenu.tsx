@@ -5,7 +5,7 @@ import { updateSettings, useSettings } from "../settings.ts";
 import { ChevronDownIcon } from "./icons.tsx";
 import { Mark } from "./Mark.tsx";
 
-export const GroupsMenu = ({ data }: { data: MapData }) => {
+export const GroupsMenu = ({ children, data }: { children: React.ReactNode; data: MapData }) => {
   const [open, setOpen] = useState(false);
   const settings = useSettings();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -55,6 +55,9 @@ export const GroupsMenu = ({ data }: { data: MapData }) => {
             <ChevronDownIcon size={18} />
           </span>
         </button>
+        <div className="ml-1 hidden h-9 items-center border-l border-border pl-1 wide:flex">
+          {children}
+        </div>
       </div>
       {open ? (
         <ul className="mt-2 min-w-[280px] rounded-xl bg-card p-1.5 shadow-lift">
