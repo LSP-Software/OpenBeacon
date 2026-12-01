@@ -13,6 +13,7 @@
   --color-tertiary-text: #65555a;
   --color-border: #ebdde0;
   --color-container: #f8eaed;
+  --color-tint: #f8eaed;
   --color-primary-text: #b5174f;
   --color-action: #e6005c;
   --color-success: #157a4c;
@@ -30,6 +31,7 @@
   --color-tertiary-text: #bba7ab;
   --color-border: #3c3235;
   --color-container: #261d1f;
+  --color-tint: #31282a;
   --color-primary-text: #ffb1c6;
   --color-success: #5fd39b;
   --color-warning-text: #f2d98c;

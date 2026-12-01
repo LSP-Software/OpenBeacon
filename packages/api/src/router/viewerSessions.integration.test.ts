@@ -230,6 +230,8 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer sessions"
       ["placeTransitions.recent", { groupId }],
       ["groupHistory.list", { groupId }],
       ["groupHistory.latest", undefined],
+      ["groupTracking.drives", { groupId, fromHour: 0, toHour: 1 }],
+      ["crashAlerts.group", { groupId }],
       ["groupEpoch.getLatest", { groupId }],
       ["auth.deviceKeyContext", undefined],
     ] as const) {

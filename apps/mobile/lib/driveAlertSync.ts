@@ -4,7 +4,7 @@ import z from "zod";
 import { type AccountRound, isRoundCurrent } from "./accountSession.ts";
 import type { RouterOutputs } from "./api.ts";
 import { DRIVE_ALERT_FRESH_MS, driveAlertsToShow } from "./driveAlerts.ts";
-import { driveKey } from "./driveLoad.ts";
+import { driveKey } from "@openbeacon/client-core/driveLoad.ts";
 import { resolveEpochKey } from "./epochKeys.ts";
 import { nicknamesByGroup } from "./nicknamesByGroup.ts";
 import { showEventNotice } from "./notifications.ts";

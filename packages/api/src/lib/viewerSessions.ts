@@ -4,6 +4,7 @@ import { ReasonError } from "./reasonError.ts";
 
 export const viewerProcedures: ReadonlySet<string> = new Set([
   "auth.deviceKeyContext",
+  "crashAlerts.group",
   "groupEpoch.getEpochKeyWraps",
   "groupEpoch.getLatest",
   "groupEpoch.listEpochKeyWraps",
@@ -15,6 +16,7 @@ export const viewerProcedures: ReadonlySet<string> = new Set([
   "groupMembership.members",
   "groupMembership.nicknames",
   "groupPlaces.list",
+  "groupTracking.drives",
   "groupTracking.getLatest",
   "groupTracking.historyDays",
   "groupTracking.historyRange",

@@ -11,7 +11,7 @@ import {
   stopDeviceKeyRegistrations,
 } from "./deviceKeys.ts";
 import { isDeviceRemovedError } from "./deviceRemovedError.ts";
-import { clearDriveCaches } from "./driveLoad.ts";
+import { clearDriveCaches } from "@openbeacon/client-core/driveLoad.ts";
 import { clearGroupColors } from "./groupColor.ts";
 import { settleBy } from "./deadline.ts";
 import { abortHistoryExport, clearHistoryExports } from "./historyExportFile.ts";

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { DriveRecord } from "@openbeacon/encryption";
 import { act } from "react";
 import { createRoot, type Root } from "test-renderer";
-import type { LoadedDrive } from "../lib/driveLoad.ts";
+import type { LoadedDrive } from "@openbeacon/client-core/driveLoad.ts";
 import { useDriveLink } from "./useDriveLink.ts";
 
 (

@@ -77,7 +77,7 @@ import { initialsFromName } from "@openbeacon/client-core/buildLiveMapMarkers.ts
 import { mapFitBounds } from "../lib/fitLiveMapMarkers.ts";
 import { driveFigures, driveTitle, unscoredDriveNote } from "../lib/driveFormat.ts";
 import { driveAt, driveListDays, drivePlaceId } from "../lib/driveList.ts";
-import { driveKey, type LoadedDrive } from "../lib/driveLoad.ts";
+import { driveKey, type LoadedDrive } from "@openbeacon/client-core/driveLoad.ts";
 import { drivingScore } from "../lib/drivingScore.ts";
 import { localDayOf } from "@openbeacon/client-core/timelineDays.ts";
 import { historyShareNote, timelineEmptyLines } from "@openbeacon/client-core/historyShare.ts";

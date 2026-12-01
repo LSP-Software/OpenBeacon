@@ -3,11 +3,13 @@ import { useEffect } from "react";
 import { CloseIcon } from "./icons.tsx";
 
 export const Panel = ({
+  actions,
   children,
   side,
   title,
   wide,
 }: {
+  actions?: React.ReactNode;
   children?: React.ReactNode;
   side: "left" | "right";
   title: string;
@@ -34,6 +36,7 @@ export const Panel = ({
     >
       <header className="flex flex-none items-center justify-between border-b border-border py-2 pr-2 pl-4 wide:border-b-0">
         <h1 className="font-display text-xl font-semibold">{title}</h1>
+        {actions ? <div className="mr-1 ml-auto hidden wide:block">{actions}</div> : null}
         <Link
           to="/"
           aria-label="Close"
@@ -42,6 +45,7 @@ export const Panel = ({
           <CloseIcon />
         </Link>
       </header>
+      {actions ? <div className="flex-none px-4 pt-3 wide:hidden">{actions}</div> : null}
       {children}
     </section>
   );

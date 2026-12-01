@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useLiveSpeedLabel } from "../../hooks/useLiveSpeedLabel.ts";
 import { useUnits } from "../../hooks/useUnits.ts";
-import type { CrashIncident } from "../../lib/crashAlertInbox.ts";
+import type { CrashIncident } from "@openbeacon/client-core/crashAlertInbox.ts";
 import { formatTimelineClock } from "@openbeacon/client-core/timelineClock.ts";
 import { useUses24HourClock } from "../../hooks/useUses24HourClock.ts";
 import { localEmergencyNumber } from "../../lib/crashAlerts.ts";

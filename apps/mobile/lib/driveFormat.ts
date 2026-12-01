@@ -1,4 +1,5 @@
 import { type DriveRecord, DRIVING_EVENT_TYPES, type DrivingEvent } from "@openbeacon/encryption";
+import { formatDriveDuration } from "@openbeacon/client-core/driveHistory.ts";
 import { driveWasChecked, drivingEventName, drivingScore } from "./drivingScore.ts";
 import {
   describeSpeedLimit,
@@ -13,13 +14,6 @@ export const driveTitle = (startName: string | null, endName: string | null) => 
   if (startName) return `From ${startName}`;
   if (endName) return `To ${endName}`;
   return "Drive";
-};
-
-export const formatDriveDuration = (seconds: number) => {
-  if (seconds < 60) return `${Math.round(seconds)} s`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
 
 export const driveFigures = (

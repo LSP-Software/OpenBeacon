@@ -1,5 +1,5 @@
 import { type DriveRecord, type EpochKeyMaterial, openDriveRecord } from "@openbeacon/encryption";
-import type { RouterInputs, RouterOutputs } from "./api.ts";
+import type { RouterInputs, RouterOutputs } from "@openbeacon/api";
 
 type DrivesPage = RouterOutputs["groupTracking"]["drives"];
 

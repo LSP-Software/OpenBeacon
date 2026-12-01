@@ -127,7 +127,7 @@ export const useMapData = () => {
     },
   });
 
-  const places = useQueries({
+  const placeResults = useQueries({
     queries: groups.map((group) => ({
       queryKey: ["viewerPlaces", group.id],
       staleTime: PLACES_STALE_MS,
@@ -146,8 +146,16 @@ export const useMapData = () => {
         );
       },
     })),
-    combine: (results) => results.map((result) => result.data),
+    combine: (results) => ({
+      data: results.map((result) => result.data),
+      failed: results.map((result) => result.isError && result.data === undefined),
+      fetching: results.some((result) => result.isFetching),
+      retry: () => {
+        for (const result of results) if (result.isError) void result.refetch();
+      },
+    }),
   });
+  const places = placeResults.data;
 
   const memberDeviceLists = useQueries({
     queries: groups.map((group) =>
@@ -190,10 +198,14 @@ export const useMapData = () => {
     () =>
       groups.map((group, index) => ({
         ...group,
-        members: group.members.map((member) => ({
-          ...member,
-          name: nicknames[index]?.get(member.id) ?? member.name,
-        })),
+        members: group.members.map((member) => {
+          const nickname = nicknames[index]?.get(member.id);
+          return {
+            ...member,
+            name: nickname ?? member.name,
+            names: nickname ? [nickname, member.name] : [member.name],
+          };
+        }),
       })),
     [groups, nicknames],
   );
@@ -356,6 +368,9 @@ export const useMapData = () => {
     placeOf,
     placePins,
     places,
+    placesFailed: placeResults.failed,
+    placesFetching: placeResults.fetching,
+    retryPlaces: placeResults.retry,
     rows,
     shownGroups,
     status: tracking.status,

@@ -3,6 +3,37 @@ import { ownedDeviceName } from "./ownedDeviceName.ts";
 
 export type GroupHistoryItem = RouterOutputs["groupHistory"]["list"]["items"][number];
 
+export const historyFilters = [
+  { label: "All", category: null, empty: "Nothing has happened in the last 14 days." },
+  {
+    label: "Arrivals",
+    category: "arrivals",
+    empty: "No arrivals or departures in the last 14 days.",
+  },
+  { label: "Members", category: "members", empty: "No member changes in the last 14 days." },
+  { label: "Roles", category: "roles", empty: "No role changes in the last 14 days." },
+  { label: "Group", category: "group", empty: "No group changes in the last 14 days." },
+  { label: "Places", category: "places", empty: "No place changes in the last 14 days." },
+] as const;
+
+export type HistoryCategory = (typeof historyFilters)[number]["category"];
+
+export const mergeHistoryItems = <S extends { at: Date }, E extends { at: Date }>({
+  extraItems,
+  hasOlder,
+  serverItems,
+}: {
+  extraItems: readonly E[];
+  hasOlder: boolean;
+  serverItems: readonly S[];
+}) => {
+  const oldestShown = hasOlder ? serverItems.at(-1)?.at.getTime() : undefined;
+  return [
+    ...serverItems,
+    ...extraItems.filter((item) => oldestShown === undefined || item.at.getTime() >= oldestShown),
+  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+};
+
 export const groupByDay = <T extends { at: Date }>({
   items,
   now,

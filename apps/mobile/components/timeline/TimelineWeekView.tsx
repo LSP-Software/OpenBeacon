@@ -2,7 +2,7 @@ import type { DriveRecord } from "@openbeacon/encryption";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import type { useGroupDrives } from "../../hooks/useGroupDrives.ts";
-import type { LoadedDrive } from "../../lib/driveLoad.ts";
+import type { LoadedDrive } from "@openbeacon/client-core/driveLoad.ts";
 import type { DistanceUnit, SpeedUnit } from "@openbeacon/client-core/units.ts";
 import { driverWeekOf, weeklyDrivingReport } from "../../lib/weeklyDrivingReport.ts";
 import { Text } from "../ui/Text.tsx";

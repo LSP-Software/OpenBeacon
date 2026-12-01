@@ -1,6 +1,6 @@
 import type { DriveRecord } from "@openbeacon/encryption";
-import { formatDriveDuration } from "./driveFormat.ts";
-import { driveKey } from "./driveLoad.ts";
+import { formatDriveDuration } from "@openbeacon/client-core/driveHistory.ts";
+import { driveKey } from "@openbeacon/client-core/driveLoad.ts";
 import {
   type DistanceUnit,
   formatDistance,

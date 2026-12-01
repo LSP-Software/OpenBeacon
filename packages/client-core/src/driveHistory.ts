@@ -1,11 +1,12 @@
 import type { DriveRecord } from "@openbeacon/encryption";
-import { formatDriveDuration } from "./driveFormat.ts";
-import {
-  type DistanceUnit,
-  formatDistance,
-  formatSpeed,
-  type SpeedUnit,
-} from "@openbeacon/client-core/units.ts";
+import { type DistanceUnit, formatDistance, formatSpeed, type SpeedUnit } from "./units.ts";
+
+export const formatDriveDuration = (seconds: number) => {
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};
 
 export const driveHistoryItems = ({
   drives,

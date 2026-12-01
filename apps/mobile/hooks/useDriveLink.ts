@@ -1,6 +1,6 @@
 import type { DriveRecord } from "@openbeacon/encryption";
 import { useEffect, useRef, useState } from "react";
-import { driveKey, type LoadedDrive } from "../lib/driveLoad.ts";
+import { driveKey, type LoadedDrive } from "@openbeacon/client-core/driveLoad.ts";
 
 export const useDriveLink = ({
   drives,

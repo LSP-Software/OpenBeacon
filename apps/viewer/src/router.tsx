@@ -5,7 +5,8 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { AppFrame } from "./components/AppFrame.tsx";
-import { Panel } from "./components/Panel.tsx";
+import { HistoryPanel } from "./components/HistoryPanel.tsx";
+import { PlacesPanel } from "./components/PlacesPanel.tsx";
 import { SettingsPanel } from "./components/SettingsPanel.tsx";
 
 const rootRoute = createRootRoute({ component: AppFrame });
@@ -15,12 +16,12 @@ const routeTree = rootRoute.addChildren([
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/places",
-    component: () => <Panel title="Places" side="left" />,
+    component: PlacesPanel,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/history",
-    component: () => <Panel title="History" side="left" wide />,
+    component: HistoryPanel,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPanel }),
 ]);

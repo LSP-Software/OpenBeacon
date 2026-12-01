@@ -1,4 +1,10 @@
-import type { CrashAlertMessage } from "@openbeacon/encryption";
+import type { RouterOutputs } from "@openbeacon/api";
+import {
+  type CrashAlertMessage,
+  type EpochKeyMaterial,
+  openCrashAlert,
+} from "@openbeacon/encryption";
+import { tryCatch } from "@openbeacon/shared";
 
 export type CrashIncident = {
   key: string;
@@ -184,3 +190,56 @@ export const crashFocusSpot = (incident: CrashIncident, person: { timestamp: str
   person.timestamp !== null && Date.parse(person.timestamp) >= incident.crash.time
     ? null
     : { latitude: incident.crash.latitude, longitude: incident.crash.longitude };
+
+export const openCrashAlerts = async ({
+  alerts,
+  resolveEpochKey,
+}: {
+  alerts: readonly RouterOutputs["crashAlerts"]["group"]["alerts"][number][];
+  resolveEpochKey: (input: {
+    epochId: string;
+    groupId: string;
+  }) => Promise<EpochKeyMaterial | null>;
+}) => {
+  const keys = new Map<string, Promise<EpochKeyMaterial | null>>();
+  const opened: {
+    deviceName: string;
+    groupId: string;
+    message: CrashAlertMessage;
+    receivedAt: number;
+    userId: string;
+  }[] = [];
+  const keyMissedAt: number[] = [];
+  for (const alert of alerts) {
+    const cacheKey = `${alert.groupId}|${alert.epochId}`;
+    const pending =
+      keys.get(cacheKey) ?? resolveEpochKey({ epochId: alert.epochId, groupId: alert.groupId });
+    keys.set(cacheKey, pending);
+    const epochKey = await tryCatch(pending);
+    if (!epochKey.data) {
+      keyMissedAt.push(new Date(alert.receivedAt).getTime());
+      continue;
+    }
+    const key = epochKey.data;
+    const message = await tryCatch(
+      Promise.resolve().then(() =>
+        openCrashAlert({
+          epochId: alert.epochId,
+          epochKey: key,
+          groupId: alert.groupId,
+          sealed: alert,
+          senderDeviceId: alert.senderDeviceId,
+        }),
+      ),
+    );
+    if (message.error) continue;
+    opened.push({
+      deviceName: alert.deviceName,
+      groupId: alert.groupId,
+      message: message.data,
+      receivedAt: new Date(alert.receivedAt).getTime(),
+      userId: alert.senderUserId,
+    });
+  }
+  return { keyMissedAt, opened };
+};

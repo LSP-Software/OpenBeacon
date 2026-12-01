@@ -5,7 +5,7 @@ import {
   markPassengerDrive,
   sealDriveRecord,
 } from "@openbeacon/encryption";
-import type { RouterInputs, RouterOutputs } from "./api.ts";
+import type { RouterInputs, RouterOutputs } from "@openbeacon/api";
 import { createDriveCache, loadGroupDrives, refreshGroupDrives } from "./driveLoad.ts";
 
 type DrivesPage = RouterOutputs["groupTracking"]["drives"];

@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import type { CrashAlertMessage } from "@openbeacon/encryption";
+import {
+  type CrashAlertMessage,
+  generateGroupEpochKey,
+  sealCrashAlert,
+} from "@openbeacon/encryption";
 import {
   activeCrashFor,
   crashFocusSpot,
   crashHistoryItems,
   describeCrashNotice,
   emptyCrashInbox,
+  openCrashAlerts,
   receiveCrashAlerts,
 } from "./crashAlertInbox.ts";
 
@@ -256,5 +261,66 @@ describe("crashFocusSpot", () => {
       latitude: 51.65,
       longitude: -0.2,
     });
+  });
+});
+
+describe("openCrashAlerts", () => {
+  const epochKey = generateGroupEpochKey();
+  const sealed = ({ groupId, messageId }: { groupId: string; messageId: string }) => ({
+    ...sealCrashAlert({
+      epochId: "epoch-1",
+      epochKey,
+      groupId: "family",
+      message: crash({ messageId, alertId: messageId }),
+      senderDeviceId: "sam-phone",
+    }),
+    id: `row-${messageId}`,
+    groupId,
+    epochId: "epoch-1",
+    senderUserId: "sam",
+    senderDeviceId: "sam-phone",
+    deviceName: "Sam's Phone",
+    receivedAt: new Date(crashAt + minute),
+  });
+
+  test("opens alerts sealed for the group with the epoch key, asking for each key once", async () => {
+    const asked: string[] = [];
+    const result = await openCrashAlerts({
+      alerts: [
+        sealed({ groupId: "family", messageId: "a".repeat(32) }),
+        sealed({ groupId: "family", messageId: "b".repeat(32) }),
+      ],
+      resolveEpochKey: async ({ epochId, groupId }) => {
+        asked.push(`${groupId}:${epochId}`);
+        return epochKey;
+      },
+    });
+    expect(asked).toEqual(["family:epoch-1"]);
+    expect(result.keyMissedAt).toEqual([]);
+    expect(result.opened).toMatchObject([
+      { deviceName: "Sam's Phone", groupId: "family", userId: "sam", receivedAt: crashAt + minute },
+      { groupId: "family", userId: "sam" },
+    ]);
+    expect(result.opened[0]?.message.messageId).toBe("a".repeat(32));
+  });
+
+  test("skips an alert stored under another group, and notes alerts whose key can't be read", async () => {
+    const moved = await openCrashAlerts({
+      alerts: [sealed({ groupId: "work", messageId: "a".repeat(32) })],
+      resolveEpochKey: async () => epochKey,
+    });
+    expect(moved).toEqual({ keyMissedAt: [], opened: [] });
+
+    const missing = await openCrashAlerts({
+      alerts: [sealed({ groupId: "family", messageId: "a".repeat(32) })],
+      resolveEpochKey: async () => null,
+    });
+    expect(missing).toEqual({ keyMissedAt: [crashAt + minute], opened: [] });
+
+    const failing = await openCrashAlerts({
+      alerts: [sealed({ groupId: "family", messageId: "a".repeat(32) })],
+      resolveEpochKey: () => Promise.reject(new Error("offline")),
+    });
+    expect(failing).toEqual({ keyMissedAt: [crashAt + minute], opened: [] });
   });
 });

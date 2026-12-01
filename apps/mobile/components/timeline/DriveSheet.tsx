@@ -14,11 +14,8 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Alert } from "../../lib/alert.ts";
-import {
-  formatDriveDuration,
-  drivingEventLines,
-  drivingScoreReason,
-} from "../../lib/driveFormat.ts";
+import { drivingEventLines, drivingScoreReason } from "../../lib/driveFormat.ts";
+import { formatDriveDuration } from "@openbeacon/client-core/driveHistory.ts";
 import { drivingScore, drivingScoreCostLabel } from "../../lib/drivingScore.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 import {

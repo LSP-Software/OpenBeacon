@@ -47,6 +47,19 @@ export const useDayClock = (now: number) => {
     [backToNow, todayStart],
   );
 
+  const showTime = useCallback(
+    (value: number) => {
+      setPlaying(false);
+      if (value >= Date.now()) {
+        backToNow();
+        return;
+      }
+      setDayStart(value >= todayStart ? null : localDayOf(value).start);
+      setTime(value);
+    },
+    [backToNow, todayStart],
+  );
+
   const timeRef = useRef<number | "start" | null>(time);
   timeRef.current = time;
   useEffect(() => {
@@ -91,6 +104,7 @@ export const useDayClock = (now: number) => {
     setPlaying,
     setSpeed,
     showDay,
+    showTime,
     speed,
     time,
   };

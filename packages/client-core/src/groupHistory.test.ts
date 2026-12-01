@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { describeGroupEvent, describePlaceVisit, groupByDay } from "./groupHistory.ts";
+import {
+  describeGroupEvent,
+  describePlaceVisit,
+  groupByDay,
+  mergeHistoryItems,
+} from "./groupHistory.ts";
 
 type GroupEvent = Parameters<typeof describeGroupEvent>[0]["event"];
 
@@ -180,5 +185,29 @@ describe("place visit wording", () => {
     expect(
       describePlaceVisit({ visit: visit("LEAVE", "me"), ownerNames: ["Sam"], userId: "me" }),
     ).toEqual({ arrived: false, device: "Your Pixel", action: "left" });
+  });
+});
+
+describe("merging server history with this phone's Drives and Crash alerts", () => {
+  const at = (iso: string) => new Date(iso);
+  const serverItems = [
+    { id: "s1", at: at("2026-11-30T15:00:00Z") },
+    { id: "s2", at: at("2026-11-30T10:00:00Z") },
+  ];
+  const extraItems = [
+    { id: "drive", at: at("2026-11-30T12:00:00Z") },
+    { id: "crash", at: at("2026-11-30T09:00:00Z") },
+  ];
+
+  test("sorts everything newest first when the server has nothing older", () => {
+    expect(
+      mergeHistoryItems({ extraItems, hasOlder: false, serverItems }).map((item) => item.id),
+    ).toEqual(["s1", "drive", "s2", "crash"]);
+  });
+
+  test("holds back items older than the last server item until older history loads", () => {
+    expect(
+      mergeHistoryItems({ extraItems, hasOlder: true, serverItems }).map((item) => item.id),
+    ).toEqual(["s1", "drive", "s2"]);
   });
 });

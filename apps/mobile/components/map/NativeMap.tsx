@@ -56,7 +56,7 @@ import { useLiveMapCamera } from "./useLiveMapCamera.ts";
 import { useLiveMapPinGroups } from "./useLiveMapPinGroups.ts";
 import { useLiveMapPinGlides } from "./useLiveMapPinGlides.ts";
 import { useNativeMapStyle } from "./useNativeMapStyle.ts";
-import { type CrashIncident, crashFocusSpot } from "../../lib/crashAlertInbox.ts";
+import { type CrashIncident, crashFocusSpot } from "@openbeacon/client-core/crashAlertInbox.ts";
 
 export const NativeMap = ({
   awaitingLiveSelfFix = false,

@@ -1,9 +1,12 @@
+import { type MapPlace, zoomToFitPlace } from "@openbeacon/client-core/places.ts";
 import { timelinePlayStart } from "@openbeacon/client-core/timeline.ts";
-import { Link, Outlet, useLocation } from "@tanstack/react-router";
+import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { LngLatBounds, type Map as MapLibreMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type DayRow, useDayRows } from "../dayBoard.ts";
 import { useDayClock } from "../dayClock.ts";
+import { useEscape } from "../escape.ts";
+import { FrameContext, placeKey } from "../frame.tsx";
 import { useMapData } from "../mapData.ts";
 import { updateSettings, useSettings } from "../settings.ts";
 import { firstLocatedStart, personAt } from "../timelineDay.ts";
@@ -12,6 +15,7 @@ import { DayPicker } from "./DayPicker.tsx";
 import { GroupsMenu } from "./GroupsMenu.tsx";
 import { SettingsIcon } from "./icons.tsx";
 import { LiveMap, MapControls } from "./LiveMap.tsx";
+import { PlaceCircleLayer } from "./PlaceCircleLayer.tsx";
 
 const sectionClass = "py-2 font-medium text-secondary-text";
 const activeSection = {
@@ -27,6 +31,7 @@ const subscribeToWidth = (listener: () => void) => {
 
 export const AppFrame = () => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const settingsOpen = pathname === "/settings";
   const settings = useSettings();
   const phone = useSyncExternalStore(subscribeToWidth, () => matchMedia(phoneQuery).matches);
@@ -34,6 +39,7 @@ export const AppFrame = () => {
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [boardHeight, setBoardHeight] = useState(0);
+  const [selectedPlace, setSelectedPlace] = useState<{ key: string; onMap: boolean } | null>(null);
   const pausedDeviceIds = useMemo(
     () =>
       new Set(
@@ -77,6 +83,7 @@ export const AppFrame = () => {
 
   const select = (userId: string | null) => {
     setSelectedUserId(userId);
+    if (userId === null && pathname === "/") setSelectedPlace(null);
     const row = userId ? board.rows.get(userId) : undefined;
     centreOn(
       clock.live || !row
@@ -163,6 +170,36 @@ export const AppFrame = () => {
       }),
     );
   };
+  const placePin = selectedPlace
+    ? (data.placePins.find((place) => placeKey(place) === selectedPlace.key) ?? null)
+    : null;
+
+  useEffect(() => {
+    if (pathname === "/places") return;
+    setSelectedPlace((current) => (current?.onMap && pathname === "/" ? current : null));
+  }, [pathname]);
+  useEscape(selectedPlace !== null && pathname === "/", () => setSelectedPlace(null));
+
+  const showPlace = (place: MapPlace) => {
+    setSelectedPlace({ key: placeKey(place), onMap: phone });
+    if (phone) void navigate({ to: "/" });
+    map?.easeTo({
+      center: [place.longitude, place.latitude],
+      zoom: zoomToFitPlace({
+        diameterPixels: 240,
+        latitude: place.latitude,
+        radiusMeters: place.radiusMeters,
+      }),
+      padding: { bottom: boardHeight, left: phone ? 0 : 372, right: 0, top: 0 },
+    });
+  };
+
+  const showDrive = ({ senderUserId, start }: { senderUserId: string; start: number }) => {
+    setSelectedUserId(senderUserId);
+    clock.showTime(start);
+    void navigate({ to: "/" });
+  };
+
   const onMap = useCallback((next: MapLibreMap | null) => setMap(next), []);
   const waiting = data.status.connection === "failing" || data.status.membership === "failed";
 
@@ -228,7 +265,17 @@ export const AppFrame = () => {
         stops={shownRows.flatMap((row) => row.stops)}
         time={time}
       />
-      <Outlet />
+      {map ? <PlaceCircleLayer map={map} place={placePin} /> : null}
+      <FrameContext
+        value={{
+          data,
+          selectedPlaceKey: selectedPlace?.key ?? null,
+          showDrive,
+          showPlace,
+        }}
+      >
+        <Outlet />
+      </FrameContext>
     </div>
   );
 };
