@@ -142,8 +142,8 @@ export const SignIn = ({
         <span>
           <b className="block text-base font-semibold">This is a shared computer</b>
           <span className="block text-secondary-text">
-            Keeps your keys in this tab only and signs out when you close it. To be sure, sign out
-            in Settings before you go.
+            Keeps your keys in this tab only and signs out when you close it, or after 12 hours. To
+            be sure, sign out in Settings before you go.
           </span>
         </span>
       </label>

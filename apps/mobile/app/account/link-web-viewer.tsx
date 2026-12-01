@@ -227,7 +227,7 @@ const LinkWebViewerScreen = () => {
             </Text>
             <Text className="text-secondary px-1 text-[15px] leading-5">
               It will see everything this {thisDeviceNoun()} can see, including location history,
-              for 30 days. You can sign it out in Devices at any time.
+              for up to 30 days. You can sign it out in Devices at any time.
             </Text>
             <Text className="text-secondary px-1 text-[15px] leading-5">
               Only link a web viewer you opened yourself at{" "}
