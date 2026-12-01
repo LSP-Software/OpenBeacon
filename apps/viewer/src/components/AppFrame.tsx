@@ -254,7 +254,17 @@ export const AppFrame = () => {
     });
   };
 
+  const dismissPopup = (incident: CrashIncident) =>
+    updateSettings({
+      dismissedCrashAlerts: dismissCrash({
+        crashes,
+        dismissed: settings.dismissedCrashAlerts,
+        key: incident.key,
+      }),
+    });
+
   const showCrash = (incident: CrashIncident) => {
+    dismissPopup(incident);
     clock.backToNow();
     setSelectedUserId(incident.userId);
     if (phone) void navigate({ to: "/" });
@@ -350,15 +360,7 @@ export const AppFrame = () => {
         crashes={popups}
         nameOf={nameOf}
         now={data.now}
-        onDismiss={(incident) =>
-          updateSettings({
-            dismissedCrashAlerts: dismissCrash({
-              crashes,
-              dismissed: settings.dismissedCrashAlerts,
-              key: incident.key,
-            }),
-          })
-        }
+        onDismiss={dismissPopup}
         onShow={showCrash}
       />
     </div>

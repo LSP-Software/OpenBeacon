@@ -113,7 +113,7 @@ export const CrashAlerts = ({
   onShow: (incident: CrashIncident) => void;
 }) =>
   crashes.length === 0 ? null : (
-    <div className="pointer-events-none absolute top-[116px] right-16 left-3 flex max-h-[calc(100%-132px)] flex-col gap-2 overflow-y-auto wide:top-[76px] wide:right-auto wide:left-1/2 wide:w-[400px] wide:-translate-x-1/2">
+    <div className="pointer-events-none absolute top-[116px] right-16 left-3 flex max-h-[calc(100%-132px)] flex-col gap-2 overflow-y-auto wide:top-[76px] wide:right-auto wide:left-4 wide:w-[380px]">
       {crashes.map((incident) => (
         <CrashPopup
           key={incident.key}
