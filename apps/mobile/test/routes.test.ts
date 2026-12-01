@@ -112,3 +112,21 @@ test("the Google deletion callback never reaches the router", async () => {
   expect(await redirectSystemPath({ path: link, initial: false })).toBeNull();
   expect(await redirectSystemPath({ path: link, initial: true })).toBe("/");
 });
+
+test("links from outside the app never open a scanner that hands over keys", async () => {
+  for (const link of [
+    "openbeacon:///account/link-web-viewer",
+    "openbeacon://account/link-web-viewer",
+    "OPENBEACON:///Account/Link-Web-Viewer?x=1",
+    "/account/link-web-viewer",
+    "openbeacon:///account/add-device",
+    "https://openbeacon.net/account/add-device#scan",
+  ]) {
+    expect(await redirectSystemPath({ path: link, initial: false })).toBe("/account/devices");
+    expect(await redirectSystemPath({ path: link, initial: true })).toBe("/account/devices");
+  }
+  expect(screenFor("/account/devices")).toBe("account/devices");
+  expect(await redirectSystemPath({ path: "openbeacon:///account/devices", initial: false })).toBe(
+    "openbeacon:///account/devices",
+  );
+});

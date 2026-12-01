@@ -183,6 +183,10 @@ const LinkWebViewerScreen = () => {
               It will see everything this {thisDeviceNoun()} can see, including location history,
               for 30 days. You can sign it out in Devices at any time.
             </Text>
+            <Text className="text-secondary px-1 text-[15px] leading-5">
+              Only link a web viewer you opened yourself at{" "}
+              <Text className="text-foreground font-semibold">{address.data}</Text>.
+            </Text>
             <Button onPress={approve} loading={step === "approving"}>
               <Text>Link</Text>
             </Button>

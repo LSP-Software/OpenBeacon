@@ -130,3 +130,12 @@ test("a code from a newer web viewer asks for an app update", async () => {
   expect(rendered()).not.toContain("That isn’t a web viewer code.");
   expect(rendered()).toContain("Scan again");
 });
+
+test("the confirm step says to link only a web viewer opened at the shown address", async () => {
+  await openScanner();
+
+  await act(async () => scan?.({ data: createViewerLinkRequest({ server }).code }));
+
+  expect(rendered()).toContain("Only link a web viewer you opened yourself at");
+  expect(rendered()).toContain("viewer.openbeacon.net");
+});
