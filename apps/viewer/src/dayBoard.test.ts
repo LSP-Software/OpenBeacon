@@ -92,10 +92,10 @@ const daysFor = (
   windowStart: new Date(day.start - 14 * 24 * HOUR),
 });
 
-const loadedFor = (userIds: string[]) => ({
+const loadedFor = (userIds: string[], hours = [8, 9, 10]) => ({
   devices: userIds.map((userId) => ({
     deviceId: `${userId}-phone`,
-    points: [8, 9, 10].map((hour) => ({
+    points: hours.map((hour) => ({
       ...home,
       accuracy: 5,
       battery: null,
@@ -169,6 +169,27 @@ describe("day board rows", () => {
       ]),
     });
     expect(rows.get("bob")?.historyStart).toBe(day.start - 14 * 24 * HOUR);
+    expect(rows.get("bob")?.places.map((item) => item.name)).toEqual(["Home"]);
+  });
+
+  test("take a person whose whole day two groups cover from the group with more of it", () => {
+    historyDays.set(
+      "football",
+      daysFor([{ firstHour: dayHour - 24 * 20, points: 1, userId: "bob" }]),
+    );
+    historyDays.set("family", daysFor([{ firstHour: dayHour - 24, points: 3, userId: "bob" }]));
+    loadedDays.set("football", loadedFor(["bob"], [8]));
+    loadedDays.set("family", loadedFor(["bob"]));
+    const { rows } = rowsFor({
+      groups: [
+        { id: "football", members: [{ userId: "bob" }] },
+        { id: "family", members: [{ userId: "bob" }] },
+      ],
+      places: new Map([
+        ["football", [place("pitch", "Football pitch")]],
+        ["family", [place("home", "Home")]],
+      ]),
+    });
     expect(rows.get("bob")?.places.map((item) => item.name)).toEqual(["Home"]);
   });
 

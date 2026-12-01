@@ -167,12 +167,15 @@ export const useDayRows = ({
         if (!picked) continue;
         const { historyStart, pointCount, segments } = picked.selected;
         const current = found.get(member.userId);
-        if (
-          current &&
-          (current.row.historyStart < historyStart ||
-            (current.row.historyStart === historyStart && current.pointCount >= pointCount))
-        )
-          continue;
+        if (current) {
+          const shownFrom = Math.max(historyStart, day.start);
+          const currentShownFrom = Math.max(current.row.historyStart, day.start);
+          if (
+            currentShownFrom < shownFrom ||
+            (currentShownFrom === shownFrom && current.pointCount >= pointCount)
+          )
+            continue;
+        }
         const stats = timelineDayStats({ places: groupPlaces, segments });
         found.set(member.userId, {
           pointCount,
