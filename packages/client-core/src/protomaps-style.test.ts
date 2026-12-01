@@ -91,6 +91,23 @@ describe("getProtomapsMapStyle", () => {
       ]);
     },
   );
+
+  test("attribution links open in a new tab without telling the site where they came from", () => {
+    const links = [
+      ...getProtomapsMapStyle(
+        "light",
+        "tiles",
+        "assets",
+        true,
+      ).sources.protomaps.attribution.matchAll(/<a\b[^>]*>/g),
+    ].map(([tag]) => tag);
+
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toContain('target="_blank"');
+      expect(link).toContain('rel="noopener noreferrer"');
+    }
+  });
 });
 
 describe("dark map labels", () => {

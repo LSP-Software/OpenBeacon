@@ -164,7 +164,7 @@ export const getProtomapsMapStyle = (
     protomaps: {
       type: "vector" as const,
       attribution:
-        '<a href="https://github.com/protomaps/basemaps">Protomaps</a> © <a href="https://osm.org/copyright">OpenStreetMap</a>',
+        '<a href="https://github.com/protomaps/basemaps" target="_blank" rel="noopener noreferrer">Protomaps</a> © <a href="https://osm.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
       url: `pmtiles://${pmtilesUrl}`,
     },
   },
