@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import {
   encryptImage,
   encryptImageKey,
@@ -8,13 +8,7 @@ import {
   type ImageKeyMaterial,
   type ImagePurpose,
 } from "@openbeacon/encryption";
-
-mock.module("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: {} }));
-mock.module("./storage.ts", () => ({ storage: {} }));
-mock.module("./currentServer.ts", () => ({ getBaseUrl: () => "https://api.example" }));
-
-const { createImageDecryptor, ImageGoneError, imageKeySources } =
-  await import("./imageDecryptor.ts");
+import { createImageDecryptor, ImageGoneError, imageKeySources } from "./imageDecryptor.ts";
 
 const alice = "user-alice";
 const bob = "user-bob";
