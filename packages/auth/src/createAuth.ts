@@ -97,6 +97,8 @@ export const createAuth = ({
             ? await db.session.findUnique({ where: { token }, select: { kind: true } })
             : null;
           if (session && session.kind !== SessionKind.PHONE) {
+            if (ctx.path === "/get-session")
+              return { context: { headers: new Headers({ cookie: "" }) } };
             throw new APIError("FORBIDDEN", { message: "A web viewer can only read." });
           }
         }

@@ -249,8 +249,22 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Viewer sessions"
   test("can't use better-auth to change the account, only to sign out", async () => {
     const account = await createAccount();
 
+    const asSignedOut = await auth.handler(new Request(`${authUrl}/get-session`));
+    const asViewer = await auth.handler(
+      new Request(`${authUrl}/get-session`, { headers: { cookie: account.viewer.cookie } }),
+    );
+    expect({
+      status: asViewer.status,
+      headers: [...asViewer.headers],
+      body: await asViewer.json(),
+    }).toEqual({
+      status: asSignedOut.status,
+      headers: [...asSignedOut.headers],
+      body: await asSignedOut.json(),
+    });
+    expect((await readGroupMap(account)).error).toBeNull();
+
     for (const [path, method] of [
-      ["/get-session", "GET"],
       ["/change-password", "POST"],
       ["/sign-in/email", "POST"],
     ] as const) {
