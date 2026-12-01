@@ -21,6 +21,7 @@ Start with [Quick start with Docker](https://docs.openbeacon.net/docs/self-host/
 
 ## Links
 
+- [Website](https://openbeacon.net)
 - [Source code on GitHub](https://github.com/LSP-Software/OpenBeacon)
 - [Docs](https://docs.openbeacon.net)
 - [Licence: AGPL-3.0 with the Commons Clause](https://github.com/LSP-Software/OpenBeacon/blob/main/LICENSE.md)

@@ -208,3 +208,8 @@ jobs:
             echo
             echo "latest-stable now points at ${VERSION}. Next, run the Deploy to Coolify workflow."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  descriptions:
+    needs: release
+    uses: ./.github/workflows/dockerhub-descriptions.yml
+    secrets: inherit
