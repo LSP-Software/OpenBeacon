@@ -5,6 +5,7 @@ import type { KeyStore, ViewerKeys } from "./keyStore.ts";
 
 const LINK_KEY = "openbeacon.viewer.link";
 const SIGN_OUT_KEY = "openbeacon.viewer.signOutPending";
+const SIGN_OUT_FAILED_KEY = "openbeacon.viewer.signOutFailed";
 
 const announcementSchema = z.object({
   kind: z.enum(["linked", "ended"]),
@@ -25,6 +26,7 @@ export const createViewerSession = ({
   let keys: ViewerKeys | null = null;
   let closeSignOut: { linkId: string; server: string } | null = null;
   let ending: Promise<ViewerKeys | null> | null = null;
+  let cookieWork: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
 
   const publish = () => {
@@ -36,21 +38,40 @@ export const createViewerSession = ({
     return current === null || current === linkId;
   };
 
+  const inTurn = <T>(work: () => Promise<T>) => {
+    const turn = cookieWork.then(work);
+    cookieWork = turn.catch(() => undefined);
+    return turn;
+  };
+
   const settle = (linkId: string) => {
-    if (storage.getItem(SIGN_OUT_KEY) === linkId) storage.removeItem(SIGN_OUT_KEY);
+    for (const key of [SIGN_OUT_KEY, SIGN_OUT_FAILED_KEY]) {
+      if (storage.getItem(key) === linkId) storage.removeItem(key);
+    }
     if (closeSignOut?.linkId === linkId) closeSignOut = null;
     publish();
   };
 
-  const signOut = async ({ linkId, server }: { linkId: string; server: string }) => {
+  const signOut = ({ linkId, server }: { linkId: string; server: string }) => {
     if (!isCurrent(linkId)) {
       settle(linkId);
-      return;
+      return Promise.resolve();
     }
     storage.setItem(SIGN_OUT_KEY, linkId);
     publish();
-    const response = await tryCatch(signOutViewerSession(server));
-    if (response.data && (response.data.ok || response.data.status === 401)) settle(linkId);
+    return inTurn(async () => {
+      if (!isCurrent(linkId)) {
+        settle(linkId);
+        return;
+      }
+      const response = await tryCatch(signOutViewerSession(server));
+      if (response.data && (response.data.ok || response.data.status === 401)) {
+        settle(linkId);
+      } else if (storage.getItem(SIGN_OUT_KEY) === linkId) {
+        storage.setItem(SIGN_OUT_FAILED_KEY, linkId);
+        publish();
+      }
+    });
   };
 
   const drop = async (link: ViewerKeys) => {
@@ -62,6 +83,7 @@ export const createViewerSession = ({
   const markLinked = (link: { linkId: string; server: string; sharedComputer: boolean }) => {
     storage.setItem(LINK_KEY, link.linkId);
     storage.removeItem(SIGN_OUT_KEY);
+    storage.removeItem(SIGN_OUT_FAILED_KEY);
     closeSignOut = link.sharedComputer ? { linkId: link.linkId, server: link.server } : null;
     publish();
   };
@@ -70,7 +92,7 @@ export const createViewerSession = ({
     const link = keys;
     if (!link) return null;
     const current = isCurrent(link.linkId);
-    if (current && needsSignOut) await signOut(link);
+    if (current && needsSignOut) void signOut(link);
     else settle(link.linkId);
     await drop(link);
     if (current) {
@@ -90,6 +112,12 @@ export const createViewerSession = ({
       if (keys) void drop(keys);
       return true;
     },
+    collect: (run: () => Promise<ViewerKeys | null>) =>
+      inTurn(async () => {
+        const found = await run();
+        if (found) markLinked(found);
+        return found;
+      }),
     end: (options: { signOut: boolean }) => {
       ending ??= endLink(options).finally(() => {
         ending = null;
@@ -124,9 +152,10 @@ export const createViewerSession = ({
       const pending = storage.getItem(SIGN_OUT_KEY);
       if (pending) await signOut({ linkId: pending, server });
     },
-    signOutPending: () => {
+    signOutState: () => {
       const pending = storage.getItem(SIGN_OUT_KEY);
-      return pending !== null && isCurrent(pending);
+      if (pending === null || !isCurrent(pending)) return "none";
+      return storage.getItem(SIGN_OUT_FAILED_KEY) === pending ? "failed" : "pending";
     },
     storedKeys: async () => {
       const stored = await tryCatch(keyStore.load());

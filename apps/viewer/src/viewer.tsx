@@ -111,10 +111,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   const [compatibility, setCompatibility] = useState<Exclude<ViewerCompatibility, "ok"> | null>(
     null,
   );
-  const signOutPending = useSyncExternalStore(
-    viewerSession.subscribe,
-    viewerSession.signOutPending,
-  );
+  const signOutState = useSyncExternalStore(viewerSession.subscribe, viewerSession.signOutState);
   useTheme();
 
   const relink = useCallback(async (error?: unknown) => {
@@ -266,10 +263,10 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
   }, [config, showStoredKeys]);
 
   useEffect(() => {
-    if (!config || !signOutPending) return;
+    if (!config || signOutState === "none") return;
     const timer = setInterval(() => void viewerSession.retryPendingSignOut(config.server), 60_000);
     return () => clearInterval(timer);
-  }, [config, signOutPending]);
+  }, [config, signOutState]);
 
   const signOut = useCallback(() => relink(), [relink]);
 
@@ -329,6 +326,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
     return (
       <SignIn
         again={state.again}
+        collect={viewerSession.collect}
         config={config}
         onCompatibility={setCompatibility}
         onLinked={(linked) => {
@@ -338,7 +336,7 @@ export const Viewer = ({ children }: { children: React.ReactNode }) => {
           })();
         }}
         onUnusableLink={(linkId) => viewerSession.unusable({ linkId, server: config.server })}
-        signOutPending={signOutPending}
+        signOutState={signOutState}
       />
     );
   }

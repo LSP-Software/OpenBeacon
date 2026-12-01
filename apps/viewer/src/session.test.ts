@@ -115,10 +115,10 @@ describe("closing a shared-computer tab", () => {
     tab.session.closeTab();
 
     const nextVisit = browser.openTab();
-    expect(nextVisit.session.signOutPending()).toBe(true);
+    expect(nextVisit.session.signOutState()).toBe("pending");
     await nextVisit.session.retryPendingSignOut(server);
 
-    expect(nextVisit.session.signOutPending()).toBe(false);
+    expect(nextVisit.session.signOutState()).toBe("none");
     expect(requests.map(({ init }) => init?.mode)).toEqual(["no-cors", undefined]);
   });
 
@@ -157,12 +157,13 @@ describe("signing out", () => {
     answer = failure;
 
     await tab.session.end({ signOut: true });
+    await tick();
 
-    expect(tab.session.signOutPending()).toBe(true);
+    expect(tab.session.signOutState()).toBe("failed");
     expect(await createKeyStore({ indexedDB: browser.indexedDB }).load()).toBeNull();
     answer = async () => new Response(null, { status: 200 });
     await tab.session.retryPendingSignOut(server);
-    expect(tab.session.signOutPending()).toBe(false);
+    expect(tab.session.signOutState()).toBe("none");
     expect(requests).toHaveLength(2);
   });
 
@@ -173,8 +174,9 @@ describe("signing out", () => {
     answer = async () => new Response(null, { status: 401 });
 
     await tab.session.end({ signOut: true });
+    await tick();
 
-    expect(tab.session.signOutPending()).toBe(false);
+    expect(tab.session.signOutState()).toBe("none");
   });
 
   test("a session the server already ended isn't signed out again", async () => {
@@ -208,11 +210,12 @@ describe("signing out", () => {
     await tab.session.linked(keysFor("link-a"));
     answer = async () => new Response(null, { status: 502 });
     await tab.session.end({ signOut: true });
+    await tick();
 
     await tab.session.linked(keysFor("link-b"));
     await tab.session.retryPendingSignOut(server);
 
-    expect(tab.session.signOutPending()).toBe(false);
+    expect(tab.session.signOutState()).toBe("none");
     expect(requests).toHaveLength(1);
   });
 
@@ -223,7 +226,99 @@ describe("signing out", () => {
     await tab.session.unusable({ linkId: "link-a", server });
 
     expect(requests.map(({ url }) => url)).toEqual([signOutUrl]);
-    expect(tab.session.signOutPending()).toBe(false);
+    expect(tab.session.signOutState()).toBe("none");
+  });
+
+  test("drops the keys and tells the other tabs at once, without waiting for a slow server", async () => {
+    const browser = openBrowser();
+    const first = browser.openTab();
+    const second = browser.openTab();
+    await first.session.linked(keysFor("link-a"));
+    await tick();
+    const found = await second.session.storedKeys();
+    if (found) second.session.use(found);
+    answer = () => new Promise(() => {});
+
+    const ended = await Promise.race([
+      first.session.end({ signOut: true }),
+      new Promise((resolve) => setTimeout(() => resolve("still waiting"), 500)),
+    ]);
+    await tick();
+
+    expect(ended).toEqual(keysFor("link-a"));
+    expect(second.heard).toEqual(["reload", "reload"]);
+    expect(await createKeyStore({ indexedDB: browser.indexedDB }).load()).toBeNull();
+    expect(first.session.signOutState()).toBe("pending");
+  });
+
+  test("only says it couldn't finish after an attempt actually failed", async () => {
+    const browser = openBrowser();
+    const closing = browser.openTab();
+    const other = browser.openTab();
+    await closing.session.linked(keysFor("link-a", { sharedComputer: true }));
+
+    closing.session.closeTab();
+
+    expect(other.session.signOutState()).toBe("pending");
+    answer = async () => new Response(null, { status: 502 });
+    await other.session.retryPendingSignOut(server);
+    expect(other.session.signOutState()).toBe("failed");
+  });
+});
+
+describe("one tab's sign-outs and links", () => {
+  test("a link collected while a sign-out is on its way waits for its answer, so it can't clear the new cookie", async () => {
+    const browser = openBrowser();
+    const tab = browser.openTab();
+    await tab.session.linked(keysFor("link-a"));
+    const events: string[] = [];
+    let answerSignOut = () => {};
+    answer = () =>
+      new Promise((resolve) => {
+        events.push("sign-out sent");
+        answerSignOut = () => {
+          events.push("sign-out answered");
+          resolve(new Response(null, { status: 200 }));
+        };
+      });
+    await tab.session.end({ signOut: true });
+
+    const collecting = tab.session.collect(async () => {
+      events.push("collect sent");
+      return keysFor("link-b");
+    });
+    await tick();
+    answerSignOut();
+
+    expect(await collecting).toEqual(keysFor("link-b"));
+    expect(events).toEqual(["sign-out sent", "sign-out answered", "collect sent"]);
+  });
+
+  test("a sign-out retry waits for a collect on its way, then isn't sent once the new link is in", async () => {
+    const browser = openBrowser();
+    const tab = browser.openTab();
+    await tab.session.linked(keysFor("link-a"));
+    answer = async () => new Response(null, { status: 502 });
+    await tab.session.end({ signOut: true });
+    await tick();
+    requests = [];
+    let finishCollect = () => {};
+    const collecting = tab.session.collect(
+      () =>
+        new Promise((resolve) => {
+          finishCollect = () => resolve(keysFor("link-b"));
+        }),
+    );
+
+    const retrying = tab.session.retryPendingSignOut(server);
+    await tick();
+    const sentWhileCollecting = requests.length;
+    finishCollect();
+    await Promise.all([collecting, retrying]);
+
+    expect(sentWhileCollecting).toBe(0);
+    expect(requests).toEqual([]);
+    expect(tab.session.signOutState()).toBe("none");
   });
 });
 

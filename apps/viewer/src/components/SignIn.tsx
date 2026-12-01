@@ -14,18 +14,20 @@ const formatCountdown = (ms: number) => {
 
 export const SignIn = ({
   again,
+  collect,
   config,
   onCompatibility,
   onLinked,
   onUnusableLink,
-  signOutPending,
+  signOutState,
 }: {
   again: boolean;
+  collect: (run: () => Promise<ViewerKeys | null>) => Promise<ViewerKeys | null>;
   config: ViewerConfig;
   onCompatibility: (state: Exclude<ViewerCompatibility, "ok">) => void;
   onLinked: (keys: ViewerKeys) => void;
   onUnusableLink: (linkId: string) => Promise<void>;
-  signOutPending: boolean;
+  signOutState: "none" | "pending" | "failed";
 }) => {
   const [code, setCode] = useState(() => newLinkRequest(config.server));
   const [now, setNow] = useState(() => Date.now());
@@ -40,6 +42,8 @@ export const SignIn = ({
   onCompatibilityRef.current = onCompatibility;
   const onUnusableLinkRef = useRef(onUnusableLink);
   onUnusableLinkRef.current = onUnusableLink;
+  const collectRef = useRef(collect);
+  collectRef.current = collect;
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -50,12 +54,14 @@ export const SignIn = ({
     () =>
       pollForLink({
         collect: (request) =>
-          collectLink({
-            onCompatibility: (state) => onCompatibilityRef.current(state),
-            request,
-            server: config.server,
-            sharedComputer: sharedComputerRef.current,
-          }),
+          collectRef.current(() =>
+            collectLink({
+              onCompatibility: (state) => onCompatibilityRef.current(state),
+              request,
+              server: config.server,
+              sharedComputer: sharedComputerRef.current,
+            }),
+          ),
         first: firstCode.current,
         newCode: () => newLinkRequest(config.server),
         onCode: setCode,
@@ -87,12 +93,12 @@ export const SignIn = ({
       </DoorHeading>
       <Lede>
         {again
-          ? signOutPending
-            ? "Scan the code with your phone to carry on."
-            : "This web viewer was signed out. Scan the code with your phone to carry on."
+          ? signOutState === "none"
+            ? "This web viewer was signed out. Scan the code with your phone to carry on."
+            : "Scan the code with your phone to carry on."
           : "The web viewer shows everything your phone can see, including history, for 30 days. It can’t change anything."}
       </Lede>
-      {signOutPending ? (
+      {signOutState === "failed" ? (
         <p className="mt-4 text-destructive-text" role="alert">
           Couldn’t finish signing out. This web viewer will keep trying, or you can sign it out on
           your phone in Account, then Devices.
