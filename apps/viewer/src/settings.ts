@@ -11,6 +11,7 @@ const settingsSchema = z.object({
   hiddenGroups: z.array(z.string()).catch([]),
   mapLabels: z.boolean().catch(true),
   boardFolded: z.boolean().nullable().catch(null),
+  dismissedCrashAlerts: z.array(z.string()).catch([]),
 });
 
 export type ViewerSettings = z.infer<typeof settingsSchema>;
@@ -22,6 +23,7 @@ const defaults: ViewerSettings = {
   hiddenGroups: [],
   mapLabels: true,
   boardFolded: null,
+  dismissedCrashAlerts: [],
 };
 const listeners = new Set<() => void>();
 

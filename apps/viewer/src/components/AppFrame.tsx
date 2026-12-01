@@ -1,8 +1,10 @@
+import { type CrashIncident, crashFocusSpot } from "@openbeacon/client-core/crashAlertInbox.ts";
 import { type MapPlace, zoomToFitPlace } from "@openbeacon/client-core/places.ts";
 import { timelinePlayStart } from "@openbeacon/client-core/timeline.ts";
 import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { LngLatBounds, type Map as MapLibreMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { crashPopups, dismissCrash, useCrashes } from "../crashAlerts.ts";
 import { type DayRow, useDayRows } from "../dayBoard.ts";
 import { useDayClock } from "../dayClock.ts";
 import { useEscape } from "../escape.ts";
@@ -11,6 +13,8 @@ import { useMapData } from "../mapData.ts";
 import { updateSettings, useSettings } from "../settings.ts";
 import { fitPadding } from "../mapFit.ts";
 import { firstLocatedStart, peopleAt, personAt } from "../timelineDay.ts";
+import { useViewer } from "../viewer.tsx";
+import { CrashAlerts } from "./CrashAlerts.tsx";
 import { DayBoard } from "./DayBoard.tsx";
 import { DayPicker } from "./DayPicker.tsx";
 import { GroupsMenu } from "./GroupsMenu.tsx";
@@ -37,6 +41,7 @@ export const AppFrame = () => {
   const settings = useSettings();
   const phone = useSyncExternalStore(subscribeToWidth, () => matchMedia(phoneQuery).matches);
   const data = useMapData();
+  const { api, keys, resolveEpochKey } = useViewer();
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [boardHeight, setBoardHeight] = useState(0);
@@ -77,6 +82,21 @@ export const AppFrame = () => {
           : clock.day.start
         : clock.time;
   const selectedRow = selectedUserId ? (board.rows.get(selectedUserId) ?? null) : null;
+  const groupIds = useMemo(() => data.groups.map((group) => group.id), [data.groups]);
+  const crashes = useCrashes({
+    api,
+    groupIds,
+    now: data.now,
+    resolveEpochKey,
+    selfUserId: keys.userId,
+  });
+  const popups = crashPopups(crashes, settings.dismissedCrashAlerts);
+  const crashSpots = crashes.filter(
+    (crash) => !crash.ok && (popups.includes(crash) || crash.userId === selectedUserId),
+  );
+  const nameOf = (userId: string) =>
+    data.groups.flatMap((group) => group.members).find((member) => member.userId === userId)
+      ?.name ?? "Someone";
   const shownRows = selectedRow ? [selectedRow] : [...board.rows.values()];
 
   const centreOn = (position: { latitude: number; longitude: number } | null | undefined) => {
@@ -234,6 +254,14 @@ export const AppFrame = () => {
     });
   };
 
+  const showCrash = (incident: CrashIncident) => {
+    clock.backToNow();
+    setSelectedUserId(incident.userId);
+    if (phone) void navigate({ to: "/" });
+    const pin = data.pins.find((item) => item.userId === incident.userId);
+    centreOn(crashFocusSpot(incident, pin ?? { timestamp: null }) ?? pin);
+  };
+
   const showDrive = ({ senderUserId, start }: { senderUserId: string; start: number }) => {
     setSelectedUserId(senderUserId);
     clock.showTime(start);
@@ -247,6 +275,8 @@ export const AppFrame = () => {
     <div className="fixed inset-0 overflow-hidden bg-container">
       <LiveMap
         bottomInset={boardHeight}
+        crashSpots={crashSpots}
+        crashes={crashes}
         data={data}
         onMap={onMap}
         onSelect={select}
@@ -316,6 +346,21 @@ export const AppFrame = () => {
       >
         <Outlet />
       </FrameContext>
+      <CrashAlerts
+        crashes={popups}
+        nameOf={nameOf}
+        now={data.now}
+        onDismiss={(incident) =>
+          updateSettings({
+            dismissedCrashAlerts: dismissCrash({
+              crashes,
+              dismissed: settings.dismissedCrashAlerts,
+              key: incident.key,
+            }),
+          })
+        }
+        onShow={showCrash}
+      />
     </div>
   );
 };

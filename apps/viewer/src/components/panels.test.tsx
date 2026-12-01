@@ -24,6 +24,7 @@ mock.module("@tanstack/react-query", () => ({
           isPending: false,
         };
   },
+  useQueries: () => [],
   useQuery: (options: RecordedQuery) => {
     recorded.push(options);
     return { data: undefined };

@@ -1,10 +1,12 @@
 import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
+import type { CrashIncident } from "@openbeacon/client-core/crashAlertInbox.ts";
 import {
   type LiveMapPinGlide,
   liveMapPinGlidePosition,
 } from "@openbeacon/client-core/liveMapPinGlide.ts";
 import { locationStaleAt } from "@openbeacon/client-core/locationStaleAt.ts";
 import { mayBeOutOfBattery } from "@openbeacon/client-core/mayBeOutOfBattery.ts";
+import { metersBetween } from "@openbeacon/client-core/places.ts";
 import { getProtomapsMapStyle } from "@openbeacon/client-core/protomaps-style.ts";
 import {
   formatTimelineClock,
@@ -30,7 +32,15 @@ import { resolveUnits, updateSettings, useSettings } from "../settings.ts";
 import { entryAt, formatEntryDuration, peopleAt } from "../timelineDay.ts";
 import { useResolvedTheme } from "../viewer.tsx";
 import { Avatar } from "./Avatar.tsx";
-import { CloseIcon, FitIcon, LayersIcon, MinusIcon, PlusIcon } from "./icons.tsx";
+import { CrashBlock } from "./CrashAlerts.tsx";
+import {
+  CloseIcon,
+  FitIcon,
+  LayersIcon,
+  MinusIcon,
+  PlusIcon,
+  TriangleAlertIcon,
+} from "./icons.tsx";
 import { RouteLayer } from "./RouteLayer.tsx";
 
 setWorkerUrl(maplibreWorkerUrl);
@@ -42,6 +52,7 @@ const POPOVER_WIDTH = 232;
 const POPOVER_HEIGHT = 200;
 const PAST_POPOVER_MAX = 420;
 const TOP_PLATES = 72;
+const CRASH_SPOT_SIZE = 36;
 const FIT_MAX_ZOOM = 15;
 
 const blankStyle = (background: string): StyleSpecification => ({
@@ -150,6 +161,8 @@ export const fitPins = ({
 
 export const LiveMap = ({
   bottomInset,
+  crashSpots,
+  crashes,
   data,
   onMap,
   onSelect,
@@ -158,6 +171,8 @@ export const LiveMap = ({
   selectedUserId,
 }: {
   bottomInset: number;
+  crashSpots: readonly CrashIncident[];
+  crashes: readonly CrashIncident[];
   data: MapData;
   onMap: (map: MapLibreMap | null) => void;
   onSelect: (userId: string | null) => void;
@@ -247,6 +262,8 @@ export const LiveMap = ({
           <RouteLayer map={map} route={route} />
           <PinLayer
             bottomInset={bottomInset}
+            crashSpots={crashSpots}
+            crashes={crashes}
             map={map}
             data={data}
             onSelect={onSelect}
@@ -262,6 +279,8 @@ export const LiveMap = ({
 
 const PinLayer = ({
   bottomInset,
+  crashSpots,
+  crashes,
   data,
   map,
   onSelect,
@@ -270,6 +289,8 @@ const PinLayer = ({
   selectedUserId,
 }: {
   bottomInset: number;
+  crashSpots: readonly CrashIncident[];
+  crashes: readonly CrashIncident[];
   data: MapData;
   map: MapLibreMap;
   onSelect: (userId: string | null) => void;
@@ -340,13 +361,18 @@ const PinLayer = ({
       });
   const selected = shown.find((item) => item.userId === selectedUserId) ?? null;
   const selectedRow = past && selectedUserId ? (past.rows.get(selectedUserId) ?? null) : null;
+  const selectedCrash =
+    past || !selected ? null : (crashes.find((crash) => crash.userId === selected.userId) ?? null);
   const popover = !selected
     ? null
     : past
       ? past.phone || !selectedRow
         ? null
         : { height: Math.min(PAST_POPOVER_MAX, 120 + selectedRow.entries.length * 42), width: 300 }
-      : { height: POPOVER_HEIGHT, width: POPOVER_WIDTH };
+      : {
+          height: POPOVER_HEIGHT + (selectedCrash ? (selectedCrash.ok ? 90 : 230) : 0),
+          width: POPOVER_WIDTH,
+        };
   const popoverSide =
     selected && popover && selected.point.x + PIN_SIZE / 2 + 12 + popover.width > viewport.width
       ? ("left" as const)
@@ -439,6 +465,39 @@ const PinLayer = ({
           </span>
         );
       })}
+      {past
+        ? null
+        : crashSpots.map((crash) => {
+            const point = map.project([crash.crash.longitude, crash.crash.latitude]);
+            const pin = data.pins.find((item) => item.userId === crash.userId);
+            const besidePin = pin !== undefined && metersBetween(crash.crash, pin) < 50;
+            const name =
+              data.groups
+                .flatMap((group) => group.members)
+                .find((member) => member.userId === crash.userId)?.name ?? "Someone";
+            return (
+              <span
+                key={crash.key}
+                role="img"
+                aria-label={`Where ${name}’s possible crash happened`}
+                className="absolute flex items-center justify-center rounded-lg border-[3px] border-white text-white shadow-lift"
+                style={{
+                  backgroundColor: "#B3261E",
+                  height: CRASH_SPOT_SIZE,
+                  left: point.x - CRASH_SPOT_SIZE / 2,
+                  top: besidePin
+                    ? point.y - PIN_SIZE / 2 - 10 - CRASH_SPOT_SIZE
+                    : point.y - CRASH_SPOT_SIZE / 2,
+                  transform: "rotate(45deg)",
+                  width: CRASH_SPOT_SIZE,
+                }}
+              >
+                <span className="-rotate-45">
+                  <TriangleAlertIcon size={18} />
+                </span>
+              </span>
+            );
+          })}
       {shown.map((item) => {
         const side = sides.get(item.key);
         const isSelected = item.userId === selectedUserId;
@@ -495,6 +554,7 @@ const PinLayer = ({
       })}
       {selected && popover && selected.live ? (
         <PersonPopover
+          crash={selectedCrash}
           left={popoverLeft}
           now={now}
           onClose={() => onSelect(null)}
@@ -626,6 +686,7 @@ const DayPopover = ({
 };
 
 const PersonPopover = ({
+  crash,
   left,
   now,
   onClose,
@@ -636,6 +697,7 @@ const PersonPopover = ({
   status,
   top,
 }: {
+  crash: CrashIncident | null;
   left: number;
   now: number;
   onClose: () => void;
@@ -679,6 +741,7 @@ const PersonPopover = ({
       <p className={status.tone === "live" ? "text-success" : "text-secondary-text"}>
         {status.long}
       </p>
+      {crash ? <CrashBlock incident={crash} name={name} now={now} /> : null}
       {speed || battery?.label ? (
         <dl className="mt-3 flex gap-6">
           {speed ? (

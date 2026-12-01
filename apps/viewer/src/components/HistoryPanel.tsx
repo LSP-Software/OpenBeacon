@@ -1,5 +1,5 @@
 import type { RouterInputs } from "@openbeacon/api";
-import { crashHistoryItems, openCrashAlerts } from "@openbeacon/client-core/crashAlertInbox.ts";
+import { crashHistoryItems } from "@openbeacon/client-core/crashAlertInbox.ts";
 import { driveHistoryItems } from "@openbeacon/client-core/driveHistory.ts";
 import { createDriveCache, refreshGroupDrives } from "@openbeacon/client-core/driveLoad.ts";
 import {
@@ -19,6 +19,7 @@ import { formatSpeed } from "@openbeacon/client-core/units.ts";
 import { tryCatch } from "@openbeacon/shared";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { crashAlertsQuery } from "../crashAlerts.ts";
 import { useEscape } from "../escape.ts";
 import { useFrame } from "../frame.tsx";
 import { resolveUnits, useSettings } from "../settings.ts";
@@ -167,16 +168,9 @@ export const HistoryPanel = () => {
   });
 
   const crashAlerts = useQuery({
-    queryKey: ["viewerCrashAlerts", groupId],
+    ...crashAlertsQuery({ api, groupId, resolveEpochKey }),
     enabled: groupId !== "" && category === null,
     refetchInterval: 60_000,
-    queryFn: async () =>
-      (
-        await openCrashAlerts({
-          alerts: (await api.crashAlerts.group.query({ groupId })).alerts,
-          resolveEpochKey,
-        })
-      ).opened,
   });
 
   const groupPicker = group ? (
