@@ -119,6 +119,7 @@ const SPEEDS = [60, 300, 900] as const;
 const STEP_MS = 15 * 60_000;
 const NO_SENDERS: readonly TimelineSender[] = [];
 const NO_DRIVES: readonly LoadedDrive[] = [];
+const NO_ROUTES: [] = [];
 
 const TimelineScreen = () => {
   const {
@@ -1117,7 +1118,7 @@ const TimelineView = ({
           <TimelineMapLayers
             dayKey={timeline?.day.key}
             reduceMotion={reduceMotion}
-            routes={routes}
+            routes={openRecord ? NO_ROUTES : routes}
             viewport={viewport}
           />
           {openRecord && openDrive ? (
@@ -1128,35 +1129,39 @@ const TimelineView = ({
               path={drivePath}
             />
           ) : null}
-          {visitedPlaces.map((place) =>
-            place.geometry ? (
-              <TimelinePlaceLabel
-                key={place.id}
-                emoji={place.emoji}
-                id={place.id}
-                latitude={place.geometry.latitude}
-                longitude={place.geometry.longitude}
-                name={place.name}
-                stopLabel={placeStopLabel(place.id)}
-              />
-            ) : null,
-          )}
-          {pins.map((pin) => (
-            <TimelinePin
-              key={pin.route.deviceId}
-              color={pin.route.color}
-              id={pin.route.deviceId}
-              image={pin.route.person.image}
-              initials={pin.route.person.initials}
-              latitude={pin.position.latitude}
-              longitude={pin.position.longitude}
-              name={pin.route.person.name}
-              onFollow={following && pin === selectedPin ? followTo : undefined}
-              paused={pin.state === "pause"}
-              time={clock.time}
-              track={pin.track}
-            />
-          ))}
+          {openRecord
+            ? null
+            : visitedPlaces.map((place) =>
+                place.geometry ? (
+                  <TimelinePlaceLabel
+                    key={place.id}
+                    emoji={place.emoji}
+                    id={place.id}
+                    latitude={place.geometry.latitude}
+                    longitude={place.geometry.longitude}
+                    name={place.name}
+                    stopLabel={placeStopLabel(place.id)}
+                  />
+                ) : null,
+              )}
+          {openRecord
+            ? null
+            : pins.map((pin) => (
+                <TimelinePin
+                  key={pin.route.deviceId}
+                  color={pin.route.color}
+                  id={pin.route.deviceId}
+                  image={pin.route.person.image}
+                  initials={pin.route.person.initials}
+                  latitude={pin.position.latitude}
+                  longitude={pin.position.longitude}
+                  name={pin.route.person.name}
+                  onFollow={following && pin === selectedPin ? followTo : undefined}
+                  paused={pin.state === "pause"}
+                  time={clock.time}
+                  track={pin.track}
+                />
+              ))}
         </MapLibreMap>
       ) : (
         <View className="flex-1 items-center justify-center gap-4 px-8">
@@ -1188,7 +1193,7 @@ const TimelineView = ({
 
       {topOverlay}
 
-      {selectedPerson && !following && selectedPin ? (
+      {selectedPerson && !following && selectedPin && !openRecord ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Follow ${selectedPerson.name}`}
