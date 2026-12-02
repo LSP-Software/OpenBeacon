@@ -61,8 +61,9 @@ class FlightAlertOutbox(
         .groupBy { it.groupId }
         .map { it.value.last() }
         .mapNotNull { key ->
-          val window = historyShare.windowMillis(key.groupId)
-          val shared = if (window != null && message.at.timeMillis - departure.timeMillis <= window) message else message.copy(departure = message.at)
+          val hours = historyShare.windowHours(key.groupId)
+          val visible = hours != null && departure.timeMillis.floorDiv(HOUR_MILLIS) >= message.at.timeMillis.floorDiv(HOUR_MILLIS) - hours + 1 + DELIVERY_HOURS
+          val shared = if (visible) message else message.copy(departure = message.at)
           FlightAlertCodec.seal(shared, key.epochKey, key.groupId, key.epochId, key.senderDeviceId)?.let { sealed ->
             QueuedFlightAlert(
               messageId = message.messageId,
@@ -102,5 +103,7 @@ class FlightAlertOutbox(
 
   companion object {
     const val GIVE_UP_MILLIS = 3_600_000L
+    private const val HOUR_MILLIS = 3_600_000L
+    private const val DELIVERY_HOURS = 2
   }
 }

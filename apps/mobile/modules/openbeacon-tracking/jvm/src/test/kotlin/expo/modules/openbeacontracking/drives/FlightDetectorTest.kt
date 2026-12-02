@@ -91,6 +91,18 @@ class FlightDetectorTest {
   }
 
   @Test
+  fun aStillPhoneWhoseFixesJumpBetweenTwoPlacesNeverFlies() {
+    val detector = FlightDetector()
+    val events =
+      (1..40).mapNotNull { step ->
+        val longitude = if (step % 2 == 0) 0.08 else 0.0
+        detector.onFix(fix(step * 30_000L, 51.5, longitude, 0.0, accuracy = 40.0)).event
+      }
+    assertEquals(emptyList(), events)
+    assertFalse(detector.isFlying(41 * 30_000L))
+  }
+
+  @Test
   fun ignoresFixesOlderThanTheLastOne() {
     val detector = FlightDetector()
     detector.onFix(fix(600_000L, 0.0, 0.0, 0.0))

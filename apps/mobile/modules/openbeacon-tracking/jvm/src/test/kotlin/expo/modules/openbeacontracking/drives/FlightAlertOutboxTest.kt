@@ -62,6 +62,20 @@ class FlightAlertOutboxTest {
   }
 
   @Test
+  fun aDepartureInAnHourTheGroupCanNoLongerSeeIsLeftOut() {
+    val outbox = FlightAlertOutbox(InMemoryFlightAlertStore())
+    val at = FlightPosition(1_795_980_000_000L, 55.95, -3.37)
+    val departure = FlightPosition(at.timeMillis - 5 * 3_600_000L, 51.47, -0.45)
+    outbox.queue(FlightEvent(FlightEventType.LANDED, departure, at), keys, "phone", CaptureHistoryShare(account = "HOURS_6", groups = mapOf("work" to "DAY_1")))
+    val shown =
+      outbox.waiting(at.timeMillis).associate { copy ->
+        val key = if (copy.groupId == "family") ByteArray(32) { 2 } else ByteArray(32) { 3 }
+        copy.groupId to FlightAlertCodec.open(SealedFlightAlert(copy.messageId, copy.nonce, copy.ciphertext), key, copy.groupId, copy.epochId, "phone").departure.timeMillis
+      }
+    assertEquals(mapOf("family" to at.timeMillis, "work" to departure.timeMillis), shown)
+  }
+
+  @Test
   fun removesSentCopiesAndGivesUpAfterAnHour() {
     val outbox = FlightAlertOutbox(InMemoryFlightAlertStore())
     outbox.queue(landed, keys, "phone", CaptureHistoryShare())

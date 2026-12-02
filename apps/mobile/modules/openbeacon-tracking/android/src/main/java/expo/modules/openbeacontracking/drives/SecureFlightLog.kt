@@ -23,8 +23,8 @@ class SecureFlightLog(
         airborneRun = json.getInt("airborneRun"),
         lastAirborneMillis = if (json.isNull("lastAirborne")) null else json.getLong("lastAirborne"),
         departure = position(json.optJSONObject("departure")),
-        landedMillis = if (json.isNull("landedAt")) null else json.getLong("landedAt"),
-        slowFixes = json.getInt("slowFixes"),
+        landedMillis = if (!json.has("landedAt") || json.isNull("landedAt")) null else json.getLong("landedAt"),
+        slowFixes = json.optInt("slowFixes"),
         walkingSince = if (json.isNull("walkingSince")) null else json.getLong("walkingSince"),
       )
     } catch (error: Exception) {

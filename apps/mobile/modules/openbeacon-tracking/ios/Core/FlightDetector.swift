@@ -81,7 +81,9 @@ final class FlightDetector {
       speed = meters / seconds
     }
     var travelled: Double?
-    if let seconds, let meters, seconds >= Self.minTravelledSeconds, seconds <= Self.maxDerivedSpeedGapSeconds { travelled = meters / seconds }
+    if let seconds, let meters, seconds >= Self.minTravelledSeconds, seconds <= Self.maxDerivedSpeedGapSeconds, fix.speed == nil || (speed ?? 0) >= Self.landedSpeed {
+      travelled = meters / seconds
+    }
     let airborne = max(speed ?? 0, travelled ?? 0) >= Self.airborneSpeed
     let airborneRun = airborne ? state.airborneRun + 1 : 0
     let wasFlying = isFlying(nowMillis: fix.timeMillis)

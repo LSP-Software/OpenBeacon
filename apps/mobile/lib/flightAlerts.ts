@@ -36,7 +36,8 @@ export const flightAlertsToShow = ({
       continue;
     }
     const name = nameOf(senderUserId, groupId);
-    const from = nearestAirport(message.departure);
+    const from =
+      message.departure.time < message.at.time ? nearestAirport(message.departure) : null;
     if (message.type === "TAKEOFF") {
       alerts.push({
         body: null,
@@ -48,9 +49,8 @@ export const flightAlertsToShow = ({
       continue;
     }
     const to = nearestAirport(message.at);
-    const flewFrom = message.departure.time < message.at.time ? from : null;
     alerts.push({
-      body: flewFrom ? `From ${flewFrom.name}` : null,
+      body: from ? `From ${from.name}` : null,
       groupId,
       messageId: message.messageId,
       title: to ? `${name} landed at ${to.name}` : `${name}’s flight landed`,

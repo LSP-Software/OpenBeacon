@@ -427,6 +427,7 @@ class TrackingCaptureService : Service() {
     val sharing = TrackingRuntime.sharingState(this)
     if (sharing.isConfirmedIndefinitePause()) {
       TrackingRuntime.flightTracker(this).clear()
+      TrackingRuntime.flightAlertOutbox(this).clear()
       stopCapture()
       parkCapture()
       return
@@ -438,6 +439,7 @@ class TrackingCaptureService : Service() {
       }
       interruptDrive()
       TrackingRuntime.flightTracker(this).clear()
+      TrackingRuntime.flightAlertOutbox(this).clear()
       driveSensors.update(false)
       val nextCheck = minOf(sharing.pausedUntil ?: Long.MAX_VALUE, System.currentTimeMillis() + 300_000L)
       getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextCheck, resumeSharingIntent)
