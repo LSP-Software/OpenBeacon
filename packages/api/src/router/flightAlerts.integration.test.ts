@@ -350,6 +350,33 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
       expect((await catchUp(devices.latePhone, lateStart.cursor)).alerts).toEqual([]);
     });
 
+    test("a member who joined at a later Epoch is neither served nor woken for an alert they can't open", async () => {
+      const joined = { groupId: familyId, userId: lateId };
+      await prisma.groupMember.updateMany({
+        where: joined,
+        data: { createdAt: new Date(Date.now() - 86_400_000) },
+      });
+      const start = await catchUp(devices.latePhone, null);
+      const before = landedMessage();
+      await send([copy(before, { epoch: 1 })]);
+      await runTimers();
+      expect(woken).not.toContain(`${devices.latePhone.id}:sync`);
+      expect((await catchUp(devices.latePhone, start.cursor)).alerts).toEqual([]);
+
+      clock += 61_000;
+      const after = landedMessage();
+      await send([copy(after)]);
+      await runTimers();
+      expect(woken).toContain(`${devices.latePhone.id}:sync`);
+      expect(messageIds((await catchUp(devices.latePhone, start.cursor)).alerts)).toEqual([
+        after.messageId,
+      ]);
+      await prisma.groupMember.updateMany({
+        where: joined,
+        data: { createdAt: new Date(Date.now() + 3_600_000) },
+      });
+    });
+
     test("leaving a group deletes the leaver's Flight alerts there", async () => {
       const senderDeviceId = devices.quietPhone.id;
       await send(

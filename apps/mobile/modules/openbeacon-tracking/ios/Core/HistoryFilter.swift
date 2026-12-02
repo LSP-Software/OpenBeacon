@@ -73,6 +73,7 @@ final class HistoryFilter {
       fix.longitude = longitude
       fix.batteryLevel = latest.batteryLevel
       fix.batteryCharging = latest.batteryCharging
+      fix.flight = false
       return HistoryRecord(fix: fix, stayUntil: latest.timestampMillis)
     }
   }

@@ -174,6 +174,7 @@ export const readFlightAlertsSince = async ({
         FROM "FlightAlert" AS "alert"
         JOIN "GroupMember" AS "viewer"
           ON "viewer"."groupId" = "alert"."groupId" AND "viewer"."userId" = ${userId}
+        JOIN "GroupEpoch" AS "epoch" ON "epoch"."id" = "alert"."epochId"
         JOIN "GroupMember" AS "member"
           ON "member"."groupId" = "alert"."groupId" AND "member"."userId" = "alert"."senderUserId"
         JOIN "UserDevice" AS "device"
@@ -181,6 +182,7 @@ export const readFlightAlertsSince = async ({
         WHERE "alert"."senderUserId" <> ${userId}
           AND "alert"."receivedAt" >= ${since}
           AND "alert"."receivedAt" >= "viewer"."createdAt"
+          AND "epoch"."epochNumber" >= "viewer"."joinedEpochNumber"
           AND "device"."revokedAt" IS NULL AND "device"."activatedAt" IS NOT NULL
         ORDER BY "alert"."receivedAt", "alert"."id"
         LIMIT ${limit}

@@ -45,11 +45,11 @@ A message a device sends to every Group it shares location with after it suspect
 _Avoid_: Crash detection, collision alert, SOS, emergency alert
 
 **Flight**:
-A trip by air that a device recognises from its own fixes: three accurate fixes in a row at airliner speed, or a landing far away after a gap no train or car could cover. It runs from takeoff until 30 minutes after the device was last at airliner speed, or until its person walks away. Points the device takes during a Flight say so, and Timeline shows the Flight between the last point before it and the last point on it. A device records no Drive and looks for no crash during a Flight. There is no switch: a Flight only marks points members can already see.
+A trip by air that a device recognises from its own fixes: three accurate fixes in a row at airliner speed, or a landing far away after a gap no train or car could cover. It runs from takeoff until 10 minutes after it lands, until its person walks away, or until 30 minutes after the device was last at airliner speed. Points the device takes during a Flight say so, and Timeline shows the Flight between the last point before it and the last point on it. A device records no Drive and looks for no crash during a Flight. There is no switch: a Flight only marks points members can already see.
 _Avoid_: Trip, plane journey, air travel, flight mode
 
 **Flight alert**:
-A notification on a Group member's phone that someone's Flight has taken off or landed, naming the nearest airport when there is one. The device that made the Flight sends one at takeoff and one at landing to every Group it shares location with; a landing replaces a takeoff that hasn't been sent yet. Members only get one for a takeoff or landing in the last hour, and each member can turn Flight alerts off.
+A notification on a Group member's phone that someone's Flight has taken off or landed, naming the nearest airport when there is one. The device that made the Flight sends one at takeoff and one at landing to every Group it shares location with; a landing replaces a takeoff that hasn't been sent yet. Where the Flight left from is only included when the Group's history setting covers it. Members only get one for a takeoff or landing in the last hour, and each member can turn Flight alerts off.
 _Avoid_: Flight notification, landing alert, travel alert
 
 ## Notes

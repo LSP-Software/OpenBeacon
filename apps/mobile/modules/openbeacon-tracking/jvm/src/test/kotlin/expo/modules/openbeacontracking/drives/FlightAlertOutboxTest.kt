@@ -1,5 +1,6 @@
 package expo.modules.openbeacontracking.drives
 
+import expo.modules.openbeacontracking.capture.CaptureHistoryShare
 import expo.modules.openbeacontracking.crypto.FlightAlertCodec
 import expo.modules.openbeacontracking.crypto.FlightAlertType
 import expo.modules.openbeacontracking.crypto.SealedFlightAlert
@@ -22,7 +23,7 @@ class FlightAlertOutboxTest {
   @Test
   fun sealsOneCopyPerGroupUnderItsNewestEpochForThisDevice() {
     val outbox = FlightAlertOutbox(InMemoryFlightAlertStore())
-    outbox.queue(takeoff, keys, "phone")
+    outbox.queue(takeoff, keys, "phone", CaptureHistoryShare())
     val copies = outbox.waiting(1_300_000L)
     assertEquals(listOf("family" to "new", "work" to "epoch"), copies.map { it.groupId to it.epochId })
     val family = copies.first()
@@ -35,18 +36,35 @@ class FlightAlertOutboxTest {
   @Test
   fun aLandingReplacesATakeoffThatNeverWentAndSharesItsFlightId() {
     val outbox = FlightAlertOutbox(InMemoryFlightAlertStore())
-    outbox.queue(takeoff, keys, "phone")
+    outbox.queue(takeoff, keys, "phone", CaptureHistoryShare())
     val takeoffFlightId = outbox.waiting(1_300_000L).first().flightId
-    outbox.queue(landed, keys, "phone")
+    outbox.queue(landed, keys, "phone", CaptureHistoryShare())
     val waiting = outbox.waiting(5_000_000L)
     assertEquals(setOf(FlightAlertType.LANDED), waiting.map { it.type }.toSet())
     assertEquals(setOf(takeoffFlightId), waiting.map { it.flightId }.toSet())
   }
 
   @Test
+  fun aGroupOnlyLearnsWhereTheFlightLeftFromInsideItsHistoryWindow() {
+    val outbox = FlightAlertOutbox(InMemoryFlightAlertStore())
+    val at = FlightPosition(1_795_980_000_000L, 55.95, -3.37)
+    val longAgo = FlightEvent(FlightEventType.LANDED, FlightPosition(at.timeMillis - 7 * 3_600_000L, 51.47, -0.45), at)
+    val recent = FlightEvent(FlightEventType.LANDED, FlightPosition(at.timeMillis - 3_600_000L, 51.47, -0.44), at)
+    outbox.queue(longAgo, keys, "phone", CaptureHistoryShare(account = "DAY_1", groups = mapOf("work" to "HOURS_6")))
+    outbox.queue(recent, keys, "phone", CaptureHistoryShare(groups = mapOf("work" to CaptureHistoryShare.LAST_LOCATION)))
+    val opened =
+      outbox.waiting(at.timeMillis).map { copy ->
+        val key = if (copy.groupId == "family") ByteArray(32) { 2 } else ByteArray(32) { 3 }
+        copy.groupId to FlightAlertCodec.open(SealedFlightAlert(copy.messageId, copy.nonce, copy.ciphertext), key, copy.groupId, copy.epochId, "phone")
+      }
+    val departures = opened.map { (groupId, message) -> groupId to (message.departure.timeMillis == message.at.timeMillis) }
+    assertEquals(listOf("family" to false, "work" to true, "family" to false, "work" to true), departures)
+  }
+
+  @Test
   fun removesSentCopiesAndGivesUpAfterAnHour() {
     val outbox = FlightAlertOutbox(InMemoryFlightAlertStore())
-    outbox.queue(landed, keys, "phone")
+    outbox.queue(landed, keys, "phone", CaptureHistoryShare())
     val first = outbox.waiting(5_000_000L).first()
     outbox.remove(listOf(first.messageId to first.groupId))
     assertEquals(listOf("work"), outbox.waiting(5_000_000L).map { it.groupId })

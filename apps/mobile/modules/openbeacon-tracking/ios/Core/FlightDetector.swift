@@ -12,7 +12,8 @@ struct FlightState: Equatable {
   var airborneRun = 0
   var lastAirborneMillis: Int64?
   var departure: FlightPosition?
-  var landed = false
+  var landedMillis: Int64?
+  var slowFixes = 0
   var walkingSince: Int64?
 }
 
@@ -36,6 +37,8 @@ final class FlightDetector {
   static let airborneSpeed = 100.0
   static let landedSpeed = 40.0
   static let confirmFixes = 3
+  static let confirmLandingFixes = 2
+  static let landedHoldMillis: Int64 = 600_000
   static let minJumpMeters = 100_000.0
   static let minJumpSpeed = 300 / 3.6
   static let landedForMillis: Int64 = 1_800_000
@@ -55,6 +58,7 @@ final class FlightDetector {
 
   func isFlying(nowMillis: Int64) -> Bool {
     guard let lastAirborne = state.lastAirborneMillis else { return false }
+    if let landed = state.landedMillis, nowMillis - landed >= Self.landedHoldMillis { return false }
     return nowMillis - lastAirborne < Self.landedForMillis
   }
 
@@ -78,7 +82,7 @@ final class FlightDetector {
     let airborne = (speed ?? 0) >= Self.airborneSpeed
     let airborneRun = airborne ? state.airborneRun + 1 : 0
     let wasFlying = isFlying(nowMillis: fix.timeMillis)
-    let unlanded = state.lastAirborneMillis.map { !state.landed && fix.timeMillis - $0 < Self.maxSilentFlightMillis } ?? false
+    let unlanded = state.lastAirborneMillis.map { state.landedMillis == nil && fix.timeMillis - $0 < Self.maxSilentFlightMillis } ?? false
     let position = FlightPosition(timeMillis: fix.timeMillis, latitude: fix.latitude, longitude: fix.longitude)
     let ground = airborne ? state.ground : position
 
@@ -86,18 +90,18 @@ final class FlightDetector {
       state.last = position
       state.airborneRun = airborneRun
       state.lastAirborneMillis = fix.timeMillis
+      state.slowFixes = 0
       state.walkingSince = nil
       return FlightStep(flying: true)
     }
-    if airborne && ((wasFlying && state.landed) || airborneRun >= Self.confirmFixes) {
+    if airborne && airborneRun >= Self.confirmFixes {
       let departure = state.ground ?? position
       state = FlightState(last: position, ground: state.ground, airborneRun: airborneRun, lastAirborneMillis: fix.timeMillis, departure: departure)
       return FlightStep(flying: true, event: FlightEvent(type: .takeoff, departure: departure, at: position))
     }
-    if !airborne, let last, let seconds, let meters, meters >= Self.minJumpMeters, meters / seconds >= Self.minJumpSpeed {
-      let departure = unlanded ? (state.departure ?? last) : last
-      state = FlightState(last: position, ground: position, lastAirborneMillis: fix.timeMillis, departure: departure, landed: true)
-      return FlightStep(flying: true, event: FlightEvent(type: .landed, departure: departure, at: position))
+    if !airborne, !unlanded, let last, let seconds, let meters, meters >= Self.minJumpMeters, meters / seconds >= Self.minJumpSpeed {
+      state = FlightState(last: position, ground: position, lastAirborneMillis: fix.timeMillis, departure: last, landedMillis: fix.timeMillis)
+      return FlightStep(flying: true, event: FlightEvent(type: .landed, departure: last, at: position))
     }
     if !wasFlying {
       let departure = state.departure
@@ -107,7 +111,8 @@ final class FlightDetector {
     }
     let walking = speed.map { $0 >= Self.movingSpeed && $0 <= Self.walkingSpeed } ?? false
     let walkingSince = walking ? (state.walkingSince ?? fix.timeMillis) : nil
-    let landing = !state.landed && (speed.map { $0 < Self.landedSpeed } ?? false)
+    let slowFixes = (speed.map { $0 < Self.landedSpeed } ?? false) ? state.slowFixes + 1 : 0
+    let landing = state.landedMillis == nil && slowFixes >= Self.confirmLandingFixes
     let landedEvent = landing ? state.departure.map { FlightEvent(type: .landed, departure: $0, at: position) } : nil
     if let walkingSince, fix.timeMillis - walkingSince >= Self.walkAwayMillis {
       state = FlightState(last: position, ground: position)
@@ -116,7 +121,8 @@ final class FlightDetector {
     state.last = position
     state.ground = ground
     state.airborneRun = airborneRun
-    state.landed = state.landed || landing
+    if landing { state.landedMillis = fix.timeMillis }
+    state.slowFixes = slowFixes
     state.walkingSince = walkingSince
     return FlightStep(flying: true, event: landedEvent)
   }

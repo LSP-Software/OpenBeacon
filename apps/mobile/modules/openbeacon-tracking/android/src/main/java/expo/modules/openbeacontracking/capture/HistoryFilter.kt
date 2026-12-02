@@ -85,6 +85,7 @@ class HistoryFilter(
             longitude = longitude,
             batteryLevel = latest.batteryLevel,
             batteryCharging = latest.batteryCharging,
+            flight = false,
           ),
           stayUntil = latest.timestampMillis,
         )

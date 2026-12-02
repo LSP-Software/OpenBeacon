@@ -18,7 +18,8 @@ data class FlightState(
   val airborneRun: Int = 0,
   val lastAirborneMillis: Long? = null,
   val departure: FlightPosition? = null,
-  val landed: Boolean = false,
+  val landedMillis: Long? = null,
+  val slowFixes: Int = 0,
   val walkingSince: Long? = null,
 )
 
@@ -41,7 +42,11 @@ class FlightDetector(
   var state = state
     private set
 
-  fun isFlying(nowMillis: Long): Boolean = state.lastAirborneMillis?.let { nowMillis - it < LANDED_FOR_MILLIS } == true
+  fun isFlying(nowMillis: Long): Boolean {
+    val lastAirborne = state.lastAirborneMillis ?: return false
+    val landed = state.landedMillis
+    return nowMillis - lastAirborne < LANDED_FOR_MILLIS && (landed == null || nowMillis - landed < LANDED_HOLD_MILLIS)
+  }
 
   fun onFix(fix: DriveFix): FlightStep {
     val accuracy = fix.accuracy
@@ -64,24 +69,23 @@ class FlightDetector(
     val airborneRun = if (airborne) state.airborneRun + 1 else 0
     val wasFlying = isFlying(fix.timeMillis)
     val lastAirborne = state.lastAirborneMillis
-    val unlanded = lastAirborne != null && !state.landed && fix.timeMillis - lastAirborne < MAX_SILENT_FLIGHT_MILLIS
+    val unlanded = lastAirborne != null && state.landedMillis == null && fix.timeMillis - lastAirborne < MAX_SILENT_FLIGHT_MILLIS
     val position = FlightPosition(fix.timeMillis, fix.latitude, fix.longitude)
     val ground = if (airborne) state.ground else position
 
     if (airborne && unlanded) {
-      state = state.copy(last = position, airborneRun = airborneRun, lastAirborneMillis = fix.timeMillis, walkingSince = null)
+      state = state.copy(last = position, airborneRun = airborneRun, lastAirborneMillis = fix.timeMillis, slowFixes = 0, walkingSince = null)
       return FlightStep(true)
     }
-    if (airborne && ((wasFlying && state.landed) || airborneRun >= CONFIRM_FIXES)) {
+    if (airborne && airborneRun >= CONFIRM_FIXES) {
       val departure = state.ground ?: position
       state = FlightState(last = position, ground = state.ground, airborneRun = airborneRun, lastAirborneMillis = fix.timeMillis, departure = departure)
       return FlightStep(true, FlightEvent(FlightEventType.TAKEOFF, departure, position))
     }
-    val jumped = !airborne && seconds != null && meters != null && meters >= MIN_JUMP_METERS && meters / seconds >= MIN_JUMP_SPEED
+    val jumped = !airborne && !unlanded && seconds != null && meters != null && meters >= MIN_JUMP_METERS && meters / seconds >= MIN_JUMP_SPEED
     if (jumped && last != null) {
-      val departure = state.departure.takeIf { unlanded } ?: last
-      state = FlightState(last = position, ground = position, lastAirborneMillis = fix.timeMillis, departure = departure, landed = true)
-      return FlightStep(true, FlightEvent(FlightEventType.LANDED, departure, position))
+      state = FlightState(last = position, ground = position, lastAirborneMillis = fix.timeMillis, departure = last, landedMillis = fix.timeMillis)
+      return FlightStep(true, FlightEvent(FlightEventType.LANDED, last, position))
     }
     if (!wasFlying) {
       val departure = state.departure
@@ -90,7 +94,8 @@ class FlightDetector(
     }
     val walking = speed != null && speed >= MOVING_SPEED && speed <= WALKING_SPEED
     val walkingSince = if (walking) state.walkingSince ?: fix.timeMillis else null
-    val landing = !state.landed && speed != null && speed < LANDED_SPEED
+    val slowFixes = if (speed != null && speed < LANDED_SPEED) state.slowFixes + 1 else 0
+    val landing = state.landedMillis == null && slowFixes >= CONFIRM_LANDING_FIXES
     val landedEvent = state.departure?.takeIf { landing }?.let { FlightEvent(FlightEventType.LANDED, it, position) }
     if (walkingSince != null && fix.timeMillis - walkingSince >= WALK_AWAY_MILLIS) {
       state = FlightState(last = position, ground = position)
@@ -101,7 +106,8 @@ class FlightDetector(
         last = position,
         ground = ground,
         airborneRun = airborneRun,
-        landed = state.landed || landing,
+        landedMillis = state.landedMillis ?: fix.timeMillis.takeIf { landing },
+        slowFixes = slowFixes,
         walkingSince = walkingSince,
       )
     return FlightStep(true, landedEvent)
@@ -123,6 +129,8 @@ class FlightDetector(
     const val AIRBORNE_SPEED = 100.0
     const val LANDED_SPEED = 40.0
     const val CONFIRM_FIXES = 3
+    const val CONFIRM_LANDING_FIXES = 2
+    const val LANDED_HOLD_MILLIS = 600_000L
     const val MIN_JUMP_METERS = 100_000.0
     const val MIN_JUMP_SPEED = 300 / 3.6
     const val LANDED_FOR_MILLIS = 1_800_000L

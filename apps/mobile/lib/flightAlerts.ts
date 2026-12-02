@@ -48,8 +48,9 @@ export const flightAlertsToShow = ({
       continue;
     }
     const to = nearestAirport(message.at);
+    const flewFrom = message.departure.time < message.at.time ? from : null;
     alerts.push({
-      body: from ? `From ${from.name}` : null,
+      body: flewFrom ? `From ${flewFrom.name}` : null,
       groupId,
       messageId: message.messageId,
       title: to ? `${name} landed at ${to.name}` : `${name}’s flight landed`,

@@ -7,7 +7,7 @@
   },
   "cases": [
     {
-      "name": "an airliner is a Flight from the third fast fix until the passenger walks away",
+      "name": "an airliner is a Flight from the third fast fix until 10 minutes after it lands",
       "steps": [
         {
           "move": {
@@ -81,34 +81,15 @@
           }
         },
         {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
           "move": {
             "speed": 0,
             "every": 30,
             "count": 10
-          }
-        },
-        {
-          "expect": {
-            "flying": true
-          }
-        },
-        {
-          "move": {
-            "speed": 1.4,
-            "every": 10,
-            "count": 18
-          }
-        },
-        {
-          "expect": {
-            "flying": true
-          }
-        },
-        {
-          "move": {
-            "speed": 1.4,
-            "every": 10,
-            "count": 1
           }
         },
         {
@@ -137,19 +118,33 @@
         },
         {
           "type": "LANDED",
-          "at": 4870,
+          "at": 4880,
           "departure": 930
         }
       ]
     },
     {
-      "name": "a Flight ends 30 minutes after the last fast fix",
+      "name": "a passenger walking away ends the Flight before the 10 minutes are up",
       "steps": [
         {
           "move": {
             "speed": 240,
             "every": 60,
-            "count": 10
+            "count": 5
+          }
+        },
+        {
+          "move": {
+            "speed": 9,
+            "every": 10,
+            "count": 2
+          }
+        },
+        {
+          "move": {
+            "speed": 1.4,
+            "every": 10,
+            "count": 18
           }
         },
         {
@@ -159,20 +154,8 @@
         },
         {
           "move": {
-            "speed": 0,
-            "every": 60,
-            "count": 29
-          }
-        },
-        {
-          "expect": {
-            "flying": true
-          }
-        },
-        {
-          "move": {
-            "speed": 0,
-            "every": 60,
+            "speed": 1.4,
+            "every": 10,
             "count": 1
           }
         },
@@ -190,7 +173,57 @@
         },
         {
           "type": "LANDED",
-          "at": 660,
+          "at": 320,
+          "departure": 180
+        }
+      ]
+    },
+    {
+      "name": "a Flight with no landing ends 30 minutes after the last fast fix",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 10
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 29,
+            "accuracy": 500
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 1,
+            "accuracy": 500
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 180,
           "departure": 180
         }
       ]
@@ -240,7 +273,89 @@
         },
         {
           "type": "LANDED",
-          "at": 610,
+          "at": 620,
+          "departure": 180
+        }
+      ]
+    },
+    {
+      "name": "one slow fix in cruise is not a landing",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "move": {
+            "speed": 20,
+            "every": 60,
+            "count": 1
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 3
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 180,
+          "departure": 180
+        }
+      ]
+    },
+    {
+      "name": "a fix far away after a gap in the air is not a landing",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 1000,
+            "count": 1,
+            "reportSpeed": false
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 3
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 180,
           "departure": 180
         }
       ]
@@ -371,7 +486,7 @@
           "move": {
             "speed": 0,
             "every": 60,
-            "count": 29
+            "count": 9
           }
         },
         {
@@ -482,7 +597,7 @@
         },
         {
           "type": "LANDED",
-          "at": 660,
+          "at": 720,
           "departure": 180
         }
       ]
@@ -577,7 +692,7 @@
         },
         {
           "type": "LANDED",
-          "at": 3190,
+          "at": 3200,
           "departure": 300
         }
       ]
@@ -639,7 +754,7 @@
           "move": {
             "speed": 0,
             "every": 60,
-            "count": 20
+            "count": 5
           }
         },
         {
@@ -651,7 +766,7 @@
           "move": {
             "speed": 150,
             "every": 10,
-            "count": 1
+            "count": 3
           }
         },
         {
@@ -668,13 +783,13 @@
         },
         {
           "type": "LANDED",
-          "at": 310,
+          "at": 320,
           "departure": 180
         },
         {
           "type": "TAKEOFF",
-          "at": 1540,
-          "departure": 1530
+          "at": 660,
+          "departure": 630
         }
       ]
     }

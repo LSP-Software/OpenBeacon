@@ -49,7 +49,7 @@ class FlightTrackerTest {
     assertEquals(0L, takeoff.events.single().departure.timeMillis)
     assertEquals(emptyList(), cruising.events)
     assertEquals(listOf(FlightEventType.LANDED), landing.events.map { it.type })
-    assertEquals(300_000L, landing.events.single().at.timeMillis)
+    assertEquals(310_000L, landing.events.single().at.timeMillis)
   }
 
   @Test

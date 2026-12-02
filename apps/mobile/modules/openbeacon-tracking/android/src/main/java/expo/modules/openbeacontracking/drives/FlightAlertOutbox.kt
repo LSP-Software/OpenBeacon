@@ -1,5 +1,6 @@
 package expo.modules.openbeacontracking.drives
 
+import expo.modules.openbeacontracking.capture.CaptureHistoryShare
 import expo.modules.openbeacontracking.crypto.FlightAlertCodec
 import expo.modules.openbeacontracking.crypto.FlightAlertMessage
 import expo.modules.openbeacontracking.crypto.FlightAlertPoint
@@ -42,6 +43,7 @@ class FlightAlertOutbox(
     event: FlightEvent,
     keys: List<ProvisionedEpochKey>,
     senderDeviceId: String,
+    historyShare: CaptureHistoryShare,
   ) {
     val departure = FlightAlertPoint(event.departure.timeMillis, event.departure.latitude, event.departure.longitude)
     val type = if (event.type == FlightEventType.TAKEOFF) FlightAlertType.TAKEOFF else FlightAlertType.LANDED
@@ -59,7 +61,9 @@ class FlightAlertOutbox(
         .groupBy { it.groupId }
         .map { it.value.last() }
         .mapNotNull { key ->
-          FlightAlertCodec.seal(message, key.epochKey, key.groupId, key.epochId, key.senderDeviceId)?.let { sealed ->
+          val window = historyShare.windowMillis(key.groupId)
+          val shared = if (window != null && message.at.timeMillis - departure.timeMillis <= window) message else message.copy(departure = message.at)
+          FlightAlertCodec.seal(shared, key.epochKey, key.groupId, key.epochId, key.senderDeviceId)?.let { sealed ->
             QueuedFlightAlert(
               messageId = message.messageId,
               flightId = message.flightId,

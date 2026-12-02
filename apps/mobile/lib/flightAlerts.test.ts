@@ -76,6 +76,19 @@ describe("flightAlertsToShow", () => {
     ]);
   });
 
+  test("leaves out where a flight came from when the group's copy doesn't say", () => {
+    const landedAt = { time: now - 60_000, ...edinburgh };
+    expect(
+      show([
+        {
+          groupId: "family",
+          message: message("LANDED", "b".repeat(32), { departure: landedAt, at: landedAt }),
+          senderUserId: "sam",
+        },
+      ]).map(({ body, title }) => ({ body, title })),
+    ).toEqual([{ body: null, title: "Sam landed at Edinburgh Airport" }]);
+  });
+
   test("shows each alert once even when it reached several groups or was shown before", () => {
     const landed = message("LANDED", "b".repeat(32));
     expect(

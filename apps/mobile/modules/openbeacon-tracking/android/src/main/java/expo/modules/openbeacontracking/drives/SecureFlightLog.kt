@@ -23,7 +23,8 @@ class SecureFlightLog(
         airborneRun = json.getInt("airborneRun"),
         lastAirborneMillis = if (json.isNull("lastAirborne")) null else json.getLong("lastAirborne"),
         departure = position(json.optJSONObject("departure")),
-        landed = json.getBoolean("landed"),
+        landedMillis = if (json.isNull("landedAt")) null else json.getLong("landedAt"),
+        slowFixes = json.getInt("slowFixes"),
         walkingSince = if (json.isNull("walkingSince")) null else json.getLong("walkingSince"),
       )
     } catch (error: Exception) {
@@ -42,7 +43,8 @@ class SecureFlightLog(
         .put("airborneRun", state.airborneRun)
         .put("lastAirborne", state.lastAirborneMillis ?: JSONObject.NULL)
         .put("departure", positionJson(state.departure))
-        .put("landed", state.landed)
+        .put("landedAt", state.landedMillis ?: JSONObject.NULL)
+        .put("slowFixes", state.slowFixes)
         .put("walkingSince", state.walkingSince ?: JSONObject.NULL)
     val temporary = File(file.parentFile, "$FILE_NAME.tmp")
     temporary.writeText(sealer.seal(json.toString()))

@@ -426,6 +426,7 @@ class TrackingCaptureService : Service() {
     getSystemService(AlarmManager::class.java)?.cancel(resumeSharingIntent)
     val sharing = TrackingRuntime.sharingState(this)
     if (sharing.isConfirmedIndefinitePause()) {
+      TrackingRuntime.flightTracker(this).clear()
       stopCapture()
       parkCapture()
       return
@@ -436,6 +437,7 @@ class TrackingCaptureService : Service() {
         locationCallback = null
       }
       interruptDrive()
+      TrackingRuntime.flightTracker(this).clear()
       driveSensors.update(false)
       val nextCheck = minOf(sharing.pausedUntil ?: Long.MAX_VALUE, System.currentTimeMillis() + 300_000L)
       getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextCheck, resumeSharingIntent)
@@ -659,7 +661,8 @@ class TrackingCaptureService : Service() {
     if (deviceId != null && !TrackingRuntime.sharingState(this).isPaused(System.currentTimeMillis())) {
       try {
         val keys = TrackingRuntime.epochKeyStore(this).list()
-        update.events.forEach { TrackingRuntime.flightAlertOutbox(this).queue(it, keys, deviceId) }
+        val share = TrackingRuntime.historyShare(this)
+        update.events.forEach { TrackingRuntime.flightAlertOutbox(this).queue(it, keys, deviceId, share) }
         TrackingUploadService.start(this, TrackingUploadService.REASON_UPLOAD)
       } catch (error: Exception) {
         Log.e(TAG, "Failed to queue a flight alert.", error)
