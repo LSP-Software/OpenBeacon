@@ -96,7 +96,7 @@ enum SpeedingFinder {
 
   private static func match(_ fixes: [DriveFix], _ index: Int, _ roads: SpeedLimitRoads) -> RoadLimit? {
     let fix = fixes[index]
-    guard !fix.batterySaver, fix.speed != nil, let heading = heading(fixes, index),
+    guard !fix.batterySaver, !fix.rough, fix.speed != nil, let heading = heading(fixes, index),
       let pieces = roads.roadsNear(latitude: fix.latitude, longitude: fix.longitude, radiusMeters: ambiguousMeters)
     else { return nil }
     let metersPerLongitude = metersPerDegree * cos(fix.latitude * .pi / 180)

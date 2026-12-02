@@ -517,6 +517,7 @@ class TrackingCaptureService : Service() {
         confirmingPlace = isConfirmingPlace(location.time),
         crashSharing = TrackingRuntime.isCrashSharing(this, nowMs),
         fastDriveFixes = TrackingRuntime.isDriveDetectionOn(this) && TrackingRuntime.driveRecorder(this).wantsFastFixes,
+        recordingDrive = TrackingRuntime.isDriveDetectionOn(this) && TrackingRuntime.driveRecorder(this).recording,
       )
 
     val nextIntervalMs =

@@ -98,7 +98,7 @@ class DrivingEventFinder {
     val seconds = (to.timeMillis - from.timeMillis) / 1_000.0
     val fromSpeed = from.speed ?: return null
     val toSpeed = to.speed ?: return null
-    if (seconds <= 0 || seconds > MAX_STEP_SECONDS || from.batterySaver || to.batterySaver) return null
+    if (seconds <= 0 || seconds > MAX_STEP_SECONDS || from.batterySaver || to.batterySaver || from.rough || to.rough) return null
     return (toSpeed - fromSpeed) / seconds
   }
 

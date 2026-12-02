@@ -36,6 +36,7 @@ object CaptureSamplingPolicy {
     confirmingPlace: Boolean = false,
     crashSharing: Boolean = false,
     fastDriveFixes: Boolean = false,
+    recordingDrive: Boolean = false,
   ): CaptureSamplingDecision {
     if (crashSharing) {
       return CaptureSamplingDecision(
@@ -60,7 +61,7 @@ object CaptureSamplingPolicy {
     val intervalMs =
       when {
         fastDriveFixes -> DRIVE_INTERVAL_MS
-        batterySaver && (moving || confirmingPlace) -> BATTERY_SAVER_MOVING_INTERVAL_MS
+        batterySaver && (moving || confirmingPlace || recordingDrive) -> BATTERY_SAVER_MOVING_INTERVAL_MS
         batterySaver -> BATTERY_SAVER_DEFAULT_INTERVAL_MS
         moving || confirmingPlace -> MOVING_INTERVAL_MS
         else -> DEFAULT_INTERVAL_MS
