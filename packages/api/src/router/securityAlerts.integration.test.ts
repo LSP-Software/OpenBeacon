@@ -848,6 +848,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("notification set
           .map((type) => ({ type, email: true, phone: true })),
         { type: "CRASH_ALERTS", email: null, phone: true },
         { type: "DRIVES", email: null, phone: true },
+        { type: "FLIGHTS", email: null, phone: true },
         { type: "DELETION_SCHEDULED", email: true, phone: true },
       ],
     });
