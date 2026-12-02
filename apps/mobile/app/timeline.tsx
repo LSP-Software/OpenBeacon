@@ -119,6 +119,7 @@ const SPEEDS = [60, 300, 900] as const;
 const STEP_MS = 15 * 60_000;
 const NO_SENDERS: readonly TimelineSender[] = [];
 const NO_DRIVES: readonly LoadedDrive[] = [];
+const NO_ROUTES: [] = [];
 
 const TimelineScreen = () => {
   const {
@@ -291,6 +292,12 @@ const TimelineView = ({
   const drives = groupDrives.query.data?.drives ?? NO_DRIVES;
   const openDrive = drives.find((drive) => driveKey(drive) === openDriveKey);
   const openRecord = openDrive?.record ?? null;
+  if (openDriveKey && !openRecord && groupDrives.query.data) {
+    fittedView.current = { moved: false, view: "" };
+    setOpenDriveKey(null);
+    setSheetHeight(0);
+    setView(driveOpenedFrom);
+  }
   const day =
     days?.find((item) => item.key === pickedDayKey && item.selectable) ??
     days?.findLast((item) => item.selectable) ??
@@ -489,6 +496,7 @@ const TimelineView = ({
     if (!openRecord && view === "day") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       if (openRecord) {
+        fittedView.current = { moved: false, view: "" };
         setOpenDriveKey(null);
         setView(driveOpenedFrom);
       } else {
@@ -542,9 +550,13 @@ const TimelineView = ({
     });
   }, [card.open]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change, not on every frame
+  const lastFitKey = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change, or once the header is back after a drive closes, not on every frame
   useEffect(() => {
     if (!styleLoaded || topHeight === 0 || panelHeight === 0 || openDriveKey) return;
+    const keyChanged = lastFitKey.current !== fit.key;
+    lastFitKey.current = fit.key;
+    if (!keyChanged && fittedView.current.view !== "") return;
     const sameView = fittedView.current.view === fit.view;
     if (sameView && (fittedView.current.moved || (following && selectedPerson))) return;
     fittedView.current = { moved: false, view: fit.view };
@@ -565,7 +577,7 @@ const TimelineView = ({
       duration: 600,
       padding: cameraPadding,
     });
-  }, [fit.key]);
+  }, [fit.key, topHeight]);
 
   const selectedRoute = selectedPerson ? routes[0] : undefined;
   const selectedSegment = selectedPerson
@@ -704,6 +716,7 @@ const TimelineView = ({
     setOpenDriveKey(driveKey(drive));
   };
   const closeDrive = () => {
+    fittedView.current = { moved: false, view: "" };
     setOpenDriveKey(null);
     setSheetHeight(0);
     setView(driveOpenedFrom);
@@ -1117,7 +1130,7 @@ const TimelineView = ({
           <TimelineMapLayers
             dayKey={timeline?.day.key}
             reduceMotion={reduceMotion}
-            routes={routes}
+            routes={openRecord ? NO_ROUTES : routes}
             viewport={viewport}
           />
           {openRecord && openDrive ? (
@@ -1128,35 +1141,39 @@ const TimelineView = ({
               path={drivePath}
             />
           ) : null}
-          {visitedPlaces.map((place) =>
-            place.geometry ? (
-              <TimelinePlaceLabel
-                key={place.id}
-                emoji={place.emoji}
-                id={place.id}
-                latitude={place.geometry.latitude}
-                longitude={place.geometry.longitude}
-                name={place.name}
-                stopLabel={placeStopLabel(place.id)}
-              />
-            ) : null,
-          )}
-          {pins.map((pin) => (
-            <TimelinePin
-              key={pin.route.deviceId}
-              color={pin.route.color}
-              id={pin.route.deviceId}
-              image={pin.route.person.image}
-              initials={pin.route.person.initials}
-              latitude={pin.position.latitude}
-              longitude={pin.position.longitude}
-              name={pin.route.person.name}
-              onFollow={following && pin === selectedPin ? followTo : undefined}
-              paused={pin.state === "pause"}
-              time={clock.time}
-              track={pin.track}
-            />
-          ))}
+          {openRecord
+            ? null
+            : visitedPlaces.map((place) =>
+                place.geometry ? (
+                  <TimelinePlaceLabel
+                    key={place.id}
+                    emoji={place.emoji}
+                    id={place.id}
+                    latitude={place.geometry.latitude}
+                    longitude={place.geometry.longitude}
+                    name={place.name}
+                    stopLabel={placeStopLabel(place.id)}
+                  />
+                ) : null,
+              )}
+          {openRecord
+            ? null
+            : pins.map((pin) => (
+                <TimelinePin
+                  key={pin.route.deviceId}
+                  color={pin.route.color}
+                  id={pin.route.deviceId}
+                  image={pin.route.person.image}
+                  initials={pin.route.person.initials}
+                  latitude={pin.position.latitude}
+                  longitude={pin.position.longitude}
+                  name={pin.route.person.name}
+                  onFollow={following && pin === selectedPin ? followTo : undefined}
+                  paused={pin.state === "pause"}
+                  time={clock.time}
+                  track={pin.track}
+                />
+              ))}
         </MapLibreMap>
       ) : (
         <View className="flex-1 items-center justify-center gap-4 px-8">
@@ -1188,7 +1205,7 @@ const TimelineView = ({
 
       {topOverlay}
 
-      {selectedPerson && !following && selectedPin ? (
+      {selectedPerson && !following && selectedPin && !openRecord ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Follow ${selectedPerson.name}`}
