@@ -58,7 +58,7 @@ class FlightDetectorTest {
               flying =
                 record(
                   detector.onFix(
-                    fix(time, latitude, longitude, if (move.optBoolean("reportSpeed", true)) speed else null, move.optDouble("accuracy", 5.0)),
+                    fix(time, latitude, longitude, if (move.optBoolean("reportSpeed", true)) move.optDouble("reportedSpeed", speed) else null, move.optDouble("accuracy", 5.0)),
                   ),
                 )
             }

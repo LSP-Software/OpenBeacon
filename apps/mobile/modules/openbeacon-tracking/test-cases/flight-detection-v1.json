@@ -1,5 +1,5 @@
 {
-  "about": "Fix sequences shared by the Kotlin and Swift Flight detector tests. Every case starts at startTime at origin. A move step adds count fixes, one every `every` seconds, each `speed` m/s times `every` seconds further east (lon += metres / (111320 * cos(lat))). speed 0 holds still. reportSpeed false leaves the fix's speed out. accuracy sets the fix's accuracy in metres, 5 when it is missing. A jump step adds one fix `after` seconds later and `metres` further east, reporting speed 0. A restore step rebuilds the detector from its saved state. An expect step checks whether the last fix was taken on a Flight. events lists every takeoff and landing the case reports, in order, with `at` and `departure` in seconds after startTime.",
+  "about": "Fix sequences shared by the Kotlin and Swift Flight detector tests. Every case starts at startTime at origin. A move step adds count fixes, one every `every` seconds, each `speed` m/s times `every` seconds further east (lon += metres / (111320 * cos(lat))). speed 0 holds still. reportSpeed false leaves the fix's speed out, and reportedSpeed reports that speed instead of the real one. accuracy sets the fix's accuracy in metres, 5 when it is missing. A jump step adds one fix `after` seconds later and `metres` further east, reporting speed 0. A restore step rebuilds the detector from its saved state. An expect step checks whether the last fix was taken on a Flight. events lists every takeoff and landing the case reports, in order, with `at` and `departure` in seconds after startTime.",
   "startTime": 1764000000000,
   "origin": {
     "latitude": 51.5,
@@ -275,6 +275,52 @@
           "type": "LANDED",
           "at": 620,
           "departure": 180
+        }
+      ]
+    },
+    {
+      "name": "a reported speed that dips between fixes still counts as flying when the fixes are that far apart",
+      "steps": [
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 2
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 10,
+            "count": 1
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 10,
+            "count": 1,
+            "reportedSpeed": 54
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 10,
+            "count": 1
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 150,
+          "departure": 120
         }
       ]
     },

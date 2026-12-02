@@ -47,6 +47,7 @@ final class FlightDetector {
   static let walkingSpeed = 2.2
   static let maxAccuracyMeters = 100.0
   static let maxSilentFlightMillis: Int64 = 6 * 3_600_000
+  private static let minTravelledSeconds = 5.0
   private static let maxDerivedSpeedGapSeconds = 120.0
   private static let earthRadiusMeters = 6_371_008.8
 
@@ -79,7 +80,9 @@ final class FlightDetector {
     } else if let seconds, let meters, seconds <= Self.maxDerivedSpeedGapSeconds {
       speed = meters / seconds
     }
-    let airborne = (speed ?? 0) >= Self.airborneSpeed
+    var travelled: Double?
+    if let seconds, let meters, seconds >= Self.minTravelledSeconds, seconds <= Self.maxDerivedSpeedGapSeconds { travelled = meters / seconds }
+    let airborne = max(speed ?? 0, travelled ?? 0) >= Self.airborneSpeed
     let airborneRun = airborne ? state.airborneRun + 1 : 0
     let wasFlying = isFlying(nowMillis: fix.timeMillis)
     let unlanded = state.lastAirborneMillis.map { state.landedMillis == nil && fix.timeMillis - $0 < Self.maxSilentFlightMillis } ?? false

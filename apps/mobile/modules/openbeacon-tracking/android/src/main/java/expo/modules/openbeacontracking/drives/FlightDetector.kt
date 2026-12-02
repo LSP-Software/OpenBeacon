@@ -65,7 +65,8 @@ class FlightDetector(
     val speed =
       fix.speed?.takeIf { it.isFinite() && it >= 0.0 }
         ?: if (seconds != null && meters != null && seconds <= MAX_DERIVED_SPEED_GAP_SECONDS) meters / seconds else null
-    val airborne = speed != null && speed >= AIRBORNE_SPEED
+    val travelled = if (seconds != null && meters != null && seconds >= MIN_TRAVELLED_SECONDS && seconds <= MAX_DERIVED_SPEED_GAP_SECONDS) meters / seconds else null
+    val airborne = maxOf(speed ?: 0.0, travelled ?: 0.0) >= AIRBORNE_SPEED
     val airborneRun = if (airborne) state.airborneRun + 1 else 0
     val wasFlying = isFlying(fix.timeMillis)
     val lastAirborne = state.lastAirborneMillis
@@ -139,6 +140,7 @@ class FlightDetector(
     const val WALKING_SPEED = 2.2
     const val MAX_ACCURACY_METERS = 100.0
     const val MAX_SILENT_FLIGHT_MILLIS = 6 * 3_600_000L
+    private const val MIN_TRAVELLED_SECONDS = 5.0
     private const val MAX_DERIVED_SPEED_GAP_SECONDS = 120.0
     private const val EARTH_RADIUS_METERS = 6_371_008.8
   }

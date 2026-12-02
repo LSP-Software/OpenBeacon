@@ -32,7 +32,7 @@ func runFlightDetectorChecks(casesPath: String, check: (Bool, String) -> Void) t
               timeMillis: time,
               latitude: latitude,
               longitude: longitude,
-              speed: (move["reportSpeed"] as? Bool ?? true) ? speed : nil,
+              speed: (move["reportSpeed"] as? Bool ?? true) ? ((move["reportedSpeed"] as? NSNumber)?.doubleValue ?? speed) : nil,
               accuracy: (move["accuracy"] as? NSNumber)?.doubleValue ?? 5,
               batterySaver: false
             )
