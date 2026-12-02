@@ -463,6 +463,23 @@ class CaptureSamplingPolicyTest {
     assertEquals(5_000L, stoppedAfterCrash.uploadIntervalMs)
   }
 
+  @Test
+  fun batterySaverKeepsAFixEveryTwentySecondsThroughAStopWhileADriveRecords() {
+    val evaluate = { recordingDrive: Boolean ->
+      CaptureSamplingPolicy.evaluate(
+        battery = battery(level = 80, powerSaveMode = true),
+        speedMetersPerSecond = 0.0,
+        accuracyMeters = 5.0,
+        distanceFromLastQueuedMeters = 0.0,
+        timeSinceLastQueuedMs = 20_000L,
+        recordingDrive = recordingDrive,
+      )
+    }
+
+    assertEquals(CaptureSamplingPolicy.BATTERY_SAVER_MOVING_INTERVAL_MS, evaluate(true).intervalMs)
+    assertEquals(CaptureSamplingPolicy.BATTERY_SAVER_DEFAULT_INTERVAL_MS, evaluate(false).intervalMs)
+  }
+
   private fun battery(
     level: Int,
     charging: Boolean = false,

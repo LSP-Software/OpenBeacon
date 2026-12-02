@@ -7,6 +7,10 @@ struct DriveFix: Equatable {
   var speed: Double?
   var accuracy: Double?
   var batterySaver: Bool
+
+  var rough: Bool {
+    (accuracy ?? .greatestFiniteMagnitude) > DriveDetector.maxAccuracyMeters
+  }
 }
 
 struct DetectedDrive: Equatable {
@@ -37,6 +41,7 @@ final class DriveDetector {
   static let maxSpeed = 200 / 3.6
   static let maxSpeedSustainedMillis: Int64 = 30_000
   static let maxAccuracyMeters = 20.0
+  static let maxRoughAccuracyMeters = 100.0
   static let backDateLimitMillis: Int64 = 600_000
   private static let maxDerivedSpeedGapSeconds = 60.0
   private static let earthRadiusMeters = 6_371_008.8
@@ -48,6 +53,7 @@ final class DriveDetector {
 
   private var stretch: [DriveFix] = []
   private var previous: DriveFix?
+  private var beforePrevious: DriveFix?
   private var candidate: Candidate?
   private var lastDrivingMillis: Int64 = 0
   private var lastMovingIndex = -1
@@ -65,28 +71,37 @@ final class DriveDetector {
   }
 
   var retainedFixes: [DriveFix] {
-    if let previous, previous != stretch.last { return stretch + [previous] }
+    if let previous, previous != stretch.last, !previous.rough { return stretch + [previous] }
     return stretch
   }
 
-  func onFix(_ fix: DriveFix) -> DriveStep {
+  func onFix(_ fix: DriveFix, replay: Bool = false) -> DriveStep {
     let finished = recording && fix.timeMillis - lastDrivingMillis >= Self.endAfterMillis ? finish() : nil
-    guard let accuracy = fix.accuracy, accuracy <= Self.maxAccuracyMeters, fix.latitude.isFinite, fix.longitude.isFinite else {
+    guard let accuracy = fix.accuracy, accuracy <= Self.maxRoughAccuracyMeters, fix.latitude.isFinite, fix.longitude.isFinite else {
       return DriveStep(started: false, finished: finished)
     }
     let last = previous
     if let last, fix.timeMillis <= last.timeMillis { return DriveStep(started: false, finished: finished) }
-    let reported = fix.speed.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+    let reported = fix.speed.flatMap { (replay || !fix.rough) && $0.isFinite && $0 >= 0 ? $0 : nil }
     let speed = reported ?? last.flatMap { last -> Double? in
       let seconds = Double(fix.timeMillis - last.timeMillis) / 1_000
-      return seconds <= Self.maxDerivedSpeedGapSeconds ? Self.distanceMeters(last, fix) / seconds : nil
+      guard seconds <= Self.maxDerivedSpeedGapSeconds else { return nil }
+      if fix.rough || last.rough { return Self.speedBeyondAccuracy(last, fix) }
+      return Self.distanceMeters(last, fix) / seconds
     }
+    let earlier = beforePrevious
     var resolved = fix
     resolved.speed = speed
+    beforePrevious = last
     previous = resolved
 
     if !recording, let last, fix.timeMillis - last.timeMillis >= Self.endAfterMillis { reset() }
     guard let speed else { return DriveStep(started: false, finished: finished) }
+    if fix.rough && !replay {
+      guard speed >= Self.drivingSpeed, let earlier, Self.speedBeyondAccuracy(earlier, fix) >= Self.drivingSpeed else {
+        return DriveStep(started: false, finished: finished)
+      }
+    }
 
     if recording {
       stretch.append(resolved)
@@ -185,7 +200,7 @@ final class DriveDetector {
       let before = fixes[index - 1]
       let step = Self.distanceMeters(before, fix)
       distance += step
-      if !before.batterySaver && !fix.batterySaver { checked += step }
+      if !before.batterySaver && !fix.batterySaver && !before.rough && !fix.rough { checked += step }
     }
     let duration = Double(last.timeMillis - first.timeMillis) / 1_000
     guard distance >= Self.minDistanceMeters, duration >= Self.minDurationSeconds else { return nil }
@@ -199,6 +214,10 @@ final class DriveDetector {
       averageSpeed: distance / duration,
       fixes: fixes
     )
+  }
+
+  private static func speedBeyondAccuracy(_ from: DriveFix, _ to: DriveFix) -> Double {
+    max(distanceMeters(from, to) - (from.accuracy ?? 0) - (to.accuracy ?? 0), 0) / (Double(to.timeMillis - from.timeMillis) / 1_000)
   }
 
   private static func distanceMeters(_ from: DriveFix, _ to: DriveFix) -> Double {

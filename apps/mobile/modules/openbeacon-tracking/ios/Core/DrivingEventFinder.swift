@@ -131,7 +131,7 @@ final class DrivingEventFinder {
   private func slope(_ from: DriveFix, _ to: DriveFix) -> Double? {
     let seconds = Double(to.timeMillis - from.timeMillis) / 1_000
     guard let fromSpeed = from.speed, let toSpeed = to.speed else { return nil }
-    if seconds <= 0 || seconds > Self.maxStepSeconds || from.batterySaver || to.batterySaver { return nil }
+    if seconds <= 0 || seconds > Self.maxStepSeconds || from.batterySaver || to.batterySaver || from.rough || to.rough { return nil }
     return (toSpeed - fromSpeed) / seconds
   }
 

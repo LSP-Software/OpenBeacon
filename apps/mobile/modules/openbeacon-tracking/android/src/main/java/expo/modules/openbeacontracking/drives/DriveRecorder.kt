@@ -115,7 +115,7 @@ class DriveRecorder(
       log.clear()
       return
     }
-    entry.fixes.forEach { detector.onFix(it) }
+    entry.fixes.forEach { detector.onFix(it, replay = true) }
     startKeys = entry.fixes.firstOrNull()?.let { start -> epochKeysAt(start.timeMillis).filter { entry.startEpochs[it.groupId] == it.epochId } } ?: emptyList()
   }
 

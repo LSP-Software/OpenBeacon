@@ -17,7 +17,7 @@ func runDriveDetectorChecks(casesPath: String, check: (Bool, String) -> Void) th
         let retained = detector.retainedFixes
         detector = DriveDetector()
         for fix in retained {
-          if let drive = detector.onFix(fix).finished { drives.append(drive) }
+          if let drive = detector.onFix(fix, replay: true).finished { drives.append(drive) }
         }
       }
       if let move = step["move"] as? [String: Any] {
@@ -46,8 +46,8 @@ func runDriveDetectorChecks(casesPath: String, check: (Bool, String) -> Void) th
             latitude: latitude,
             longitude: count % 2 == 1 ? longitude + offset : longitude,
             speed: jitter["speed"]?.doubleValue,
-            accuracy: 5,
-            batterySaver: false
+            accuracy: jitter["accuracy"]?.doubleValue ?? 5,
+            batterySaver: jitter["batterySaver"]?.boolValue ?? false
           )
           if let drive = detector.onFix(fix).finished { drives.append(drive) }
         }
