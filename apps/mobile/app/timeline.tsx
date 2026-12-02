@@ -293,6 +293,7 @@ const TimelineView = ({
   const openDrive = drives.find((drive) => driveKey(drive) === openDriveKey);
   const openRecord = openDrive?.record ?? null;
   if (openDriveKey && !openRecord && groupDrives.query.data) {
+    fittedView.current = { moved: false, view: "" };
     setOpenDriveKey(null);
     setSheetHeight(0);
     setView(driveOpenedFrom);
