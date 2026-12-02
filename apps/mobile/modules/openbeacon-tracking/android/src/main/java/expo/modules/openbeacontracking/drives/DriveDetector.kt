@@ -14,7 +14,10 @@ data class DriveFix(
   val speed: Double?,
   val accuracy: Double?,
   val batterySaver: Boolean,
-)
+) {
+  val rough: Boolean
+    get() = (accuracy ?: Double.MAX_VALUE) > DriveDetector.MAX_ACCURACY_METERS
+}
 
 data class DetectedDrive(
   val start: DrivePosition,
@@ -62,22 +65,26 @@ class DriveDetector {
     val finished =
       if (recording && fix.timeMillis - lastDrivingMillis >= END_AFTER_MILLIS) finish() else null
     val accuracy = fix.accuracy
-    if (accuracy == null || accuracy > MAX_ACCURACY_METERS || !fix.latitude.isFinite() || !fix.longitude.isFinite()) {
+    if (accuracy == null || accuracy > MAX_ROUGH_ACCURACY_METERS || !fix.latitude.isFinite() || !fix.longitude.isFinite()) {
       return DriveStep(started = false, finished = finished)
     }
     val last = previous
     if (last != null && fix.timeMillis <= last.timeMillis) return DriveStep(started = false, finished = finished)
     val speed =
-      fix.speed?.takeIf { it.isFinite() && it >= 0.0 }
+      fix.speed?.takeIf { (!fix.rough || last == null) && it.isFinite() && it >= 0.0 }
         ?: last?.let {
           val seconds = (fix.timeMillis - it.timeMillis) / 1_000.0
-          if (seconds <= MAX_DERIVED_SPEED_GAP_SECONDS) distanceMeters(it, fix) / seconds else null
+          when {
+            seconds > MAX_DERIVED_SPEED_GAP_SECONDS -> null
+            fix.rough || it.rough -> (distanceMeters(it, fix) - accuracy - (it.accuracy ?: 0.0)).coerceAtLeast(0.0) / seconds
+            else -> distanceMeters(it, fix) / seconds
+          }
         }
     val resolved = fix.copy(speed = speed)
     previous = resolved
 
     if (!recording && last != null && fix.timeMillis - last.timeMillis >= END_AFTER_MILLIS) reset()
-    if (speed == null) return DriveStep(started = false, finished = finished)
+    if (speed == null || (fix.rough && speed < DRIVING_SPEED)) return DriveStep(started = false, finished = finished)
 
     if (recording) {
       stretch += resolved
@@ -182,7 +189,7 @@ class DriveDetector {
       val before = fixes[index - 1]
       val step = distanceMeters(before, fix)
       distance += step
-      if (!before.batterySaver && !fix.batterySaver) checked += step
+      if (!before.batterySaver && !fix.batterySaver && !before.rough && !fix.rough) checked += step
     }
     val first = fixes.first()
     val last = fixes.last()
@@ -221,6 +228,7 @@ class DriveDetector {
     const val MAX_SPEED = 200 / 3.6
     const val MAX_SPEED_SUSTAINED_MILLIS = 30_000L
     const val MAX_ACCURACY_METERS = 20.0
+    const val MAX_ROUGH_ACCURACY_METERS = 100.0
     const val BACK_DATE_LIMIT_MILLIS = 600_000L
     private const val MAX_DERIVED_SPEED_GAP_SECONDS = 60.0
     private const val EARTH_RADIUS_METERS = 6_371_008.8

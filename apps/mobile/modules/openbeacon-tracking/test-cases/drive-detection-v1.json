@@ -268,6 +268,51 @@
       "drives": [
         { "start": 61, "end": 260, "distance": 2985, "checkedDistance": 2985, "topSpeed": 15 }
       ]
+    },
+    {
+      "name": "keeps a battery saver drive going through a short stop when only rough fixes follow",
+      "steps": [
+        { "move": { "speed": 0, "every": 30, "count": 2 } },
+        { "move": { "speed": 15, "every": 20, "count": 15, "batterySaver": true } },
+        { "move": { "speed": 0, "every": 20, "count": 1, "batterySaver": true } },
+        {
+          "move": {
+            "speed": 15,
+            "every": 60,
+            "count": 1,
+            "accuracy": 50,
+            "reportSpeed": false,
+            "batterySaver": true
+          }
+        },
+        {
+          "move": {
+            "speed": 15,
+            "every": 20,
+            "count": 30,
+            "accuracy": 50,
+            "reportSpeed": false,
+            "batterySaver": true
+          }
+        },
+        { "expect": { "fast": false, "recording": true } },
+        { "move": { "speed": 0, "every": 20, "count": 20, "batterySaver": true } }
+      ],
+      "drives": [
+        { "start": 80, "end": 1040, "distance": 14100, "checkedDistance": 0, "topSpeed": 15 }
+      ]
+    },
+    {
+      "name": "starts a drive from rough fixes only when they cover driving distance beyond their accuracy",
+      "steps": [
+        { "move": { "speed": 0, "every": 30, "count": 2 } },
+        { "move": { "speed": 15, "every": 20, "count": 20, "accuracy": 50, "reportSpeed": false } },
+        { "move": { "speed": 0, "every": 20, "count": 20 } },
+        { "move": { "speed": 4, "every": 20, "count": 20, "accuracy": 50, "reportSpeed": false } }
+      ],
+      "drives": [
+        { "start": 80, "end": 460, "distance": 5700, "checkedDistance": 0, "topSpeed": 12.25 }
+      ]
     }
   ]
 }

@@ -115,7 +115,7 @@ object SpeedingFinder {
 
   private fun match(fixes: List<DriveFix>, index: Int, roads: SpeedLimitRoads): RoadLimit? {
     val fix = fixes[index]
-    if (fix.batterySaver || fix.speed == null) return null
+    if (fix.batterySaver || fix.rough || fix.speed == null) return null
     val heading = heading(fixes, index) ?: return null
     val pieces = roads.roadsNear(fix.latitude, fix.longitude, AMBIGUOUS_METERS) ?: return null
     val metersPerLongitude = METERS_PER_DEGREE * cos(Math.toRadians(fix.latitude))

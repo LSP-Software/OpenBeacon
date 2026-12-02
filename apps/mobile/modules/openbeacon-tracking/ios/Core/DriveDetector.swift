@@ -7,6 +7,10 @@ struct DriveFix: Equatable {
   var speed: Double?
   var accuracy: Double?
   var batterySaver: Bool
+
+  var rough: Bool {
+    (accuracy ?? .greatestFiniteMagnitude) > DriveDetector.maxAccuracyMeters
+  }
 }
 
 struct DetectedDrive: Equatable {
@@ -37,6 +41,7 @@ final class DriveDetector {
   static let maxSpeed = 200 / 3.6
   static let maxSpeedSustainedMillis: Int64 = 30_000
   static let maxAccuracyMeters = 20.0
+  static let maxRoughAccuracyMeters = 100.0
   static let backDateLimitMillis: Int64 = 600_000
   private static let maxDerivedSpeedGapSeconds = 60.0
   private static let earthRadiusMeters = 6_371_008.8
@@ -71,22 +76,26 @@ final class DriveDetector {
 
   func onFix(_ fix: DriveFix) -> DriveStep {
     let finished = recording && fix.timeMillis - lastDrivingMillis >= Self.endAfterMillis ? finish() : nil
-    guard let accuracy = fix.accuracy, accuracy <= Self.maxAccuracyMeters, fix.latitude.isFinite, fix.longitude.isFinite else {
+    guard let accuracy = fix.accuracy, accuracy <= Self.maxRoughAccuracyMeters, fix.latitude.isFinite, fix.longitude.isFinite else {
       return DriveStep(started: false, finished: finished)
     }
     let last = previous
     if let last, fix.timeMillis <= last.timeMillis { return DriveStep(started: false, finished: finished) }
-    let reported = fix.speed.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+    let reported = fix.speed.flatMap { (!fix.rough || last == nil) && $0.isFinite && $0 >= 0 ? $0 : nil }
     let speed = reported ?? last.flatMap { last -> Double? in
       let seconds = Double(fix.timeMillis - last.timeMillis) / 1_000
-      return seconds <= Self.maxDerivedSpeedGapSeconds ? Self.distanceMeters(last, fix) / seconds : nil
+      guard seconds <= Self.maxDerivedSpeedGapSeconds else { return nil }
+      if fix.rough || last.rough {
+        return max(Self.distanceMeters(last, fix) - accuracy - (last.accuracy ?? 0), 0) / seconds
+      }
+      return Self.distanceMeters(last, fix) / seconds
     }
     var resolved = fix
     resolved.speed = speed
     previous = resolved
 
     if !recording, let last, fix.timeMillis - last.timeMillis >= Self.endAfterMillis { reset() }
-    guard let speed else { return DriveStep(started: false, finished: finished) }
+    guard let speed, !fix.rough || speed >= Self.drivingSpeed else { return DriveStep(started: false, finished: finished) }
 
     if recording {
       stretch.append(resolved)
@@ -185,7 +194,7 @@ final class DriveDetector {
       let before = fixes[index - 1]
       let step = Self.distanceMeters(before, fix)
       distance += step
-      if !before.batterySaver && !fix.batterySaver { checked += step }
+      if !before.batterySaver && !fix.batterySaver && !before.rough && !fix.rough { checked += step }
     }
     let duration = Double(last.timeMillis - first.timeMillis) / 1_000
     guard distance >= Self.minDistanceMeters, duration >= Self.minDurationSeconds else { return nil }
