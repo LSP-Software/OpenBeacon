@@ -292,6 +292,11 @@ const TimelineView = ({
   const drives = groupDrives.query.data?.drives ?? NO_DRIVES;
   const openDrive = drives.find((drive) => driveKey(drive) === openDriveKey);
   const openRecord = openDrive?.record ?? null;
+  if (openDriveKey && !openRecord && groupDrives.query.data) {
+    setOpenDriveKey(null);
+    setSheetHeight(0);
+    setView(driveOpenedFrom);
+  }
   const day =
     days?.find((item) => item.key === pickedDayKey && item.selectable) ??
     days?.findLast((item) => item.selectable) ??
@@ -490,6 +495,7 @@ const TimelineView = ({
     if (!openRecord && view === "day") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       if (openRecord) {
+        fittedView.current = { moved: false, view: "" };
         setOpenDriveKey(null);
         setView(driveOpenedFrom);
       } else {
@@ -543,7 +549,7 @@ const TimelineView = ({
     });
   }, [card.open]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change, not on every frame
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change or a drive closes, not on every frame
   useEffect(() => {
     if (!styleLoaded || topHeight === 0 || panelHeight === 0 || openDriveKey) return;
     const sameView = fittedView.current.view === fit.view;
@@ -566,7 +572,7 @@ const TimelineView = ({
       duration: 600,
       padding: cameraPadding,
     });
-  }, [fit.key]);
+  }, [fit.key, openDriveKey]);
 
   const selectedRoute = selectedPerson ? routes[0] : undefined;
   const selectedSegment = selectedPerson
@@ -705,6 +711,7 @@ const TimelineView = ({
     setOpenDriveKey(driveKey(drive));
   };
   const closeDrive = () => {
+    fittedView.current = { moved: false, view: "" };
     setOpenDriveKey(null);
     setSheetHeight(0);
     setView(driveOpenedFrom);
