@@ -549,9 +549,13 @@ const TimelineView = ({
     });
   }, [card.open]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change or a drive closes, not on every frame
+  const lastFitKey = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change, or once the header is back after a drive closes, not on every frame
   useEffect(() => {
     if (!styleLoaded || topHeight === 0 || panelHeight === 0 || openDriveKey) return;
+    const keyChanged = lastFitKey.current !== fit.key;
+    lastFitKey.current = fit.key;
+    if (!keyChanged && fittedView.current.view !== "") return;
     const sameView = fittedView.current.view === fit.view;
     if (sameView && (fittedView.current.moved || (following && selectedPerson))) return;
     fittedView.current = { moved: false, view: fit.view };
@@ -572,7 +576,7 @@ const TimelineView = ({
       duration: 600,
       padding: cameraPadding,
     });
-  }, [fit.key, openDriveKey]);
+  }, [fit.key, topHeight]);
 
   const selectedRoute = selectedPerson ? routes[0] : undefined;
   const selectedSegment = selectedPerson
