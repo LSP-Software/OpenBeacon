@@ -60,7 +60,7 @@ class DriveDetector {
     get() = (recording || candidate != null) && previous?.batterySaver == false
 
   val retainedFixes: List<DriveFix>
-    get() = previous?.takeIf { it != stretch.lastOrNull() }?.let { stretch + it } ?: stretch.toList()
+    get() = previous?.takeIf { it != stretch.lastOrNull() && !it.rough }?.let { stretch + it } ?: stretch.toList()
 
   fun onFix(fix: DriveFix, replay: Boolean = false): DriveStep {
     val finished =

@@ -71,7 +71,7 @@ final class DriveDetector {
   }
 
   var retainedFixes: [DriveFix] {
-    if let previous, previous != stretch.last { return stretch + [previous] }
+    if let previous, previous != stretch.last, !previous.rough { return stretch + [previous] }
     return stretch
   }
 
