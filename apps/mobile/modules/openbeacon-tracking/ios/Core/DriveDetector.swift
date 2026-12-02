@@ -53,6 +53,7 @@ final class DriveDetector {
 
   private var stretch: [DriveFix] = []
   private var previous: DriveFix?
+  private var beforePrevious: DriveFix?
   private var candidate: Candidate?
   private var lastDrivingMillis: Int64 = 0
   private var lastMovingIndex = -1
@@ -74,28 +75,33 @@ final class DriveDetector {
     return stretch
   }
 
-  func onFix(_ fix: DriveFix) -> DriveStep {
+  func onFix(_ fix: DriveFix, replay: Bool = false) -> DriveStep {
     let finished = recording && fix.timeMillis - lastDrivingMillis >= Self.endAfterMillis ? finish() : nil
     guard let accuracy = fix.accuracy, accuracy <= Self.maxRoughAccuracyMeters, fix.latitude.isFinite, fix.longitude.isFinite else {
       return DriveStep(started: false, finished: finished)
     }
     let last = previous
     if let last, fix.timeMillis <= last.timeMillis { return DriveStep(started: false, finished: finished) }
-    let reported = fix.speed.flatMap { (!fix.rough || last == nil) && $0.isFinite && $0 >= 0 ? $0 : nil }
+    let reported = fix.speed.flatMap { (replay || !fix.rough) && $0.isFinite && $0 >= 0 ? $0 : nil }
     let speed = reported ?? last.flatMap { last -> Double? in
       let seconds = Double(fix.timeMillis - last.timeMillis) / 1_000
       guard seconds <= Self.maxDerivedSpeedGapSeconds else { return nil }
-      if fix.rough || last.rough {
-        return max(Self.distanceMeters(last, fix) - accuracy - (last.accuracy ?? 0), 0) / seconds
-      }
+      if fix.rough || last.rough { return Self.speedBeyondAccuracy(last, fix) }
       return Self.distanceMeters(last, fix) / seconds
     }
+    let earlier = beforePrevious
     var resolved = fix
     resolved.speed = speed
+    beforePrevious = last
     previous = resolved
 
     if !recording, let last, fix.timeMillis - last.timeMillis >= Self.endAfterMillis { reset() }
-    guard let speed, !fix.rough || speed >= Self.drivingSpeed else { return DriveStep(started: false, finished: finished) }
+    guard let speed else { return DriveStep(started: false, finished: finished) }
+    if fix.rough && !replay {
+      guard speed >= Self.drivingSpeed, let earlier, Self.speedBeyondAccuracy(earlier, fix) >= Self.drivingSpeed else {
+        return DriveStep(started: false, finished: finished)
+      }
+    }
 
     if recording {
       stretch.append(resolved)
@@ -208,6 +214,10 @@ final class DriveDetector {
       averageSpeed: distance / duration,
       fixes: fixes
     )
+  }
+
+  private static func speedBeyondAccuracy(_ from: DriveFix, _ to: DriveFix) -> Double {
+    max(distanceMeters(from, to) - (from.accuracy ?? 0) - (to.accuracy ?? 0), 0) / (Double(to.timeMillis - from.timeMillis) / 1_000)
   }
 
   private static func distanceMeters(_ from: DriveFix, _ to: DriveFix) -> Double {

@@ -311,7 +311,27 @@
         { "move": { "speed": 4, "every": 20, "count": 20, "accuracy": 50, "reportSpeed": false } }
       ],
       "drives": [
-        { "start": 80, "end": 460, "distance": 5700, "checkedDistance": 0, "topSpeed": 12.25 }
+        { "start": 100, "end": 460, "distance": 5400, "checkedDistance": 0, "topSpeed": 10 }
+      ]
+    },
+    {
+      "name": "ends a drive and starts none while rough fixes jump back and forth on a parked phone",
+      "steps": [
+        { "move": { "speed": 0, "every": 30, "count": 2 } },
+        { "move": { "speed": 15, "every": 1, "count": 200 } },
+        {
+          "jitter": {
+            "every": 20,
+            "metres": 400,
+            "count": 45,
+            "accuracy": 80,
+            "batterySaver": true
+          }
+        },
+        { "expect": { "fast": false, "recording": false } }
+      ],
+      "drives": [
+        { "start": 61, "end": 280, "distance": 3385, "checkedDistance": 2985, "topSpeed": 15.75 }
       ]
     }
   ]

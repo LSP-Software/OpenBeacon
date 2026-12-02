@@ -43,6 +43,7 @@ class DriveDetector {
 
   private val stretch = mutableListOf<DriveFix>()
   private var previous: DriveFix? = null
+  private var beforePrevious: DriveFix? = null
   private var candidate: Candidate? = null
   private var lastDrivingMillis = 0L
   private var lastMovingIndex = -1
@@ -61,7 +62,7 @@ class DriveDetector {
   val retainedFixes: List<DriveFix>
     get() = previous?.takeIf { it != stretch.lastOrNull() }?.let { stretch + it } ?: stretch.toList()
 
-  fun onFix(fix: DriveFix): DriveStep {
+  fun onFix(fix: DriveFix, replay: Boolean = false): DriveStep {
     val finished =
       if (recording && fix.timeMillis - lastDrivingMillis >= END_AFTER_MILLIS) finish() else null
     val accuracy = fix.accuracy
@@ -71,20 +72,25 @@ class DriveDetector {
     val last = previous
     if (last != null && fix.timeMillis <= last.timeMillis) return DriveStep(started = false, finished = finished)
     val speed =
-      fix.speed?.takeIf { (!fix.rough || last == null) && it.isFinite() && it >= 0.0 }
+      fix.speed?.takeIf { (replay || !fix.rough) && it.isFinite() && it >= 0.0 }
         ?: last?.let {
           val seconds = (fix.timeMillis - it.timeMillis) / 1_000.0
           when {
             seconds > MAX_DERIVED_SPEED_GAP_SECONDS -> null
-            fix.rough || it.rough -> (distanceMeters(it, fix) - accuracy - (it.accuracy ?: 0.0)).coerceAtLeast(0.0) / seconds
+            fix.rough || it.rough -> speedBeyondAccuracy(it, fix)
             else -> distanceMeters(it, fix) / seconds
           }
         }
+    val earlier = beforePrevious
     val resolved = fix.copy(speed = speed)
+    beforePrevious = last
     previous = resolved
 
     if (!recording && last != null && fix.timeMillis - last.timeMillis >= END_AFTER_MILLIS) reset()
-    if (speed == null || (fix.rough && speed < DRIVING_SPEED)) return DriveStep(started = false, finished = finished)
+    if (speed == null) return DriveStep(started = false, finished = finished)
+    if (fix.rough && !replay && (speed < DRIVING_SPEED || earlier == null || speedBeyondAccuracy(earlier, fix) < DRIVING_SPEED)) {
+      return DriveStep(started = false, finished = finished)
+    }
 
     if (recording) {
       stretch += resolved
@@ -206,6 +212,9 @@ class DriveDetector {
       fixes = fixes,
     )
   }
+
+  private fun speedBeyondAccuracy(from: DriveFix, to: DriveFix): Double =
+    (distanceMeters(from, to) - (from.accuracy ?: 0.0) - (to.accuracy ?: 0.0)).coerceAtLeast(0.0) / ((to.timeMillis - from.timeMillis) / 1_000.0)
 
   private fun distanceMeters(from: DriveFix, to: DriveFix): Double {
     val fromLatitude = Math.toRadians(from.latitude)

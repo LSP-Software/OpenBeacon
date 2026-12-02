@@ -30,7 +30,7 @@ class DriveDetectorTest {
       if (index == replayAt) {
         val retained = detector.retainedFixes
         detector = DriveDetector()
-        retained.forEach { fix -> detector.onFix(fix).finished?.let { drives += it } }
+        retained.forEach { fix -> detector.onFix(fix, replay = true).finished?.let { drives += it } }
       }
       val step = steps.getJSONObject(index)
       val name = case.getString("name")
@@ -66,8 +66,8 @@ class DriveDetectorTest {
                 latitude = latitude,
                 longitude = if (count % 2 == 1) longitude + offset else longitude,
                 speed = if (jitter.has("speed")) jitter.getDouble("speed") else null,
-                accuracy = 5.0,
-                batterySaver = false,
+                accuracy = jitter.optDouble("accuracy", 5.0),
+                batterySaver = jitter.optBoolean("batterySaver", false),
               )
             detector.onFix(fix).finished?.let { drives += it }
           }
