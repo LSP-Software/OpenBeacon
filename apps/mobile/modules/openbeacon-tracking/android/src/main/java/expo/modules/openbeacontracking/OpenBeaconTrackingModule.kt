@@ -180,13 +180,13 @@ class OpenBeaconTrackingModule : Module() {
 
       AsyncFunction("markCrashAlertsSent") { copies: List<Map<String, String>>, sentAt: Double ->
         val context = requireContext()
-        TrackingRuntime.crashAlertOutbox(context).markSent(copies.crashCopies(), sentAt.toLong())
+        TrackingRuntime.crashAlertOutbox(context).markSent(copies.alertCopies(), sentAt.toLong())
         CrashCountdownController.onDelivered(context)
       }
 
       AsyncFunction("dropCrashAlerts") { copies: List<Map<String, String>> ->
         val context = requireContext()
-        TrackingRuntime.crashAlertOutbox(context).drop(copies.crashCopies())
+        TrackingRuntime.crashAlertOutbox(context).drop(copies.alertCopies())
         CrashCountdownController.onDelivered(context)
       }
 
@@ -418,6 +418,25 @@ class OpenBeaconTrackingModule : Module() {
 
       AsyncFunction("clearDriveRecords") {
         TrackingRuntime.driveRecorder(requireContext()).clearRecords()
+        TrackingRuntime.flightTracker(requireContext()).clear()
+        TrackingRuntime.flightAlertOutbox(requireContext()).clear()
+      }
+
+      AsyncFunction("listQueuedFlightAlerts") {
+        TrackingRuntime.flightAlertOutbox(requireContext()).waiting(System.currentTimeMillis()).map {
+          mapOf(
+            "messageId" to it.messageId,
+            "groupId" to it.groupId,
+            "epochId" to it.epochId,
+            "senderDeviceId" to it.senderDeviceId,
+            "nonce" to it.nonce,
+            "ciphertext" to it.ciphertext,
+          )
+        }
+      }
+
+      AsyncFunction("removeFlightAlerts") { copies: List<Map<String, String>> ->
+        TrackingRuntime.flightAlertOutbox(requireContext()).remove(copies.alertCopies())
       }
 
       Function("isDriveRecording") {
@@ -593,4 +612,4 @@ class OpenBeaconTrackingModule : Module() {
   }
 }
 
-private fun List<Map<String, String>>.crashCopies() = mapNotNull { copy -> copy["messageId"]?.let { messageId -> copy["groupId"]?.let { messageId to it } } }
+private fun List<Map<String, String>>.alertCopies() = mapNotNull { copy -> copy["messageId"]?.let { messageId -> copy["groupId"]?.let { messageId to it } } }

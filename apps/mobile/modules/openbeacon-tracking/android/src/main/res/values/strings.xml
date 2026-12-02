@@ -32,6 +32,8 @@
   <string name="openbeacon_places_changed_manage">Manage</string>
   <string name="openbeacon_drive_alerts_channel">Drive alerts</string>
   <string name="openbeacon_drive_alerts_channel_description">When someone in your groups finishes a drive.</string>
+  <string name="openbeacon_flight_alerts_channel">Flight alerts</string>
+  <string name="openbeacon_flight_alerts_channel_description">When someone in your groups takes off or lands.</string>
   <string name="openbeacon_drive_recorded_channel">Your drives</string>
   <string name="openbeacon_drive_recorded_channel_description">A quiet notice after each drive this phone records.</string>
   <string name="openbeacon_drive_recorded_title">Drive recorded · %1$s</string>

@@ -19,6 +19,7 @@ import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 const sections = [
   { key: "places", title: "Places" },
   { key: "drives", title: "Drives" },
+  { key: "flights", title: "Flights" },
   { key: "crashes", title: "Crash alerts" },
   { key: "groups", title: "Groups" },
   { key: "security", title: "Security" },
@@ -30,6 +31,7 @@ const descriptions: Partial<Record<keyof typeof notificationTypes, string>> = {
   ROLE_CHANGED: "When someone becomes an owner, admin or member.",
   DRIVES:
     "When someone finishes a drive, with its distance, time and top speed. You can still mute people in each group.",
+  FLIGHTS: "When someone’s flight takes off or lands.",
   CRASH_ALERTS: "When someone’s phone sends a Crash alert. Sounds an alarm.",
   NEW_SIGN_IN: "When a new phone, tablet or web viewer signs in to your account.",
 };

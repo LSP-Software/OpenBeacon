@@ -23,6 +23,7 @@ struct HistoryFix: Equatable {
   var speedMetersPerSecond: Double?
   var batteryLevel: Int?
   var batteryCharging: Bool
+  var flight = false
 }
 
 struct HistoryRecord: Equatable {

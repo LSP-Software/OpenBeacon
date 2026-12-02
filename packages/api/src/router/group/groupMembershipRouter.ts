@@ -371,6 +371,9 @@ export const groupMembershipRouter = {
           await tx.crashAlert.deleteMany({
             where: { groupId: input.groupId, senderUserId: member.userId },
           });
+          await tx.flightAlert.deleteMany({
+            where: { groupId: input.groupId, senderUserId: member.userId },
+          });
           await tx.groupEpochHistoryWrap.deleteMany({
             where: {
               groupEpoch: { groupId: input.groupId },

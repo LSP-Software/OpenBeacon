@@ -566,3 +566,15 @@ export {
   sealCrashAlert,
 } from "./crashAlert.ts";
 export type { CrashAlertMessage, SealedCrashAlert } from "./crashAlert.ts";
+export {
+  decodeFlightAlert,
+  ENCRYPTED_FLIGHT_ALERT_LENGTH,
+  encodeFlightAlert,
+  FLIGHT_ALERT_KIND,
+  FLIGHT_ALERT_LENGTH,
+  FLIGHT_ALERT_VERSION,
+  flightAlertAssociatedData,
+  openFlightAlert,
+  sealFlightAlert,
+} from "./flightAlert.ts";
+export type { FlightAlertMessage, SealedFlightAlert } from "./flightAlert.ts";

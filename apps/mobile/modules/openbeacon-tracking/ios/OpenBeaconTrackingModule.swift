@@ -255,6 +255,13 @@ public class OpenBeaconTrackingModule: Module {
     AsyncFunction("dropCrashAlerts") { (_: [[String: String]]) in
     }
 
+    AsyncFunction("listQueuedFlightAlerts") { () -> [[String: Any]] in
+      []
+    }
+
+    AsyncFunction("removeFlightAlerts") { (_: [[String: String]]) in
+    }
+
     Function("showCrashAlertNotice") { (_: String, _: String, _: String, _: String, _: String) -> Bool in
       false
     }

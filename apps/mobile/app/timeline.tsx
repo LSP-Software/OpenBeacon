@@ -87,9 +87,11 @@ import { getGroupColor } from "../lib/groupColor.ts";
 import { loadPersonalNicknames } from "../lib/personalNicknames.ts";
 import { groupPlacesQueryOptions } from "../lib/placeSync.ts";
 import { formatDistance, timelineSpeedLabel } from "@openbeacon/client-core/units.ts";
+import { flightRouteLabel } from "@openbeacon/client-core/airports.ts";
 import {
   pickPersonDevices,
   timelineDayStats,
+  timelineFlightAround,
   timelinePauseDetail,
   timelinePlayStart,
   timelinePositionAt,
@@ -548,10 +550,12 @@ const TimelineView = ({
     fittedView.current = { moved: false, view: fit.view };
     setFollowing(false);
     const coordinates = routes.flatMap((route) => [
-      ...[...route.line, ...route.pauses.flat()].map(([longitude, latitude]) => ({
-        latitude,
-        longitude,
-      })),
+      ...[...route.line, ...route.pauses.flat(), ...route.flights.flat()].map(
+        ([longitude, latitude]) => ({
+          latitude,
+          longitude,
+        }),
+      ),
       ...route.stops,
     ]);
     const framed = coordinates.length > 0 ? coordinates : pins.map((pin) => pin.position);
@@ -807,6 +811,13 @@ const TimelineView = ({
             to: timeline.to,
           }),
         };
+      case "flight": {
+        const flight =
+          timelineFlightAround(selectedPerson.device.segments, time) ?? selectedSegment;
+        const route = flightRouteLabel(flight.from, flight.to);
+        const span = `${formatClock(flight.start)}–${formatClock(flight.end)}`;
+        return { title: "Flying", detail: route ? `${route} · ${span}` : span };
+      }
       case "noLocation":
         return {
           title: "No location",
@@ -1364,6 +1375,9 @@ const TimelineView = ({
                   <TimelineKey
                     color={selectedPerson?.color}
                     showDrives={lanes.some((lane) => lane.drives.length > 0)}
+                    showFlights={lanes.some((lane) =>
+                      lane.runs.some((run) => run.kind === "flight"),
+                    )}
                     showNotAvailable={
                       timeline.historyStart > timeline.day.start ||
                       lanes.some((lane) => lane.historyStart > timeline.day.start)

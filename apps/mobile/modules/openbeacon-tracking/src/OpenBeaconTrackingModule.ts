@@ -71,6 +71,15 @@ export type QueuedDrive = {
   ciphertext: string;
 };
 
+export type QueuedFlightAlert = {
+  messageId: string;
+  groupId: string;
+  epochId: string;
+  senderDeviceId: string;
+  nonce: string;
+  ciphertext: string;
+};
+
 export type QueuedCrashAlert = {
   messageId: string;
   groupId: string;
@@ -249,6 +258,8 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
     sentAt: number,
   ): Promise<void>;
   dropCrashAlerts(copies: { messageId: string; groupId: string }[]): Promise<void>;
+  listQueuedFlightAlerts(): Promise<QueuedFlightAlert[]>;
+  removeFlightAlerts(copies: { messageId: string; groupId: string }[]): Promise<void>;
   showCrashAlertNotice(
     kind: "crash" | "ok",
     key: string,
@@ -259,7 +270,8 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
   crashAlertsSoundDuringDoNotDisturb(): boolean | null;
   openCrashAlertSoundSettings(): void;
   showEventNotice(
-    kind: "alert" | "driveAlert" | "placesChanged" | "groupActivity" | "accountAlert",
+    kind:
+      "alert" | "driveAlert" | "flightAlert" | "placesChanged" | "groupActivity" | "accountAlert",
     key: string,
     title: string,
     body: string | null,

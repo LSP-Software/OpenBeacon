@@ -21,6 +21,7 @@ import {
 } from "../../lib/groupTracking.ts";
 import { readGroupNotices } from "../../lib/accountNotices.ts";
 import { readCrashAlertsSince } from "../../lib/crashAlerts.ts";
+import { readFlightAlertsSince } from "../../lib/flightAlerts.ts";
 import { readDriveAlertsSince } from "../../lib/driveAlerts.ts";
 import {
   DRIVES_PER_DEVICE_GROUP_DAY,
@@ -279,7 +280,8 @@ export const groupTrackingRouter = {
         input.placeAlertsCursor !== undefined ||
         input.noticesCursor !== undefined ||
         input.crashAlertsCursor !== undefined ||
-        input.driveAlertsCursor !== undefined;
+        input.driveAlertsCursor !== undefined ||
+        input.flightAlertsCursor !== undefined;
       const catchUpBudget = asksToCatchUp
         ? await ctx.cache.rateLimits.consume(
             {
@@ -301,7 +303,8 @@ export const groupTrackingRouter = {
       const noticesCursor = catchUpBudget.allowed ? input.noticesCursor : undefined;
       const crashAlertsCursor = catchUpBudget.allowed ? input.crashAlertsCursor : undefined;
       const driveAlertsCursor = catchUpBudget.allowed ? input.driveAlertsCursor : undefined;
-      const [placeUpdates, imageKeysNeedCatchUp, notices, crashAlerts, driveAlerts] =
+      const flightAlertsCursor = catchUpBudget.allowed ? input.flightAlertsCursor : undefined;
+      const [placeUpdates, imageKeysNeedCatchUp, notices, crashAlerts, driveAlerts, flightAlerts] =
         await Promise.all([
           placeAlertsCursor === undefined
             ? null
@@ -323,6 +326,9 @@ export const groupTrackingRouter = {
           driveAlertsCursor === undefined
             ? null
             : tryCatch(readDriveAlertsSince({ cursor: driveAlertsCursor, db: ctx.db, userId })),
+          flightAlertsCursor === undefined
+            ? null
+            : tryCatch(readFlightAlertsSince({ cursor: flightAlertsCursor, db: ctx.db, userId })),
         ]);
       if (crashAlerts?.error) {
         const code = errorCode(crashAlerts.error);
@@ -332,10 +338,15 @@ export const groupTrackingRouter = {
         const code = errorCode(driveAlerts.error);
         console.error(`[drive-alerts] could not read the catch-up${code ? ` (${code})` : ""}`);
       }
+      if (flightAlerts?.error) {
+        const code = errorCode(flightAlerts.error);
+        console.error(`[flight-alerts] could not read the catch-up${code ? ` (${code})` : ""}`);
+      }
       const catchUpFields = {
         ...(notices && !notices.error ? { notices: notices.data } : {}),
         ...(crashAlerts && !crashAlerts.error ? { crashAlerts: crashAlerts.data } : {}),
         ...(driveAlerts && !driveAlerts.error ? { driveAlerts: driveAlerts.data } : {}),
+        ...(flightAlerts && !flightAlerts.error ? { flightAlerts: flightAlerts.data } : {}),
         ...(placeUpdates && !placeUpdates.error
           ? { places: placeUpdates.data[0], placeAlerts: placeUpdates.data[1] }
           : {}),

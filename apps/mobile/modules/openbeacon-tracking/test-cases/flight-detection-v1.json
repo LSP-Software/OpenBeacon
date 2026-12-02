@@ -1,0 +1,682 @@
+{
+  "about": "Fix sequences shared by the Kotlin and Swift Flight detector tests. Every case starts at startTime at origin. A move step adds count fixes, one every `every` seconds, each `speed` m/s times `every` seconds further east (lon += metres / (111320 * cos(lat))). speed 0 holds still. reportSpeed false leaves the fix's speed out. accuracy sets the fix's accuracy in metres, 5 when it is missing. A jump step adds one fix `after` seconds later and `metres` further east, reporting speed 0. A restore step rebuilds the detector from its saved state. An expect step checks whether the last fix was taken on a Flight. events lists every takeoff and landing the case reports, in order, with `at` and `departure` in seconds after startTime.",
+  "startTime": 1764000000000,
+  "origin": {
+    "latitude": 51.5,
+    "longitude": -0.1
+  },
+  "cases": [
+    {
+      "name": "an airliner is a Flight from the third fast fix until the passenger walks away",
+      "steps": [
+        {
+          "move": {
+            "speed": 0,
+            "every": 30,
+            "count": 20
+          }
+        },
+        {
+          "move": {
+            "speed": 8,
+            "every": 10,
+            "count": 30
+          }
+        },
+        {
+          "move": {
+            "speed": 75,
+            "every": 10,
+            "count": 3
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        },
+        {
+          "move": {
+            "speed": 150,
+            "every": 10,
+            "count": 2
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        },
+        {
+          "move": {
+            "speed": 150,
+            "every": 10,
+            "count": 1
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 60
+          }
+        },
+        {
+          "move": {
+            "speed": 75,
+            "every": 30,
+            "count": 10
+          }
+        },
+        {
+          "move": {
+            "speed": 9,
+            "every": 10,
+            "count": 40
+          }
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 30,
+            "count": 10
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 1.4,
+            "every": 10,
+            "count": 18
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 1.4,
+            "every": 10,
+            "count": 1
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        },
+        {
+          "move": {
+            "speed": 15,
+            "every": 10,
+            "count": 30
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 960,
+          "departure": 930
+        },
+        {
+          "type": "LANDED",
+          "at": 4870,
+          "departure": 930
+        }
+      ]
+    },
+    {
+      "name": "a Flight ends 30 minutes after the last fast fix",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 10
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 29
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 1
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 180,
+          "departure": 180
+        },
+        {
+          "type": "LANDED",
+          "at": 660,
+          "departure": 180
+        }
+      ]
+    },
+    {
+      "name": "a taxi or bus stopping and starting after landing stays inside the Flight",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 10
+          }
+        },
+        {
+          "move": {
+            "speed": 1.5,
+            "every": 10,
+            "count": 10
+          }
+        },
+        {
+          "move": {
+            "speed": 9,
+            "every": 10,
+            "count": 3
+          }
+        },
+        {
+          "move": {
+            "speed": 1.5,
+            "every": 10,
+            "count": 10
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 180,
+          "departure": 180
+        },
+        {
+          "type": "LANDED",
+          "at": 610,
+          "departure": 180
+        }
+      ]
+    },
+    {
+      "name": "a high-speed train is never a Flight",
+      "steps": [
+        {
+          "move": {
+            "speed": 0,
+            "every": 30,
+            "count": 4
+          }
+        },
+        {
+          "move": {
+            "speed": 92,
+            "every": 10,
+            "count": 360
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": []
+    },
+    {
+      "name": "two fast fixes are not enough",
+      "steps": [
+        {
+          "move": {
+            "speed": 120,
+            "every": 10,
+            "count": 2
+          }
+        },
+        {
+          "move": {
+            "speed": 30,
+            "every": 10,
+            "count": 1
+          }
+        },
+        {
+          "move": {
+            "speed": 120,
+            "every": 10,
+            "count": 2
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": []
+    },
+    {
+      "name": "fast fixes without a usable accuracy are ignored",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 10,
+            "accuracy": 500
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": []
+    },
+    {
+      "name": "works out the speed when a fix has none",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 4,
+            "reportSpeed": false
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 240,
+          "departure": 60
+        }
+      ]
+    },
+    {
+      "name": "landing far away after a gap is a Flight",
+      "steps": [
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "jump": {
+            "metres": 600000,
+            "after": 5400
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 29
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 15,
+            "every": 60,
+            "count": 1
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "LANDED",
+          "at": 5700,
+          "departure": 300
+        }
+      ]
+    },
+    {
+      "name": "a gap that a train or car could cover is not a Flight",
+      "steps": [
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "jump": {
+            "metres": 400000,
+            "after": 14400
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": []
+    },
+    {
+      "name": "a short hop is not a Flight",
+      "steps": [
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "jump": {
+            "metres": 90000,
+            "after": 600
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": []
+    },
+    {
+      "name": "a Flight survives the phone restarting",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 10
+          }
+        },
+        {
+          "restore": true
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 180,
+          "departure": 180
+        },
+        {
+          "type": "LANDED",
+          "at": 660,
+          "departure": 180
+        }
+      ]
+    },
+    {
+      "name": "a landing after the phone restarted mid-gap is still a Flight",
+      "steps": [
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "restore": true
+        },
+        {
+          "jump": {
+            "metres": 900000,
+            "after": 7200
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "LANDED",
+          "at": 7500,
+          "departure": 300
+        }
+      ]
+    },
+    {
+      "name": "a stretch without fixes in the air is neither a landing nor a new takeoff",
+      "steps": [
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 2400,
+            "count": 1
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 3
+          }
+        },
+        {
+          "move": {
+            "speed": 9,
+            "every": 10,
+            "count": 3
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 480,
+          "departure": 300
+        },
+        {
+          "type": "LANDED",
+          "at": 3190,
+          "departure": 300
+        }
+      ]
+    },
+    {
+      "name": "a landing nobody saw is reported at the next fix",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 3600,
+            "count": 1
+          }
+        },
+        {
+          "expect": {
+            "flying": false
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 180,
+          "departure": 180
+        },
+        {
+          "type": "LANDED",
+          "at": 3900,
+          "departure": 180
+        }
+      ]
+    },
+    {
+      "name": "a connecting flight takes off again from where the first one stopped",
+      "steps": [
+        {
+          "move": {
+            "speed": 240,
+            "every": 60,
+            "count": 5
+          }
+        },
+        {
+          "move": {
+            "speed": 9,
+            "every": 10,
+            "count": 3
+          }
+        },
+        {
+          "move": {
+            "speed": 0,
+            "every": 60,
+            "count": 20
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        },
+        {
+          "move": {
+            "speed": 150,
+            "every": 10,
+            "count": 1
+          }
+        },
+        {
+          "expect": {
+            "flying": true
+          }
+        }
+      ],
+      "events": [
+        {
+          "type": "TAKEOFF",
+          "at": 180,
+          "departure": 180
+        },
+        {
+          "type": "LANDED",
+          "at": 310,
+          "departure": 180
+        },
+        {
+          "type": "TAKEOFF",
+          "at": 1540,
+          "departure": 1530
+        }
+      ]
+    }
+  ]
+}

@@ -42,6 +42,7 @@ export const NotificationType = {
   DELETION_SCHEDULED: "DELETION_SCHEDULED",
   CRASH_ALERTS: "CRASH_ALERTS",
   DRIVES: "DRIVES",
+  FLIGHTS: "FLIGHTS",
 } as const;
 
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];

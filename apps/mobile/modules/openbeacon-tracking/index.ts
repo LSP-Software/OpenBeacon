@@ -13,5 +13,6 @@ export {
   type ProvisionedEpochKeyInput,
   type QueuedCrashAlert,
   type QueuedDrive,
+  type QueuedFlightAlert,
   type QueuedPlaceTransition,
 } from "./src/index.ts";

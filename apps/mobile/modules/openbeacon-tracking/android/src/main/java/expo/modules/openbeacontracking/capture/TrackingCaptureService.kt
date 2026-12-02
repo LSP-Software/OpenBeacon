@@ -295,9 +295,11 @@ class TrackingCaptureService : Service() {
         val location = result.lastLocation ?: return
         val locations = result.locations
         captureScope.launch {
-          recordDrive(locations, generation)
+          val fixes = driveFixes(locations)
+          val flying = detectFlight(fixes)
+          recordDrive(fixes, flying, generation)
           updateDriveSensors(generation)
-          enqueueEncryptedFix(location, generation)
+          enqueueEncryptedFix(location, generation, flying)
           if (isOnline()) requestUploadIfDue(generation)
         }
       }
@@ -479,7 +481,11 @@ class TrackingCaptureService : Service() {
     }
   }
 
-  private fun enqueueEncryptedFix(location: Location, generation: Long): Boolean {
+  private fun enqueueEncryptedFix(
+    location: Location,
+    generation: Long,
+    flying: Boolean = isFlying(),
+  ): Boolean {
     if (location.elapsedRealtimeNanos <= minimumFixElapsedRealtimeNanos) return false
     val battery = BatteryReader.read(this)
     val speed =
@@ -517,6 +523,7 @@ class TrackingCaptureService : Service() {
         confirmingPlace = isConfirmingPlace(location.time),
         crashSharing = TrackingRuntime.isCrashSharing(this, nowMs),
         fastDriveFixes = TrackingRuntime.isDriveDetectionOn(this) && TrackingRuntime.driveRecorder(this).wantsFastFixes,
+        flying = flying,
       )
 
     val nextIntervalMs =
@@ -548,6 +555,7 @@ class TrackingCaptureService : Service() {
         fixId = location.elapsedRealtimeNanos.takeIf { it > 0 },
         accuracyMeters = accuracy,
         live = decision.shouldQueue,
+        flight = flying,
         onCurrentFixQueued = { currentFixQueued = true },
       )
       synchronized(captureStateLock) {
@@ -618,7 +626,60 @@ class TrackingCaptureService : Service() {
       false
     }
 
-  private fun recordDrive(locations: List<Location>, generation: Long) {
+  private fun driveFixes(locations: List<Location>): List<DriveFix> {
+    val batterySaver = CaptureSamplingPolicy.isBatterySaver(BatteryReader.read(this))
+    val nowMillis = System.currentTimeMillis()
+    val nowElapsedNanos = SystemClock.elapsedRealtimeNanos()
+    return locations
+      .filter { it.elapsedRealtimeNanos > minimumFixElapsedRealtimeNanos }
+      .sortedBy { it.elapsedRealtimeNanos }
+      .map { location ->
+        DriveFix(
+          timeMillis = nowMillis - (nowElapsedNanos - location.elapsedRealtimeNanos) / 1_000_000L,
+          latitude = location.latitude,
+          longitude = location.longitude,
+          speed = location.speed.toDouble().takeIf { location.hasSpeed() },
+          accuracy = location.accuracy.toDouble().takeIf { location.hasAccuracy() },
+          batterySaver = batterySaver,
+        )
+      }
+  }
+
+  private fun detectFlight(fixes: List<DriveFix>): Boolean {
+    val update =
+      try {
+        TrackingRuntime.flightTracker(this).onFixes(fixes, System.currentTimeMillis())
+      } catch (error: Exception) {
+        Log.e(TAG, "Failed to check for a flight.", error)
+        return false
+      }
+    if (update.events.isEmpty()) return update.flying
+    val deviceId = TrackingRuntime.queueDeviceId(this)
+    if (deviceId != null && !TrackingRuntime.sharingState(this).isPaused(System.currentTimeMillis())) {
+      try {
+        val keys = TrackingRuntime.epochKeyStore(this).list()
+        update.events.forEach { TrackingRuntime.flightAlertOutbox(this).queue(it, keys, deviceId) }
+        TrackingUploadService.start(this, TrackingUploadService.REASON_UPLOAD)
+      } catch (error: Exception) {
+        Log.e(TAG, "Failed to queue a flight alert.", error)
+      }
+    }
+    return update.flying
+  }
+
+  private fun isFlying(): Boolean =
+    try {
+      TrackingRuntime.flightTracker(this).isFlying(System.currentTimeMillis())
+    } catch (error: Exception) {
+      Log.e(TAG, "Failed to check for a flight.", error)
+      false
+    }
+
+  private fun recordDrive(
+    fixes: List<DriveFix>,
+    flying: Boolean,
+    generation: Long,
+  ) {
     if (!TrackingRuntime.isDriveDetectionOn(this)) return
     val owner = TrackingRuntime.queueOwner(this) ?: return
     val captureCurrent = synchronized(captureStateLock) { TrackingRuntime.isCaptureRunning && TrackingRuntime.captureCommands.isCurrent(generation) }
@@ -628,24 +689,10 @@ class TrackingCaptureService : Service() {
     try {
       if (TrackingRuntime.epochKeyStore(this).list().isEmpty()) {
         recorder.interrupt(owner)
+      } else if (flying) {
+        if (recorder.wantsSensors) recorder.discard()
+        watchForCrash(emptyList(), inDrive = false, recording = false, generation = generation)
       } else {
-        val batterySaver = CaptureSamplingPolicy.isBatterySaver(BatteryReader.read(this))
-        val nowMillis = System.currentTimeMillis()
-        val nowElapsedNanos = SystemClock.elapsedRealtimeNanos()
-        val fixes =
-          locations
-            .filter { it.elapsedRealtimeNanos > minimumFixElapsedRealtimeNanos }
-            .sortedBy { it.elapsedRealtimeNanos }
-            .map { location ->
-              DriveFix(
-                timeMillis = nowMillis - (nowElapsedNanos - location.elapsedRealtimeNanos) / 1_000_000L,
-                latitude = location.latitude,
-                longitude = location.longitude,
-                speed = location.speed.toDouble().takeIf { location.hasSpeed() },
-                accuracy = location.accuracy.toDouble().takeIf { location.hasAccuracy() },
-                batterySaver = batterySaver,
-              )
-            }
         recorder.onFixes(owner, fixes)
         watchForCrash(fixes, wasRecording || recorder.recording, recorder.recording, generation)
       }

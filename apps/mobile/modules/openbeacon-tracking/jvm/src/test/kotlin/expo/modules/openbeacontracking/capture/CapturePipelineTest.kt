@@ -77,6 +77,24 @@ class CapturePipelineTest {
   }
 
   @Test
+  fun marksEachPointTakenOnAFlightWithTheFlightFlag() {
+    val keys = InMemoryEpochKeyStore()
+    keys.replaceAll(listOf(ProvisionedEpochKey("group", "epoch", ByteArray(32), "tablet", "trackingPoint")))
+    val queue = InMemoryCiphertextQueue()
+    val pipeline = CapturePipeline(epochKeyStore = keys, ciphertextQueue = queue, queueOwner = { "owner" })
+    pipeline.onFix(51.5, 0.0, at("2026-07-13T18:45:00.000Z"), 240.0, 80, false, accuracyMeters = 10.0, flight = true)
+    pipeline.onFix(53.0, 0.0, at("2026-07-13T19:45:00.000Z"), 0.0, 80, false, accuracyMeters = 10.0)
+    val flags =
+      queue.listByStatus(CiphertextQueueRow.STATUS_PENDING, 10).map { row ->
+        GroupPayloadEncrypt.decryptGroupPayload(
+          ByteArray(32),
+          EncryptedGroupPayload(row.algorithm, row.ciphertext, row.epochId, row.groupId, row.kind, row.nonce, row.senderDeviceId),
+        )[22].toInt()
+      }
+    assertEquals(listOf(16, 0), flags)
+  }
+
+  @Test
   fun onlyTheGroupsTheDriverStoppedTellingSeeDriveAlertsAreOff() {
     val keys = InMemoryEpochKeyStore()
     keys.replaceAll(

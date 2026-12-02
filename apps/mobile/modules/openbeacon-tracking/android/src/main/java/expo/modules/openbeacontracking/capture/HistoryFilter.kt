@@ -27,6 +27,7 @@ data class HistoryFix(
   val batteryLevel: Int?,
   val batteryCharging: Boolean,
   val fixId: Long?,
+  val flight: Boolean = false,
 )
 
 data class HistoryRecord(

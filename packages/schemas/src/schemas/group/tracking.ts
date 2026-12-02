@@ -2,6 +2,7 @@ import {
   decodeBase64,
   ENCRYPTED_CRASH_ALERT_LENGTH,
   ENCRYPTED_DRIVE_RECORD_LENGTH,
+  ENCRYPTED_FLIGHT_ALERT_LENGTH,
   ENCRYPTED_TRACKING_POINT_LENGTH,
   encodeBase64,
   TRACKING_POINT_KIND,
@@ -101,6 +102,31 @@ export const sendCrashAlertsSchema = z.object({
 
 export const groupCrashAlertsSchema = z.object({ groupId: z.string().min(1) });
 
+export const flightAlertCopySchema = z.object({
+  ciphertext: z
+    .string()
+    .length(Math.ceil(ENCRYPTED_FLIGHT_ALERT_LENGTH / 3) * 4)
+    .refine(
+      (ciphertext) =>
+        decodesTo(ciphertext, (decoded) => decoded.length === ENCRYPTED_FLIGHT_ALERT_LENGTH),
+      "Invalid flight alert ciphertext.",
+    ),
+  epochId: z.string().min(1).max(128),
+  groupId: z.string().min(1).max(128),
+  messageId: z.string().regex(/^[0-9a-f]{32}$/, "Invalid flight alert ID."),
+  nonce: groupPayloadNonceSchema,
+});
+
+export const sendFlightAlertsSchema = z.object({
+  copies: z
+    .array(flightAlertCopySchema)
+    .min(1)
+    .max(20)
+    .refine((copies) => new Set(copies.map(({ groupId }) => groupId)).size === copies.length, {
+      message: "Each group can only get one flight alert per send",
+    }),
+});
+
 export const groupTrackingUploadBatchSchema = z
   .object({
     groupId: z.string().min(1),
@@ -125,6 +151,7 @@ export const groupTrackingUploadBatchSchema = z
     noticesCursor: alertsCursorSchema.nullable().optional(),
     crashAlertsCursor: alertsCursorSchema.nullable().optional(),
     driveAlertsCursor: alertsCursorSchema.nullable().optional(),
+    flightAlertsCursor: alertsCursorSchema.nullable().optional(),
   })
   .refine(
     (batch) =>
@@ -134,7 +161,8 @@ export const groupTrackingUploadBatchSchema = z
       batch.placeAlertsCursor !== undefined ||
       batch.noticesCursor !== undefined ||
       batch.crashAlertsCursor !== undefined ||
-      batch.driveAlertsCursor !== undefined,
+      batch.driveAlertsCursor !== undefined ||
+      batch.flightAlertsCursor !== undefined,
     {
       message: "An upload needs at least one point, drive, place transition or cursor",
       path: ["points"],

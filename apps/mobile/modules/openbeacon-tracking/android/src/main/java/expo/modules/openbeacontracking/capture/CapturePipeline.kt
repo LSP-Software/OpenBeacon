@@ -57,6 +57,7 @@ class CapturePipeline(
     fixId: Long? = null,
     accuracyMeters: Double? = null,
     live: Boolean = true,
+    flight: Boolean = false,
     onCurrentFixQueued: () -> Unit = {},
   ): Int {
     val owner = synchronized(captureLock) {
@@ -72,7 +73,7 @@ class CapturePipeline(
 
     val captureId = newId()
     val queuedAt = nowMillis()
-    val fix = HistoryFix(latitude, longitude, timestampMillis, accuracyMeters, speedMetersPerSecond, batteryLevel, batteryCharging, fixId)
+    val fix = HistoryFix(latitude, longitude, timestampMillis, accuracyMeters, speedMetersPerSecond, batteryLevel, batteryCharging, fixId, flight)
     val (sharing, planned) = synchronized(captureLock) {
       val sharing = sharingState()
       if (!sharing.canCapture(timestampMillis, queuedAt)) return 0
@@ -119,6 +120,7 @@ class CapturePipeline(
             driveDetectionOff = drivesOff,
             crashAlertsOff = crashOff,
             driveAlertsOff = driveAlertsOff(key.groupId),
+            flight = point.flight,
           ) ?: return@mapNotNull null
         try {
           val encrypted =

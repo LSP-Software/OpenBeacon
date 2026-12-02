@@ -42,6 +42,7 @@ model User {
   trackingStreams            TrackingStream[]
   driveCopies                DriveCopy[]
   crashAlerts                CrashAlert[]
+  flightAlerts               FlightAlert[]
   groupEventsActed           GroupEvent[] @relation("GroupEventActor")
   groupEventsAbout           GroupEvent[] @relation("GroupEventSubject")
   createdSharedInvites       GroupSharedInvite[]
@@ -78,6 +79,7 @@ enum NotificationType {
   DELETION_SCHEDULED
   CRASH_ALERTS
   DRIVES
+  FLIGHTS
 }
 
 model NotificationSetting {
@@ -222,6 +224,7 @@ model Group {
   latestTrackingPoints   TrackingLatestPoint[]
   driveCopies            DriveCopy[]
   crashAlerts            CrashAlert[]
+  flightAlerts           FlightAlert[]
   places                 Place[]
 
   createdAt DateTime @default(now())
@@ -490,6 +493,7 @@ model UserDevice {
   latestTrackingPoints   TrackingLatestPoint[]
   driveCopies            DriveCopy[]
   crashAlerts            CrashAlert[]
+  flightAlerts           FlightAlert[]
   sentHistoryWraps       GroupEpochHistoryWrap[]
   deviceLink             DeviceLink?              @relation("DeviceLinkNewDevice")
   approvedDeviceLinks    DeviceLink[]             @relation("DeviceLinkApprover")
@@ -595,6 +599,7 @@ model GroupEpoch {
   trackingStreams        TrackingStream[]
   driveCopies            DriveCopy[]
   crashAlerts            CrashAlert[]
+  flightAlerts           FlightAlert[]
 
   @@unique([groupId, epochNumber])
   @@index([createdAt, id])
@@ -673,6 +678,28 @@ model DriveCopy {
 }
 
 model CrashAlert {
+  id             String     @id @default(uuid(7))
+  groupId        String
+  group          Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  messageId      String
+  epochId        String
+  epoch          GroupEpoch @relation(fields: [epochId], references: [id], onDelete: Restrict)
+  senderDeviceId String
+  senderDevice   UserDevice @relation(fields: [senderDeviceId], references: [id], onDelete: Cascade)
+  senderUserId   String
+  senderUser     User       @relation(fields: [senderUserId], references: [id], onDelete: Cascade)
+  payload        Bytes
+  receivedAt     DateTime
+
+  @@unique([groupId, messageId])
+  @@index([groupId, receivedAt])
+  @@index([receivedAt])
+  @@index([senderDeviceId])
+  @@index([senderUserId])
+  @@index([epochId])
+}
+
+model FlightAlert {
   id             String     @id @default(uuid(7))
   groupId        String
   group          Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)

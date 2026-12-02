@@ -9,6 +9,7 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
 
   private let manager = CLLocationManager()
   private let captureQueue = DispatchQueue(label: "net.openbeacon.tracking.capture")
+  private let flightDetector = FlightDetector()
   private let pathMonitor = NWPathMonitor()
 
   private var capturing = false
@@ -247,6 +248,16 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
       currentIntervalMs = max(decision.intervalMs, Self.minIntervalMs)
       currentUploadIntervalMs = decision.uploadIntervalMs
     }
+    let flight = flightDetector.onFix(
+      DriveFix(
+        timeMillis: fixMs,
+        latitude: location.coordinate.latitude,
+        longitude: location.coordinate.longitude,
+        speed: speed,
+        accuracy: accuracy,
+        batterySaver: false
+      )
+    ).flying
     let fix = HistoryFix(
       latitude: location.coordinate.latitude,
       longitude: location.coordinate.longitude,
@@ -254,7 +265,8 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
       accuracyMeters: accuracy,
       speedMetersPerSecond: speed,
       batteryLevel: battery.levelKnown ? battery.level : nil,
-      batteryCharging: battery.charging
+      batteryCharging: battery.charging,
+      flight: flight
     )
     do {
       let result = try CapturePipeline.shared.onFix(fix, live: decision.shouldQueue) { isCurrent(generation) }

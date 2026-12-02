@@ -32,6 +32,10 @@ import expo.modules.openbeacontracking.drives.CrashDetector
 import expo.modules.openbeacontracking.drives.DriveQueueDatabase
 import expo.modules.openbeacontracking.drives.DriveRecordedNotice
 import expo.modules.openbeacontracking.drives.DriveRecorder
+import expo.modules.openbeacontracking.drives.FlightAlertOutbox
+import expo.modules.openbeacontracking.drives.FlightTracker
+import expo.modules.openbeacontracking.drives.PrefsFlightAlertStore
+import expo.modules.openbeacontracking.drives.SecureFlightLog
 import expo.modules.openbeacontracking.drives.SecureDriveLog
 import expo.modules.openbeacontracking.drives.SecureDriveRecordStore
 import expo.modules.openbeacontracking.drives.RoomDriveQueue
@@ -60,6 +64,12 @@ object TrackingRuntime {
 
   @Volatile
   private var driveRecorder: DriveRecorder? = null
+
+  @Volatile
+  private var flightTracker: FlightTracker? = null
+
+  @Volatile
+  private var flightAlertOutbox: FlightAlertOutbox? = null
 
   @Volatile
   private var speedLimitPackStore: SpeedLimitPackStore? = null
@@ -128,6 +138,16 @@ object TrackingRuntime {
         ).also { driveRecorder = it }
     }
   }
+
+  fun flightTracker(context: Context): FlightTracker =
+    flightTracker ?: synchronized(this) {
+      flightTracker ?: FlightTracker(SecureFlightLog(context.applicationContext)).also { flightTracker = it }
+    }
+
+  fun flightAlertOutbox(context: Context): FlightAlertOutbox =
+    flightAlertOutbox ?: synchronized(this) {
+      flightAlertOutbox ?: FlightAlertOutbox(PrefsFlightAlertStore(context.applicationContext)).also { flightAlertOutbox = it }
+    }
 
   fun speedLimitPackStore(context: Context): SpeedLimitPackStore {
     speedLimitPackStore?.let {
@@ -387,6 +407,8 @@ object TrackingRuntime {
         placeDetection(context).removeGroups(null)
         driveQueue(context).deleteByOwner(null)
         driveRecorder(context).clearRecords()
+        flightTracker(context).clear()
+        flightAlertOutbox(context).clear()
         crashAlertOutbox(context).clear()
         setCrashSharingUntil(context, null)
       }

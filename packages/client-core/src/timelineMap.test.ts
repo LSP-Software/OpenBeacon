@@ -70,7 +70,7 @@ describe("timelineRoute", () => {
       { kind: "stay", start: 0, end: 5, position: at(1) },
       { kind: "noLocation", start: 5, end: 6 },
     ]);
-    expect(route).toEqual({ gaps: [], line: [], pauses: [], runs: [] });
+    expect(route).toEqual({ flights: [], gaps: [], line: [], pauses: [], runs: [] });
   });
 });
 

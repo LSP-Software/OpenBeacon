@@ -420,6 +420,22 @@ class CaptureSamplingPolicyTest {
   }
 
   @Test
+  fun aFlightTakesAFixEveryMinuteEvenAtAirlinerSpeed() {
+    val decision =
+      CaptureSamplingPolicy.evaluate(
+        battery = battery(level = 80),
+        speedMetersPerSecond = 240.0,
+        accuracyMeters = 5.0,
+        distanceFromLastQueuedMeters = 14_400.0,
+        timeSinceLastQueuedMs = 60_000L,
+        flying = true,
+      )
+
+    assertEquals(CaptureSamplingPolicy.FLIGHT_INTERVAL_MS, decision.intervalMs)
+    assertEquals(true, decision.shouldQueue)
+  }
+
+  @Test
   fun anOpenDriveKeepsBatchedSecondFixesWhileACrashAlertSharesAndOtherwiseCrashSharingTakesAFixEveryTenSeconds() {
     val evaluate = { fastDriveFixes: Boolean, crashSharing: Boolean ->
       CaptureSamplingPolicy.evaluate(

@@ -63,6 +63,7 @@ enum EventNoticeKind: String, CaseIterable {
   case placesChanged
   case groupActivity
   case accountAlert
+  case flightAlert
 
   var tag: String {
     switch self {
@@ -70,12 +71,13 @@ enum EventNoticeKind: String, CaseIterable {
     case .placesChanged: return "openbeacon_places_changed"
     case .groupActivity: return "openbeacon_group_activity"
     case .accountAlert: return "openbeacon_account_alert"
+    case .flightAlert: return "openbeacon_flight_alert"
     }
   }
 
   var aboutOthers: Bool {
     switch self {
-    case .alert, .placesChanged, .groupActivity: return true
+    case .alert, .placesChanged, .groupActivity, .flightAlert: return true
     case .accountAlert: return false
     }
   }

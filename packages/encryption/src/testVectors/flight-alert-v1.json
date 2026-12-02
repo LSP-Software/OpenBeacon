@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "length": 64,
+  "encryptedLength": 80,
+  "description": "Flight alert v1 vectors shared by TypeScript and Kotlin. 64 big-endian bytes: version, type (1 TAKEOFF, 2 LANDED), 16-byte message ID, 16-byte flight ID, departure time (uint48 ms) latitude and longitude (int32 1e-7 degrees), then the takeoff or landing time, latitude and longitude, then 2 zero bytes.",
+  "encode": [
+    {
+      "name": "takeoff",
+      "message": {
+        "type": "TAKEOFF",
+        "messageId": "0123456789abcdef0123456789abcdef",
+        "flightId": "00112233445566778899aabbccddeeff",
+        "departure": {
+          "time": 1795975200000,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795975440000,
+          "latitude": 51.4812345,
+          "longitude": -0.5601234
+        }
+      },
+      "hex": "01010123456789abcdef0123456789abcdef00112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1501a2287a66801eaf69b9ffaa882e0000",
+      "decoded": {
+        "type": "TAKEOFF",
+        "messageId": "0123456789abcdef0123456789abcdef",
+        "flightId": "00112233445566778899aabbccddeeff",
+        "departure": {
+          "time": 1795975200000,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795975440000,
+          "latitude": 51.4812345,
+          "longitude": -0.5601234
+        }
+      }
+    },
+    {
+      "name": "landed",
+      "message": {
+        "type": "LANDED",
+        "messageId": "fedcba9876543210fedcba9876543210",
+        "flightId": "00112233445566778899aabbccddeeff",
+        "departure": {
+          "time": 1795975200000,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795980000000,
+          "latitude": 55.950145,
+          "longitude": -3.372288
+        }
+      },
+      "hex": "0102fedcba9876543210fedcba987654321000112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1501a228bffb002159508afdfd6e000000",
+      "decoded": {
+        "type": "LANDED",
+        "messageId": "fedcba9876543210fedcba9876543210",
+        "flightId": "00112233445566778899aabbccddeeff",
+        "departure": {
+          "time": 1795975200000,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795980000000,
+          "latitude": 55.950145,
+          "longitude": -3.372288
+        }
+      }
+    },
+    {
+      "name": "southern-and-eastern-same-time",
+      "message": {
+        "type": "LANDED",
+        "messageId": "abcdefabcdefabcdefabcdefabcdef01",
+        "flightId": "abcdefabcdefabcdefabcdefabcdef02",
+        "departure": {
+          "time": 1795900000000,
+          "latitude": -33.9399228,
+          "longitude": 151.1752764
+        },
+        "at": {
+          "time": 1795900000000,
+          "latitude": -37.6690123,
+          "longitude": 144.8410034
+        }
+      },
+      "hex": "0102abcdefabcdefabcdefabcdefabcdef01abcdefabcdefabcdefabcdefabcdef0201a223fb4700ebc52dc45a1b843c01a223fb4700e98c2a355654fbb20000",
+      "decoded": {
+        "type": "LANDED",
+        "messageId": "abcdefabcdefabcdefabcdefabcdef01",
+        "flightId": "abcdefabcdefabcdefabcdefabcdef02",
+        "departure": {
+          "time": 1795900000000,
+          "latitude": -33.9399228,
+          "longitude": 151.1752764
+        },
+        "at": {
+          "time": 1795900000000,
+          "latitude": -37.6690123,
+          "longitude": 144.8410034
+        }
+      }
+    }
+  ],
+  "encodeReject": [
+    {
+      "name": "landed-before-departure",
+      "message": {
+        "type": "LANDED",
+        "messageId": "fedcba9876543210fedcba9876543210",
+        "flightId": "00112233445566778899aabbccddeeff",
+        "departure": {
+          "time": 1795975200000,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795975199999,
+          "latitude": 55.950145,
+          "longitude": -3.372288
+        }
+      }
+    },
+    {
+      "name": "short-message-id",
+      "message": {
+        "type": "TAKEOFF",
+        "messageId": "0123",
+        "flightId": "00112233445566778899aabbccddeeff",
+        "departure": {
+          "time": 1795975200000,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795975440000,
+          "latitude": 51.4812345,
+          "longitude": -0.5601234
+        }
+      }
+    },
+    {
+      "name": "uppercase-flight-id",
+      "message": {
+        "type": "TAKEOFF",
+        "messageId": "0123456789abcdef0123456789abcdef",
+        "flightId": "00112233445566778899AABBCCDDEEFF",
+        "departure": {
+          "time": 1795975200000,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795975440000,
+          "latitude": 51.4812345,
+          "longitude": -0.5601234
+        }
+      }
+    },
+    {
+      "name": "latitude-above-90",
+      "message": {
+        "type": "TAKEOFF",
+        "messageId": "0123456789abcdef0123456789abcdef",
+        "flightId": "00112233445566778899aabbccddeeff",
+        "departure": {
+          "time": 1795975200000,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795975440000,
+          "latitude": 90.5,
+          "longitude": -0.5601234
+        }
+      }
+    },
+    {
+      "name": "zero-time",
+      "message": {
+        "type": "TAKEOFF",
+        "messageId": "0123456789abcdef0123456789abcdef",
+        "flightId": "00112233445566778899aabbccddeeff",
+        "departure": {
+          "time": 0,
+          "latitude": 51.4700223,
+          "longitude": -0.4542955
+        },
+        "at": {
+          "time": 1795975440000,
+          "latitude": 51.4812345,
+          "longitude": -0.5601234
+        }
+      }
+    }
+  ],
+  "decodeReject": [
+    {
+      "name": "unknown-version",
+      "hex": "02010123456789abcdef0123456789abcdef00112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1501a2287a66801eaf69b9ffaa882e0000"
+    },
+    {
+      "name": "unknown-type",
+      "hex": "01030123456789abcdef0123456789abcdef00112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1501a2287a66801eaf69b9ffaa882e0000"
+    },
+    {
+      "name": "padding-not-zero",
+      "hex": "01010123456789abcdef0123456789abcdef00112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1501a2287a66801eaf69b9ffaa882e0001"
+    },
+    {
+      "name": "too-short",
+      "hex": "01010123456789abcdef0123456789abcdef00112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1501a2287a66801eaf69b9ffaa882e00"
+    },
+    {
+      "name": "zero-landing-time",
+      "hex": "0102fedcba9876543210fedcba987654321000112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1500000000000000000000000000000000"
+    },
+    {
+      "name": "latitude-above-90",
+      "hex": "01010123456789abcdef0123456789abcdef00112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1501a2287a668035a4e901ffaa882e0000"
+    },
+    {
+      "name": "landed-before-departure",
+      "hex": "0102fedcba9876543210fedcba987654321000112233445566778899aabbccddeeff01a22876bd001eadb3bfffbaae1501a22876bcff2159508afdfd6e000000"
+    }
+  ],
+  "sealed": {
+    "epochKeyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "nonceHex": "202122232425262728292a2b2c2d2e2f3031323334353637",
+    "cases": [
+      {
+        "name": "takeoff",
+        "metadata": {
+          "epochId": "epoch_interop_1",
+          "groupId": "group_interop_1",
+          "senderDeviceId": "device_interop_1",
+          "messageId": "0123456789abcdef0123456789abcdef"
+        },
+        "aadJson": "{\"context\":\"openbeacon.group-epoch.v1\",\"epochId\":\"epoch_interop_1\",\"groupId\":\"group_interop_1\",\"kind\":\"flight\",\"messageId\":\"0123456789abcdef0123456789abcdef\",\"purpose\":\"payload\",\"senderDeviceId\":\"device_interop_1\"}",
+        "ciphertextBase64": "HFhM6D5QnSD1UVGeDSCIevC60S39oELghxbUsKWCJt/fviHg6ZWbDkwJhvFCK5gRaHGFsYpH43u5KY2l9PY/KVL+qlE9OuEvo3K2uiEAzFE="
+      },
+      {
+        "name": "landed",
+        "metadata": {
+          "epochId": "epoch_interop_1",
+          "groupId": "group_interop_1",
+          "senderDeviceId": "device_interop_1",
+          "messageId": "fedcba9876543210fedcba9876543210"
+        },
+        "aadJson": "{\"context\":\"openbeacon.group-epoch.v1\",\"epochId\":\"epoch_interop_1\",\"groupId\":\"group_interop_1\",\"kind\":\"flight\",\"messageId\":\"fedcba9876543210fedcba9876543210\",\"purpose\":\"payload\",\"senderDeviceId\":\"device_interop_1\"}",
+        "ciphertextBase64": "HFuzF8GvYt8Krq5h8t93hQ9F0S39oELghxbUsKWCJt/fviHg6ZWbDkwJhvFCK5gRaHGFdBfH3I2AGo/yEtg/KQiYbGB0Wg4Td/4PuE/EaJo="
+      }
+    ]
+  }
+}

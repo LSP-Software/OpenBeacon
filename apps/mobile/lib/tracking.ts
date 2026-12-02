@@ -73,6 +73,7 @@ import {
 } from "./trackingKeyCheck.ts";
 import { getCrashAlertsCursor, sendQueuedCrashAlerts } from "./crashAlertSync.ts";
 import { getDriveAlertsCursor } from "./driveAlertSync.ts";
+import { getFlightAlertsCursor, sendQueuedFlightAlerts } from "./flightAlertSync.ts";
 import { loadTrackingModule } from "./trackingModule.ts";
 import { recordTrackingUpload } from "./trackingUploadTime.ts";
 import { notifyGroupEpochChange } from "./trackingEvents.ts";
@@ -746,6 +747,7 @@ const placeUploadFields = (
         noticesCursor: cursor.notices,
         crashAlertsCursor: cursor.crashAlerts,
         driveAlertsCursor: cursor.driveAlerts,
+        flightAlertsCursor: cursor.flightAlerts,
       }
     : {}),
 });
@@ -777,7 +779,8 @@ const settlePlaceResponse = async (
     response.imageKeysNeedCatchUp !== undefined ||
     response.notices !== undefined ||
     response.crashAlerts !== undefined ||
-    response.driveAlerts !== undefined
+    response.driveAlerts !== undefined ||
+    response.flightAlerts !== undefined
   ) {
     round.updates = {
       places: response.places,
@@ -786,6 +789,7 @@ const settlePlaceResponse = async (
       notices: response.notices,
       crashAlerts: response.crashAlerts,
       driveAlerts: response.driveAlerts,
+      flightAlerts: response.flightAlerts,
     };
   }
 };
@@ -1027,6 +1031,7 @@ type PlaceRound = {
     notices: string | null;
     crashAlerts: string | null;
     driveAlerts: string | null;
+    flightAlerts: string | null;
   } | null;
   deviceId: string;
   drives: Map<string, QueuedDrive[]>;
@@ -1101,6 +1106,7 @@ const startPlaceRound = async (
           notices: getNoticesCursor(device.userId),
           crashAlerts: getCrashAlertsCursor(device.userId),
           driveAlerts: getDriveAlertsCursor(device.userId),
+          flightAlerts: getFlightAlertsCursor(device.userId),
         }
       : null,
     deviceId: device.deviceId,
@@ -1129,6 +1135,7 @@ const flushPendingTrackingPointsInternal = async (
   const round = await startPlaceRound(trackingModule, owner, device);
   if (round.account && device) {
     await tryCatch(sendQueuedCrashAlerts({ deviceId: device.deviceId, round: round.account }));
+    await tryCatch(sendQueuedFlightAlerts({ deviceId: device.deviceId, round: round.account }));
   }
   let afterId = 0;
   let failed = false;
@@ -1277,6 +1284,7 @@ const pollPlaceUpdates = ({ onlyWhenDue = false }: { onlyWhenDue?: boolean } = {
               noticesCursor: getNoticesCursor(device.userId),
               crashAlertsCursor: getCrashAlertsCursor(device.userId),
               driveAlertsCursor: getDriveAlertsCursor(device.userId),
+              flightAlertsCursor: getFlightAlertsCursor(device.userId),
             },
             accountRequest(account),
           ),
@@ -1296,6 +1304,7 @@ const pollPlaceUpdates = ({ onlyWhenDue = false }: { onlyWhenDue?: boolean } = {
         notices: response.notices,
         crashAlerts: response.crashAlerts,
         driveAlerts: response.driveAlerts,
+        flightAlerts: response.flightAlerts,
       },
       round: account,
     });

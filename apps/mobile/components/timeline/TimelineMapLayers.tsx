@@ -16,6 +16,7 @@ export const TimelineMapLayers = memo(
     routes: ReadonlyArray<{
       color: string;
       deviceId: string;
+      flights: ReadonlyArray<readonly Coordinate[]>;
       gaps: ReadonlyArray<{ from: number; to: number }>;
       line: readonly Coordinate[];
       pauses: ReadonlyArray<readonly [Coordinate, Coordinate]>;
@@ -82,6 +83,20 @@ export const TimelineMapLayers = memo(
             }),
           ]),
         ),
+        flights: JSON.stringify({
+          type: "FeatureCollection",
+          features: routes.flatMap((route) =>
+            route.flights.map((flight, index) => ({
+              type: "Feature" as const,
+              id: `${route.deviceId}:${index}`,
+              properties: { color: route.color, deviceId: route.deviceId },
+              geometry: {
+                type: "LineString" as const,
+                coordinates: flight.map((point) => [...point]),
+              },
+            })),
+          ),
+        }),
         pauses: JSON.stringify({
           type: "FeatureCollection",
           features: routes.flatMap((route) =>
@@ -115,6 +130,29 @@ export const TimelineMapLayers = memo(
     );
     return (
       <>
+        <GeoJSONSource id="timeline-flights" data={data.flights}>
+          <Layer
+            id="timeline-flight-casing"
+            type="line"
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{
+              "line-color": casing,
+              "line-opacity": drawnOpacity(0.3),
+              "line-width": 7,
+            }}
+          />
+          <Layer
+            id="timeline-flight-line"
+            type="line"
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{
+              "line-color": ["get", "color"],
+              "line-dasharray": [1.5, 1.5],
+              "line-opacity": drawnOpacity(1),
+              "line-width": 4,
+            }}
+          />
+        </GeoJSONSource>
         <GeoJSONSource id="timeline-pauses" data={data.pauses}>
           <Layer
             id="timeline-pause-casing"

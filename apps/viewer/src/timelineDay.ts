@@ -1,3 +1,4 @@
+import { flightRouteLabel } from "@openbeacon/client-core/airports.ts";
 import { metersBetween } from "@openbeacon/client-core/places.ts";
 import { timelinePositionAt } from "@openbeacon/client-core/timeline.ts";
 import type { TimelinePosition, TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
@@ -7,8 +8,9 @@ type Stop = { end: number; placeId: string | null; start: number };
 export type DayEntry = {
   distanceMeters: number;
   end: number;
-  kind: "moving" | "noLocation" | "pause" | "stop";
+  kind: "flight" | "moving" | "noLocation" | "pause" | "stop";
   placeId: string | null;
+  route: string | null;
   start: number;
 };
 
@@ -20,30 +22,41 @@ export const dayEntries = ({
   stops: readonly Stop[];
 }): DayEntry[] => {
   const others: DayEntry[] = [];
+  const flightEnds = new Map<DayEntry, { from: TimelinePosition; to: TimelinePosition }>();
   for (const segment of segments) {
     if (segment.kind === "stay") continue;
     if (stops.some((stop) => segment.start >= stop.start && segment.end <= stop.end)) continue;
-    const distanceMeters = segment.kind === "moving" ? metersBetween(segment.from, segment.to) : 0;
+    const distanceMeters =
+      segment.kind === "moving" || segment.kind === "flight"
+        ? metersBetween(segment.from, segment.to)
+        : 0;
     const last = others.at(-1);
     if (last && last.kind === segment.kind && last.end === segment.start) {
       last.end = segment.end;
       last.distanceMeters += distanceMeters;
+      const ends = flightEnds.get(last);
+      if (ends && segment.kind === "flight") ends.to = segment.to;
       continue;
     }
-    others.push({
+    const entry: DayEntry = {
       distanceMeters,
       end: segment.end,
       kind: segment.kind,
       placeId: null,
+      route: null,
       start: segment.start,
-    });
+    };
+    if (segment.kind === "flight") flightEnds.set(entry, { from: segment.from, to: segment.to });
+    others.push(entry);
   }
+  for (const [entry, { from, to }] of flightEnds) entry.route = flightRouteLabel(from, to);
   return [
     ...stops.map(({ end, placeId, start }) => ({
       distanceMeters: 0,
       end,
       kind: "stop" as const,
       placeId,
+      route: null,
       start,
     })),
     ...others,
@@ -65,7 +78,7 @@ export const personAt = ({
   time: number;
 }): {
   position: TimelinePosition | null;
-  state: "moving" | "noLocation" | "pause" | "stay";
+  state: "flight" | "moving" | "noLocation" | "pause" | "stay";
   status: string;
 } => {
   const at = timelinePositionAt(segments, time);
@@ -86,6 +99,7 @@ export const personAt = ({
     };
   }
   if (at.state === "moving") return { ...at, status: "Moving" };
+  if (at.state === "flight") return { ...at, status: "Flying" };
   if (at.state === "pause") return { ...at, status: "Sharing paused" };
   const stop = stops.find((item) => item.start <= time && time <= item.end);
   const name = stop ? placeName(stop.placeId) : null;

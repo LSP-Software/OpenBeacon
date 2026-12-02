@@ -15,9 +15,29 @@ import { useEffect, useMemo, useState } from "react";
 import { useResolvedTheme } from "../viewer.tsx";
 
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
-const SOURCES = ["route-line", "route-pauses", "route-arrows", "route-stops"] as const;
+const SOURCES = [
+  "route-line",
+  "route-flights",
+  "route-pauses",
+  "route-arrows",
+  "route-stops",
+] as const;
 
 const LAYERS: LayerSpecification[] = [
+  {
+    id: "route-flight-casing",
+    type: "line",
+    source: "route-flights",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-opacity": 0.3, "line-width": 7 },
+  },
+  {
+    id: "route-flight-line",
+    type: "line",
+    source: "route-flights",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-dasharray": [1.5, 1.5], "line-width": 4 },
+  },
   {
     id: "route-pause-casing",
     type: "line",
@@ -122,6 +142,8 @@ export const RouteLayer = ({
     const color = route?.color ?? "#000000";
     const gaps = shape?.gaps ?? [];
     map.setPaintProperty("route-pause-casing", "line-color", dark ? "#d7c1c5" : "#534347");
+    map.setPaintProperty("route-flight-casing", "line-color", casing);
+    map.setPaintProperty("route-flight-line", "line-color", color);
     map.setPaintProperty("route-stops", "circle-color", dark ? "#2b2023" : "#ffffff");
     map.setPaintProperty("route-stops", "circle-stroke-color", color);
     map.setPaintProperty(
@@ -152,6 +174,14 @@ export const RouteLayer = ({
           }
         : EMPTY,
     );
+    setData("route-flights", {
+      type: "FeatureCollection",
+      features: shape.flights.map((flight) => ({
+        type: "Feature",
+        properties: {},
+        geometry: { type: "LineString", coordinates: flight },
+      })),
+    });
     setData("route-pauses", {
       type: "FeatureCollection",
       features: shape.pauses.map((pause) => ({

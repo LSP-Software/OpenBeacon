@@ -19,13 +19,26 @@ type Point = { x: number; y: number };
 
 export const timelineRoute = (segments: readonly TimelineSegment[]) => {
   const runs: Coordinate[][] = [];
+  const flights: Coordinate[][] = [];
   const pauses: Array<[Coordinate, Coordinate]> = [];
   let run: Coordinate[] = [];
+  let flight: Coordinate[] = [];
   const closeRun = () => {
     if (run.length >= 2) runs.push(run);
     run = [];
   };
+  const closeFlight = () => {
+    if (flight.length >= 2) flights.push(flight);
+    flight = [];
+  };
   for (const segment of segments) {
+    if (segment.kind === "flight") {
+      closeRun();
+      if (flight.length === 0) flight.push(coordinateOf(segment.from));
+      flight.push(coordinateOf(segment.to));
+      continue;
+    }
+    closeFlight();
     if (segment.kind === "moving") {
       if (run.length === 0) run.push(coordinateOf(segment.from));
       run.push(coordinateOf(segment.to));
@@ -38,6 +51,7 @@ export const timelineRoute = (segments: readonly TimelineSegment[]) => {
     }
   }
   closeRun();
+  closeFlight();
 
   const line = runs.flat();
   const runEnds: number[] = [];
@@ -58,7 +72,7 @@ export const timelineRoute = (segments: readonly TimelineSegment[]) => {
   const gaps =
     distance > 0 ? breaks.map((gap) => ({ from: gap.from / distance, to: gap.to / distance })) : [];
 
-  return { gaps, line: distance > 0 ? line : [], pauses, runs };
+  return { flights, gaps, line: distance > 0 ? line : [], pauses, runs };
 };
 
 const EDGE = 1e-6;

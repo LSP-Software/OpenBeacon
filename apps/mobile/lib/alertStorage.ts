@@ -3,12 +3,15 @@ import { getBaseUrl } from "./currentServer.ts";
 import { storage } from "./storage.ts";
 
 export const alertStorageKey = (
-  kind: "crashAlerts" | "driveAlerts",
+  kind: "crashAlerts" | "driveAlerts" | "flightAlerts",
   userId: string,
   name: string,
 ) => `${kind}.${name}.${JSON.stringify([getBaseUrl(), userId])}`;
 
-export const readAlertsCursor = (kind: "crashAlerts" | "driveAlerts", userId: string) => {
+export const readAlertsCursor = (
+  kind: "crashAlerts" | "driveAlerts" | "flightAlerts",
+  userId: string,
+) => {
   const parsed = alertsCursorSchema.safeParse(
     storage.getString(alertStorageKey(kind, userId, "cursor")),
   );

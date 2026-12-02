@@ -164,6 +164,7 @@ test("with email, security types get an Email and a Phone switch and the rest on
     "Place arrivals and departures, phone",
     "Drive alerts, phone",
     "Drive recorded",
+    "Flight alerts, phone",
     "Crash alerts, phone",
     "Someone joined a group, phone",
     "Someone left or was removed, phone",

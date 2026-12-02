@@ -1,0 +1,100 @@
+package expo.modules.openbeacontracking.drives
+
+import java.nio.charset.StandardCharsets
+import kotlin.math.cos
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.json.JSONObject
+
+class FlightDetectorTest {
+  private val cases =
+    JSONObject(
+      javaClass.classLoader!!
+        .getResourceAsStream("flight-detection-v1.json")!!
+        .bufferedReader(StandardCharsets.UTF_8)
+        .readText(),
+    )
+
+  private fun fix(
+    time: Long,
+    latitude: Double,
+    longitude: Double,
+    speed: Double?,
+    accuracy: Double = 5.0,
+  ) = DriveFix(timeMillis = time, latitude = latitude, longitude = longitude, speed = speed, accuracy = accuracy, batterySaver = false)
+
+  @Test
+  fun runsEverySharedCase() {
+    val origin = cases.getJSONObject("origin")
+    val latitude = origin.getDouble("latitude")
+    val metresPerDegree = 111_320.0 * cos(Math.toRadians(latitude))
+    val all = cases.getJSONArray("cases")
+    for (caseIndex in 0 until all.length()) {
+      val case = all.getJSONObject(caseIndex)
+      val name = case.getString("name")
+      var longitude = origin.getDouble("longitude")
+      var time = cases.getLong("startTime")
+      var detector = FlightDetector()
+      var flying = false
+      val events = mutableListOf<String>()
+      val start = cases.getLong("startTime")
+      val record = { step: FlightStep ->
+        step.event?.let { events += "${it.type} ${(it.at.timeMillis - start) / 1_000} ${(it.departure.timeMillis - start) / 1_000}" }
+        step.flying
+      }
+      val steps = case.getJSONArray("steps")
+      for (index in 0 until steps.length()) {
+        val step = steps.getJSONObject(index)
+        when {
+          step.has("move") -> {
+            val move = step.getJSONObject("move")
+            val speed = move.getDouble("speed")
+            val every = move.getInt("every")
+            repeat(move.getInt("count")) {
+              time += every * 1_000L
+              longitude += speed * every / metresPerDegree
+              flying =
+                record(
+                  detector.onFix(
+                    fix(time, latitude, longitude, if (move.optBoolean("reportSpeed", true)) speed else null, move.optDouble("accuracy", 5.0)),
+                  ),
+                )
+            }
+          }
+          step.has("jump") -> {
+            val jump = step.getJSONObject("jump")
+            time += jump.getLong("after") * 1_000L
+            longitude += jump.getDouble("metres") / metresPerDegree
+            flying = record(detector.onFix(fix(time, latitude, longitude, 0.0)))
+          }
+          step.has("restore") -> detector = FlightDetector(detector.state)
+          step.has("expect") -> assertEquals(step.getJSONObject("expect").getBoolean("flying"), flying, "$name: flying at step $index")
+        }
+      }
+      val expected = case.getJSONArray("events").let { array -> (0 until array.length()).map { array.getJSONObject(it) } }
+      assertEquals(expected.map { "${it.getString("type")} ${it.getLong("at")} ${it.getLong("departure")}" }, events, "$name: events")
+    }
+  }
+
+  @Test
+  fun stillFlyingUntilThirtyMinutesAfterTheLastFastFix() {
+    val detector = FlightDetector()
+    var longitude = 0.0
+    for (second in 1..5) {
+      longitude += 0.02
+      detector.onFix(fix(second * 60_000L, 0.0, longitude, 240.0))
+    }
+    assertTrue(detector.isFlying(5 * 60_000L + FlightDetector.LANDED_FOR_MILLIS - 1))
+    assertFalse(detector.isFlying(5 * 60_000L + FlightDetector.LANDED_FOR_MILLIS))
+  }
+
+  @Test
+  fun ignoresFixesOlderThanTheLastOne() {
+    val detector = FlightDetector()
+    detector.onFix(fix(600_000L, 0.0, 0.0, 0.0))
+    assertFalse(detector.onFix(fix(1_000L, 0.0, 10.0, 0.0)).flying)
+    assertEquals(600_000L, detector.state.last?.timeMillis)
+  }
+}
