@@ -655,9 +655,11 @@ const DayPopover = ({
                 : "Stopped"
               : entry.kind === "moving"
                 ? "Moving"
-                : entry.kind === "pause"
-                  ? "Sharing paused"
-                  : "No location";
+                : entry.kind === "flight"
+                  ? (entry.route ?? "Flight")
+                  : entry.kind === "pause"
+                    ? "Sharing paused"
+                    : "No location";
           const duration = formatEntryDuration(entry.end - entry.start);
           return (
             <li
@@ -673,7 +675,7 @@ const DayPopover = ({
               </time>
               <b className="truncate font-semibold">{label}</b>
               <span className="text-sm text-secondary-text tabular-nums">
-                {entry.kind === "moving"
+                {entry.kind === "moving" || entry.kind === "flight"
                   ? `${duration}, ${formatDistance(entry.distanceMeters, distanceUnit)}`
                   : duration}
               </span>

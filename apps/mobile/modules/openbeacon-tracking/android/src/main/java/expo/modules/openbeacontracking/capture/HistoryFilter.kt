@@ -27,6 +27,7 @@ data class HistoryFix(
   val batteryLevel: Int?,
   val batteryCharging: Boolean,
   val fixId: Long?,
+  val flight: Boolean = false,
 )
 
 data class HistoryRecord(
@@ -84,6 +85,7 @@ class HistoryFilter(
             longitude = longitude,
             batteryLevel = latest.batteryLevel,
             batteryCharging = latest.batteryCharging,
+            flight = false,
           ),
           stayUntil = latest.timestampMillis,
         )

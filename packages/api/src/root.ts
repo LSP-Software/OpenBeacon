@@ -6,6 +6,7 @@ import { authRouter } from "./router/authRouter.ts";
 import { deviceLinkRouter } from "./router/deviceLinkRouter.ts";
 import { deviceRouter } from "./router/deviceRouter.ts";
 import { crashAlertsRouter } from "./router/crashAlertsRouter.ts";
+import { flightAlertsRouter } from "./router/flightAlertsRouter.ts";
 import { drivesRouter } from "./router/drivesRouter.ts";
 import { emailAlertsRouter } from "./router/emailAlertsRouter.ts";
 import { feedbackRouter } from "./router/feedbackRouter.ts";
@@ -50,6 +51,7 @@ export const appRouter = createTRPCRouter({
   drives: drivesRouter,
   emailAlerts: emailAlertsRouter,
   feedback: feedbackRouter,
+  flightAlerts: flightAlertsRouter,
   maps: mapsRouter,
   notificationSettings: notificationSettingsRouter,
   placeAlerts: placeAlertsRouter,

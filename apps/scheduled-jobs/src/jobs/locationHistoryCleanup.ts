@@ -5,6 +5,7 @@ import {
 } from "@openbeacon/api/historyShare.ts";
 import { deleteCrashAlertsOutsideShare } from "@openbeacon/api/crashAlerts.ts";
 import { deleteExpiredDriveCopies } from "@openbeacon/api/drives.ts";
+import { deleteExpiredFlightAlerts } from "@openbeacon/api/flightAlerts.ts";
 import { deleteTrackingPointsInBatches } from "@openbeacon/api/trackingCleanup.ts";
 import { Prisma, readDatabaseTime } from "@openbeacon/database";
 import { errorCode, tryCatch } from "@openbeacon/shared";
@@ -58,6 +59,7 @@ export const createLocationHistoryCleanup =
             : 0;
         await deleteExpiredDriveCopies({ db: services.db, nowHour });
         await deleteCrashAlertsOutsideShare({ db: services.db, now });
+        await deleteExpiredFlightAlerts({ db: services.db, now });
         await services.db.$executeRaw`
           DELETE FROM "TrackingLatestPoint"
           WHERE "updatedAt" < (${cutoff}::timestamptz AT TIME ZONE 'UTC')
@@ -210,6 +212,9 @@ export const createEpochCleanup =
               )
               AND NOT EXISTS (
                 SELECT 1 FROM "CrashAlert" c WHERE c."epochId" = e.id
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM "FlightAlert" f WHERE f."epochId" = e.id
               )
               AND NOT EXISTS (
                 SELECT 1 FROM "Group" g WHERE g."imageKeyEpochId" = e.id

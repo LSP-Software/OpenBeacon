@@ -1,11 +1,11 @@
 # Drives
 
-This context covers trips by vehicle that a phone records and shares with its Groups, and the switch that controls recording.
+This context covers trips by vehicle that a phone records and shares with its Groups, the switch that controls recording, and the Flights a phone recognises so they never count as Drives.
 
 ## Language
 
 **Drive**:
-One trip by vehicle, recorded by the device that made it and shared with the Groups that device's account shares location history with. It runs from when the vehicle set off until it stopped for good, arrived at a Place, or the device stopped recording; short stops in traffic or to drop someone off stay inside it. Walking and cycling are never Drives. Buses, trains and taxis can be, until they are marked as a Passenger drive or deleted. Each device records its own Drives, so a phone and a tablet in the same car make two. Any device on the account can delete a Drive, which removes it for every Group for good.
+One trip by vehicle, recorded by the device that made it and shared with the Groups that device's account shares location history with. It runs from when the vehicle set off until it stopped for good, arrived at a Place, or the device stopped recording; short stops in traffic or to drop someone off stay inside it. Walking, cycling and Flights are never Drives. Buses, trains and taxis can be, until they are marked as a Passenger drive or deleted. Each device records its own Drives, so a phone and a tablet in the same car make two. Any device on the account can delete a Drive, which removes it for every Group for good.
 _Avoid_: Trip, journey, ride, drive record
 
 **Passenger drive**:
@@ -43,6 +43,14 @@ _Avoid_: Drive notification, trip alert, drive started alert
 **Crash alert**:
 A message a device sends to every Group it shares location with after it suspects a crash during a Drive and nobody on it answers "I'm OK" before a countdown ends. It says when and where, and how fast the vehicle was going. It goes only to Group members, never to emergency services. A device sends Crash alerts only while its "Crash alerts" switch is on, which needs Drive detection on; only that device can change the switch, and other members see "Crash alerts are off" when it isn't. Passenger drives send them too.
 _Avoid_: Crash detection, collision alert, SOS, emergency alert
+
+**Flight**:
+A trip by air that a device recognises from its own fixes: three accurate fixes in a row at airliner speed, or a landing far away after a gap no train or car could cover. It runs from takeoff until 10 minutes after it lands, until its person walks away, or until 30 minutes after the device was last at airliner speed. Points the device takes during a Flight say so, and Timeline shows the Flight between the last point before it and the last point on it. A device records no Drive and looks for no crash during a Flight. There is no switch: a Flight only marks points members can already see.
+_Avoid_: Trip, plane journey, air travel, flight mode
+
+**Flight alert**:
+A notification on a Group member's phone that someone's Flight has taken off or landed, naming the nearest airport when there is one. The device that made the Flight sends one at takeoff and one at landing to every Group it shares location with; a landing replaces a takeoff that hasn't been sent yet. Where the Flight left from is only included when the Group's history setting covers it. Members only get one for a takeoff or landing in the last hour, and each member can turn Flight alerts off.
+_Avoid_: Flight notification, landing alert, travel alert
 
 ## Notes
 

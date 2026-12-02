@@ -11,6 +11,7 @@ object TrackingPointCodec {
   private const val DRIVE_DETECTION_OFF_FLAG = 2
   private const val CRASH_ALERTS_OFF_FLAG = 4
   private const val DRIVE_ALERTS_OFF_FLAG = 8
+  private const val FLIGHT_FLAG = 16
   private const val MAX_TIME_MILLIS = (1L shl 48) - 1
 
   fun encode(
@@ -25,6 +26,7 @@ object TrackingPointCodec {
     driveDetectionOff: Boolean = false,
     crashAlertsOff: Boolean = false,
     driveAlertsOff: Boolean = false,
+    flight: Boolean = false,
   ): ByteArray? {
     if (!latitude.isFinite() || latitude < -90.0 || latitude > 90.0) return null
     if (!longitude.isFinite() || longitude < -180.0 || longitude > 180.0) return null
@@ -49,7 +51,8 @@ object TrackingPointCodec {
           (if (stayUntilMillis == null) 0 else STAY_FLAG) or
             (if (driveDetectionOff) DRIVE_DETECTION_OFF_FLAG else 0) or
             (if (crashAlertsOff) CRASH_ALERTS_OFF_FLAG else 0) or
-            (if (driveAlertsOff) DRIVE_ALERTS_OFF_FLAG else 0)
+            (if (driveAlertsOff) DRIVE_ALERTS_OFF_FLAG else 0) or
+            (if (flight) FLIGHT_FLAG else 0)
         ).toByte(),
       )
       .array()

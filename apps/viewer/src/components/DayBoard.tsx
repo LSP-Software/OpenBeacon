@@ -37,6 +37,13 @@ const labelWidth = (text: string) => {
 const hatch =
   "repeating-linear-gradient(45deg, var(--color-tertiary-text) 0 2px, transparent 2px 6px)";
 
+const flightDashes = {
+  backgroundImage: "repeating-linear-gradient(90deg, var(--color-card) 0 3px, transparent 3px 5px)",
+  backgroundPosition: "0 50%",
+  backgroundRepeat: "no-repeat",
+  backgroundSize: "100% 2px",
+};
+
 const hourLabel = (hour: number, uses24HourClock: boolean) =>
   uses24HourClock ? `${String(hour).padStart(2, "0")}:00` : formatTimelineHourTick(hour, false);
 
@@ -58,6 +65,14 @@ const Block = ({
   if (block.kind === "moving") {
     return (
       <i className="absolute inset-y-0 rounded" style={{ left, width, backgroundColor: color }} />
+    );
+  }
+  if (block.kind === "flight") {
+    return (
+      <i
+        className="absolute inset-y-0 rounded opacity-70"
+        style={{ left, width, backgroundColor: color, ...flightDashes }}
+      />
     );
   }
   if (block.kind === "pause") {
@@ -248,6 +263,9 @@ export const DayBoard = ({
   const notAvailable = [...board.rows.values()].some((row) =>
     row.blocks.some((block) => block.kind === "notAvailable"),
   );
+  const flights = [...board.rows.values()].some((row) =>
+    row.blocks.some((block) => block.kind === "flight"),
+  );
   const iconButton = "flex size-9 flex-none items-center justify-center rounded-lg text-foreground";
   const key = (
     <ul className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-secondary-text wide:ml-auto wide:gap-4 wide:text-[13px]">
@@ -255,6 +273,12 @@ export const DayBoard = ({
         <i className={`${KEY_SWATCH} bg-foreground`} />
         Moving
       </li>
+      {flights ? (
+        <li className="flex items-center gap-1.5">
+          <i className={`${KEY_SWATCH} bg-foreground opacity-70`} style={flightDashes} />
+          Flight
+        </li>
+      ) : null}
       <li className="flex items-center gap-1.5">
         <i
           className={`${KEY_SWATCH} bg-[color-mix(in_srgb,var(--color-foreground)_32%,var(--color-card))]`}

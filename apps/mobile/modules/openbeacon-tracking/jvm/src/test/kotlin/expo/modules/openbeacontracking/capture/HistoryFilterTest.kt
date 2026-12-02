@@ -62,6 +62,14 @@ class HistoryFilterTest {
   }
 
   @Test
+  fun aStayIsNeverMarkedAsTakenOnAFlight() {
+    val still = (0 until 30).map { step -> fix(start + step * 10_000L, jitter(step), jitter(step + 3), 0.0).copy(flight = true) }
+    val records = run(HistoryFilter(), still)
+    assertTrue(records.any { it.stayUntil != null })
+    assertTrue(records.filter { it.stayUntil != null }.none { it.fix.flight })
+  }
+
+  @Test
   fun aStaySavesOneArrivalThenUpdatesItsUntilTimeAndClosesOnLeaving() {
     val walkIn = track(0 until 6) { step -> Triple(step * 14.0, 0.0, 1.4) }
     val still = track(6 until 66) { step -> Triple(70.0 + jitter(step), jitter(step + 7), 0.0) }.map { it.copy(timestampMillis = start + 60_000L + (it.timestampMillis - start - 60_000L) * 2) }

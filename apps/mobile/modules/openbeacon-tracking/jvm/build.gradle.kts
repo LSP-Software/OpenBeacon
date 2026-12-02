@@ -56,6 +56,8 @@ sourceSets {
       exclude("**/DriveQueueDatabase.kt")
       exclude("**/RoomDriveQueue.kt")
       exclude("**/SecureDriveLog.kt")
+      exclude("**/SecureFlightLog.kt")
+      exclude("**/PrefsFlightAlertStore.kt")
       exclude("**/SecureDriveRecordStore.kt")
       exclude("**/SpeedLimitPackWorker.kt")
       exclude("**/DriveSensors.kt")
@@ -69,6 +71,7 @@ sourceSets {
       include("tracking-point-v2.json")
       include("drive-record-v1.json")
       include("crash-alert-v1.json")
+      include("flight-alert-v1.json")
     }
     resources {
       srcDir("../test-cases")
@@ -76,6 +79,7 @@ sourceSets {
       include("speeding-v1.json")
       include("driving-events-v1.json")
       include("crash-detection-v1.json")
+      include("flight-detection-v1.json")
     }
     resources {
       srcDir("../../../../speed-limit-packs/testVectors")

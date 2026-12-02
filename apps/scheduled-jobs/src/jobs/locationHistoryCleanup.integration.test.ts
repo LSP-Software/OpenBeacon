@@ -154,6 +154,14 @@ const addCrashAlert = async (
   `;
 };
 
+const addFlightAlert = async (groupId: string, receivedAt: Date, messageId: string) => {
+  await prisma.$executeRaw`
+    INSERT INTO "FlightAlert" ("id", "groupId", "messageId", "epochId", "senderDeviceId", "senderUserId", "payload", "receivedAt")
+    VALUES (${`${groupId}-${messageId}`}, ${groupId}, ${messageId}, ${`${groupId}-epoch-1`}, ${deviceId}, ${userId},
+      '\\x00'::bytea, (${receivedAt.toISOString()}::timestamptz AT TIME ZONE 'UTC'))
+  `;
+};
+
 const driveIds = async (groupId: string) =>
   (await prisma.driveCopy.findMany({ where: { groupId }, select: { driveId: true } }))
     .map(({ driveId }) => driveId)
@@ -583,6 +591,30 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Location history
     expect(await messageIds(shortened)).toEqual(["2h", "30m"]);
     expect(await messageIds(lastLocation)).toEqual(["30m"]);
     expect(await messageIds(departed)).toEqual([]);
+  });
+
+  test("deletes Flight alerts after a day or once the sender left, and keeps their Epoch until then", async () => {
+    const kept = await createGroup("flights-kept", [200, 100]);
+    const departed = await createGroup("flights-departed", [200]);
+    for (const groupId of [kept, departed]) {
+      await addFlightAlert(groupId, ago(2), "2d");
+      await addFlightAlert(groupId, ago(0.5), "12h");
+    }
+    await prisma.groupMember.delete({ where: { userId_groupId: { userId, groupId: departed } } });
+
+    await createLocationHistoryCleanup()();
+
+    const messageIds = async (groupId: string) =>
+      (await prisma.flightAlert.findMany({ where: { groupId } }))
+        .map(({ messageId }) => messageId)
+        .sort();
+    expect(await messageIds(kept)).toEqual(["12h"]);
+    expect(await messageIds(departed)).toEqual([]);
+    await createEpochCleanup()();
+    expect(await epochNumbers(kept)).toEqual([1, 2]);
+    await prisma.flightAlert.deleteMany({ where: { groupId: kept } });
+    await createEpochCleanup()();
+    expect(await epochNumbers(kept)).toEqual([2]);
   });
 
   test("keeps an epoch that a stored Drive uses and deletes it once the Drive is gone", async () => {

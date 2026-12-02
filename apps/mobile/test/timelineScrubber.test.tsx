@@ -231,7 +231,13 @@ test("screen reader adjustments move by one step and stay inside the shown hours
 const keyLabels = async (showNotAvailable: boolean, showDrives = false) => {
   const root = createRoot();
   await act(async () =>
-    root.render(<TimelineKey showDrives={showDrives} showNotAvailable={showNotAvailable} />),
+    root.render(
+      <TimelineKey
+        showDrives={showDrives}
+        showFlights={false}
+        showNotAvailable={showNotAvailable}
+      />,
+    ),
   );
   const labels = root.container
     .queryAll((node) => node.type === "text")

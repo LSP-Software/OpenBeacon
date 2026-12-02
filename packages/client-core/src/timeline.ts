@@ -12,6 +12,7 @@ import type {
 
 export const SAME_STOP_METERS = 100;
 export const NO_LOCATION_AFTER_MS = 10 * 60_000;
+const LONGEST_FLIGHT_MS = 20 * 60 * 60_000;
 
 const positionOf = ({ accuracy, latitude, longitude, speed }: TimelinePoint): TimelinePosition => ({
   accuracy,
@@ -46,6 +47,8 @@ const deviceSegments = (unsorted: readonly TimelinePoint[]) => {
     };
     if (next.revisionPrefix !== point.revisionPrefix) {
       segments.push({ kind: "pause", ...gap });
+    } else if (next.flight && next.time - coveredUntil <= LONGEST_FLIGHT_MS) {
+      segments.push({ kind: "flight", ...gap });
     } else if (next.time - coveredUntil > NO_LOCATION_AFTER_MS) {
       segments.push({ kind: "noLocation", start: gap.start, end: gap.end });
     } else {
@@ -83,7 +86,7 @@ const clipSegments = (
     const end = Math.min(segment.end, to);
     if (end <= start) continue;
     clipped.push(
-      segment.kind === "moving"
+      segment.kind === "moving" || segment.kind === "flight"
         ? {
             ...segment,
             start,
@@ -257,22 +260,41 @@ export const timelineSegmentAt = (segments: readonly TimelineSegment[], time: nu
   return (found.kind === "noLocation" || found.kind === "pause") &&
     time === found.start &&
     previous?.end === time &&
-    (previous.kind === "moving" || previous.kind === "stay")
+    (previous.kind === "moving" || previous.kind === "stay" || previous.kind === "flight")
     ? previous
     : found;
+};
+
+export const timelineFlightAround = (segments: readonly TimelineSegment[], time: number) => {
+  const index = segments.findIndex(
+    (segment) => segment.kind === "flight" && segment.start <= time && time <= segment.end,
+  );
+  if (index === -1) return null;
+  const joined = (earlier: TimelineSegment | undefined, later: TimelineSegment | undefined) =>
+    earlier?.kind === "flight" && later?.kind === "flight" && earlier.end === later.start;
+  let first = index;
+  while (joined(segments[first - 1], segments[first])) first -= 1;
+  let last = index;
+  while (joined(segments[last], segments[last + 1])) last += 1;
+  const start = segments[first];
+  const end = segments[last];
+  if (start?.kind !== "flight" || end?.kind !== "flight") return null;
+  return { end: end.end, from: start.from, start: start.start, to: end.to };
 };
 
 export const timelinePositionAt = (
   segments: readonly TimelineSegment[],
   time: number,
 ):
-  | { position: TimelinePosition; state: "moving" | "pause" | "stay" }
+  | { position: TimelinePosition; state: "flight" | "moving" | "pause" | "stay" }
   | { position: null; state: "noLocation" } => {
   const segment = timelineSegmentAt(segments, time);
   if (!segment) return { position: null, state: "noLocation" };
   switch (segment.kind) {
     case "moving":
       return { position: interpolate(segment, time), state: "moving" };
+    case "flight":
+      return { position: interpolate(segment, time), state: "flight" };
     case "stay":
       return { position: segment.position, state: "stay" };
     case "pause":
@@ -299,7 +321,7 @@ export const timelineDayStats = ({
     start: number;
   }> = [];
   for (const segment of segments) {
-    if (segment.kind === "moving") {
+    if (segment.kind === "moving" || segment.kind === "flight") {
       distanceMeters += metersBetween(segment.from, segment.to);
       movingMs += segment.end - segment.start;
       continue;

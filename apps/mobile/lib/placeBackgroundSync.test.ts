@@ -30,6 +30,9 @@ mock.module("./driveAlertSync.ts", () => ({
   applyDriveAlerts: async () => {},
   getDriveAlertsCursor: () => null,
 }));
+mock.module("./flightAlertSync.ts", () => ({
+  applyFlightAlerts: async () => {},
+}));
 mock.module("./crashAlertSync.ts", () => ({
   applyCrashAlerts: async () => {},
   getCrashAlertsCursor: () => null,

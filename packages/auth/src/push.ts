@@ -201,6 +201,40 @@ export const createPushSender = ({
     return devicesOf([...recipients]);
   };
 
+  const flightAlertRecipients = async (rowIds: string[]) => {
+    const alerts = await db.flightAlert.findMany({
+      where: {
+        id: { in: rowIds },
+        senderDevice: { revokedAt: null, activatedAt: { not: null } },
+      },
+      select: {
+        groupId: true,
+        senderUserId: true,
+        receivedAt: true,
+        epoch: { select: { epochNumber: true } },
+      },
+    });
+    const recipients = new Set<string>();
+    for (const alert of alerts) {
+      const members = await db.groupMember.findMany({
+        where: {
+          groupId: alert.groupId,
+          userId: { not: alert.senderUserId },
+          createdAt: { lte: alert.receivedAt },
+          joinedEpochNumber: { lte: alert.epoch.epochNumber },
+        },
+        select: { userId: true },
+      });
+      for (const userId of await usersWithPhoneOn(
+        members.map(({ userId }) => userId),
+        "FLIGHTS",
+      )) {
+        recipients.add(userId);
+      }
+    }
+    return devicesOf([...recipients]);
+  };
+
   const driveRecipients = async ({
     groupId,
     senderUserId,
@@ -368,6 +402,9 @@ export const createPushSender = ({
         async () => queue(await crashAlertRecipients(rowIds), "sync", true),
         "could not choose who to wake for a crash alert",
       );
+    },
+    flightAlerts: (rowIds: string[]) => {
+      if (rowIds.length > 0) wakeAfterSettle(() => flightAlertRecipients(rowIds));
     },
     requestLocation: (deviceIds: string[]) => {
       if (fcm && deviceIds.length > 0) queue(deviceIds, "locate");

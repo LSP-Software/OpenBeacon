@@ -24,7 +24,8 @@ let encodePoint = { (point: [String: Any]) -> Data? in
     batteryCharging: battery["charging"] as! Bool,
     driveDetectionOff: point["driveDetectionOff"] as? Bool ?? false,
     crashAlertsOff: point["crashAlertsOff"] as? Bool ?? false,
-    driveAlertsOff: point["driveAlertsOff"] as? Bool ?? false
+    driveAlertsOff: point["driveAlertsOff"] as? Bool ?? false,
+    flight: point["flight"] as? Bool ?? false
   )
 }
 for vector in pointVectors["encode"] as! [[String: Any]] {

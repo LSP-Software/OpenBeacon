@@ -11,11 +11,12 @@ export type TimelineTrack = {
   toLongitude: Float64Array;
 };
 
-const KIND_CODE = { moving: 0, stay: 1, noLocation: 2, pause: 3 } as const;
+const KIND_CODE = { moving: 0, stay: 1, noLocation: 2, pause: 3, flight: 4 } as const;
 const MOVING = KIND_CODE.moving;
 const STAY = KIND_CODE.stay;
 const NO_LOCATION = KIND_CODE.noLocation;
 const PAUSE = KIND_CODE.pause;
+const FLIGHT = KIND_CODE.flight;
 
 export const packTimelineTrack = (segments: readonly TimelineSegment[]): TimelineTrack => {
   const count = segments.length;
@@ -70,11 +71,10 @@ export const timelineTrackSegmentAt = (track: TimelineTrack, time: number) => {
   const kind = track.kind[index];
   const previousKind = track.kind[index - 1];
   const leaningBack =
-    kind !== MOVING &&
-    kind !== STAY &&
+    (kind === NO_LOCATION || kind === PAUSE) &&
     time === track.start[index] &&
     track.end[index - 1] === time &&
-    (previousKind === MOVING || previousKind === STAY);
+    (previousKind === MOVING || previousKind === STAY || previousKind === FLIGHT);
   const used = leaningBack ? index - 1 : index;
   return track.kind[used] === NO_LOCATION ? -1 : used;
 };
@@ -87,7 +87,9 @@ export const timelineTrackCoordinateAt = (
   "worklet";
   const fromLatitude = track.fromLatitude[index] ?? Number.NaN;
   const fromLongitude = track.fromLongitude[index] ?? Number.NaN;
-  if (track.kind[index] !== MOVING) return [fromLongitude, fromLatitude];
+  if (track.kind[index] !== MOVING && track.kind[index] !== FLIGHT) {
+    return [fromLongitude, fromLatitude];
+  }
   const start = track.start[index] ?? 0;
   const fraction = (time - start) / ((track.end[index] ?? start) - start);
   return [

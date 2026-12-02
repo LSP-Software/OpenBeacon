@@ -407,6 +407,22 @@ const RunShape = ({
       />
     );
   }
+  if (kind === "flight") {
+    return (
+      <>
+        <Rect x={x} y={y} width={width} height={LANE_HEIGHT} fill={color} opacity={0.7} />
+        <Line
+          x1={x}
+          x2={x + width}
+          y1={y + LANE_HEIGHT / 2}
+          y2={y + LANE_HEIGHT / 2}
+          stroke={colors.background}
+          strokeWidth={1.5}
+          strokeDasharray="3 2"
+        />
+      </>
+    );
+  }
   if (kind === "stay") {
     return (
       <Rect
@@ -463,10 +479,12 @@ const DriveShape = ({
 export const TimelineKey = ({
   color,
   showDrives,
+  showFlights,
   showNotAvailable,
 }: {
   color?: string | undefined;
   showDrives: boolean;
+  showFlights: boolean;
   showNotAvailable: boolean;
 }) => {
   const colors = useColors();
@@ -475,6 +493,7 @@ export const TimelineKey = ({
       {(
         [
           { kind: "moving", label: "Moving" },
+          ...(showFlights ? [{ kind: "flight", label: "Flight" } as const] : []),
           { kind: "stay", label: "Stopped" },
           { kind: "pause", label: "Paused" },
           { kind: "noLocation", label: "No location" },

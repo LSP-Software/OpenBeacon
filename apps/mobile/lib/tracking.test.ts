@@ -46,6 +46,7 @@ const uploadCalls: Array<{
   noticesCursor?: string | null;
   crashAlertsCursor?: string | null;
   driveAlertsCursor?: string | null;
+  flightAlertsCursor?: string | null;
   drives?: { driveId: string }[];
 }> = [];
 let pendingPushToken: string | null = null;
@@ -193,6 +194,11 @@ const storedNoticesCursor: string | null = "2026-11-17T09:00:00.000Z|";
 mock.module("./driveAlertSync.ts", () => ({
   applyDriveAlerts: async () => {},
   getDriveAlertsCursor: () => null,
+}));
+mock.module("./flightAlertSync.ts", () => ({
+  applyFlightAlerts: async () => {},
+  getFlightAlertsCursor: () => null,
+  sendQueuedFlightAlerts: async () => {},
 }));
 mock.module("./crashAlertSync.ts", () => ({
   applyCrashAlerts: async () => {},
@@ -563,6 +569,7 @@ mock.module("./api.ts", () => ({
             noticesCursor?: string | null;
             crashAlertsCursor?: string | null;
             driveAlertsCursor?: string | null;
+            flightAlertsCursor?: string | null;
           },
           options?: { context?: { accountRound?: { userId: string } } },
         ) => {
@@ -877,6 +884,7 @@ describe("tracking service", () => {
           noticesCursor: "2026-11-17T09:00:00.000Z|",
           crashAlertsCursor: null,
           driveAlertsCursor: null,
+          flightAlertsCursor: null,
         },
       ]);
       expect(uploadsBatchedWithSync).toEqual([true]);
@@ -909,6 +917,7 @@ describe("tracking service", () => {
         noticesCursor: "2026-11-17T09:00:00.000Z|",
         crashAlertsCursor: null,
         driveAlertsCursor: null,
+        flightAlertsCursor: null,
       };
 
       await syncAccountNotices();
@@ -928,6 +937,7 @@ describe("tracking service", () => {
       noticesCursor: "2026-11-17T09:00:00.000Z|",
       crashAlertsCursor: null,
       driveAlertsCursor: null,
+      flightAlertsCursor: null,
     };
 
     test("a sharing phone that isn't uploading catches up on Crash and Drive alerts when it syncs the account", async () => {
@@ -1106,6 +1116,7 @@ describe("tracking service", () => {
       noticesCursor?: string | null;
       crashAlertsCursor?: string | null;
       driveAlertsCursor?: string | null;
+      flightAlertsCursor?: string | null;
     }) => ({
       accepted: input.points.map((point) => (point as { clientPointId: string }).clientPointId),
       duplicates: [],

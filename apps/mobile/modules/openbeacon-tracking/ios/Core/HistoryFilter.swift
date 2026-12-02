@@ -23,6 +23,7 @@ struct HistoryFix: Equatable {
   var speedMetersPerSecond: Double?
   var batteryLevel: Int?
   var batteryCharging: Bool
+  var flight = false
 }
 
 struct HistoryRecord: Equatable {
@@ -72,6 +73,7 @@ final class HistoryFilter {
       fix.longitude = longitude
       fix.batteryLevel = latest.batteryLevel
       fix.batteryCharging = latest.batteryCharging
+      fix.flight = false
       return HistoryRecord(fix: fix, stayUntil: latest.timestampMillis)
     }
   }

@@ -37,18 +37,66 @@ const { stops } = timelineDayStats({ places, segments });
 describe("the selected person's day list", () => {
   test("lists stops with their Place, joins a move's legs and skips moves inside a stop", () => {
     expect(dayEntries({ segments, stops })).toEqual([
-      { distanceMeters: 0, end: at(8), kind: "stop", placeId: "home", start: at(0) },
+      { distanceMeters: 0, end: at(8), kind: "stop", placeId: "home", route: null, start: at(0) },
       {
         distanceMeters: metersBetween(home, corner) + metersBetween(corner, office),
         end: at(8, 30),
         kind: "moving",
         placeId: null,
+        route: null,
         start: at(8),
       },
-      { distanceMeters: 0, end: at(12), kind: "stop", placeId: null, start: at(8, 30) },
-      { distanceMeters: 0, end: at(13), kind: "pause", placeId: null, start: at(12) },
-      { distanceMeters: 0, end: at(14), kind: "noLocation", placeId: null, start: at(13) },
+      {
+        distanceMeters: 0,
+        end: at(12),
+        kind: "stop",
+        placeId: null,
+        route: null,
+        start: at(8, 30),
+      },
+      { distanceMeters: 0, end: at(13), kind: "pause", placeId: null, route: null, start: at(12) },
+      {
+        distanceMeters: 0,
+        end: at(14),
+        kind: "noLocation",
+        placeId: null,
+        route: null,
+        start: at(13),
+      },
     ]);
+  });
+
+  test("joins a flight's legs into one entry named by its airports", () => {
+    const heathrow: TimelinePosition = {
+      accuracy: 10,
+      latitude: 51.4712,
+      longitude: -0.4528,
+      speed: 0,
+    };
+    const midway: TimelinePosition = { accuracy: 10, latitude: 53.5, longitude: -2, speed: 240 };
+    const edinburgh: TimelinePosition = {
+      accuracy: 10,
+      latitude: 55.9473,
+      longitude: -3.3607,
+      speed: 8,
+    };
+    const flight: TimelineSegment[] = [
+      { kind: "flight", start: at(9), end: at(9, 40), from: heathrow, to: midway },
+      { kind: "flight", start: at(9, 40), end: at(10, 20), from: midway, to: edinburgh },
+    ];
+    expect(dayEntries({ segments: flight, stops: [] })).toEqual([
+      {
+        distanceMeters: metersBetween(heathrow, midway) + metersBetween(midway, edinburgh),
+        end: at(10, 20),
+        kind: "flight",
+        placeId: null,
+        route: "LHR → EDI",
+        start: at(9),
+      },
+    ]);
+    expect(personAt({ placeName, segments: flight, stops: [], time: at(9, 20) }).status).toBe(
+      "Flying",
+    );
   });
 
   test("highlights the entry under the time line, preferring the one that starts there", () => {

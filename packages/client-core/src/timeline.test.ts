@@ -5,6 +5,7 @@ import {
   buildTimeline,
   pickPersonDevices,
   timelineDayStats,
+  timelineFlightAround,
   timelinePositionAt,
   timelineSegmentAt,
   timelineStopJump,
@@ -21,11 +22,13 @@ const point = ({
   latitude = 51.5,
   longitude = -0.12,
   revisionPrefix = "rev-1",
+  flight = false,
   speed = null,
   stayUntil = null,
   streamId = "stream-1",
   time,
 }: {
+  flight?: boolean;
   latitude?: number;
   longitude?: number;
   revisionPrefix?: string;
@@ -34,6 +37,7 @@ const point = ({
   streamId?: string;
   time: number;
 }): TimelinePoint => ({
+  ...(flight ? { flight: true as const } : {}),
   accuracy: 5,
   battery: { charging: false, level: 50 },
   latitude,
@@ -376,6 +380,62 @@ describe("buildTimeline", () => {
       windowStart: dayStart,
     });
     expect(timeline.devices[0]?.pointCount).toBe(1);
+  });
+});
+
+describe("flights", () => {
+  const flight = [
+    point({ latitude: 51.47, longitude: -0.45, stayUntil: at(9), time: at(8) }),
+    point({ flight: true, latitude: 52.5, longitude: -1.5, speed: 240, time: at(9, 30) }),
+    point({ flight: true, latitude: 53.5, longitude: -2.5, speed: 230, time: at(10) }),
+    point({ flight: true, latitude: 55.95, longitude: -3.36, speed: 8, time: at(10, 40) }),
+    point({ latitude: 55.95, longitude: -3.37, stayUntil: at(12), time: at(10, 45) }),
+  ];
+
+  test("a gap that ends at a point taken on a flight is part of the flight", () => {
+    expect(kinds(flight)).toEqual([
+      ["noLocation", 0, 480],
+      ["stay", 480, 540],
+      ["flight", 540, 570],
+      ["flight", 570, 600],
+      ["flight", 600, 640],
+      ["moving", 640, 645],
+      ["stay", 645, 720],
+      ["noLocation", 720, 1440],
+    ]);
+  });
+
+  test("the flight around a time runs from the last ground point to the last point on the flight", () => {
+    const segments = segmentsOf(flight);
+    expect(timelineFlightAround(segments, at(9, 45))).toMatchObject({
+      end: at(10, 40),
+      from: { latitude: 51.47, longitude: -0.45 },
+      start: at(9),
+      to: { latitude: 55.95, longitude: -3.36 },
+    });
+    expect(timelineFlightAround(segments, at(11))).toBeNull();
+    const halfway = timelinePositionAt(segments, at(9, 15));
+    expect(halfway.state).toBe("flight");
+    expect(halfway.position?.latitude).toBeCloseTo(51.985, 6);
+    expect(halfway.position?.longitude).toBeCloseTo(-0.975, 6);
+  });
+
+  test("counts a flight's distance and time as travelled", () => {
+    const stats = timelineDayStats({ places: [], segments: segmentsOf(flight) });
+    expect(stats.movingMs).toBe(105 * MINUTE_MS);
+    expect(stats.distanceMeters).toBeGreaterThan(530_000);
+  });
+
+  test("a sharing pause still wins over a flight, and a gap of a day is not a flight", () => {
+    expect(
+      kinds([
+        point({ time: at(8) }),
+        point({ flight: true, revisionPrefix: "rev-2", streamId: "stream-2", time: at(9) }),
+      ]).filter(([kind]) => kind !== "noLocation"),
+    ).toEqual([["pause", 480, 540]]);
+    expect(
+      kinds([point({ time: at(-20) }), point({ flight: true, time: at(8) })]).map(([kind]) => kind),
+    ).not.toContain("flight");
   });
 });
 

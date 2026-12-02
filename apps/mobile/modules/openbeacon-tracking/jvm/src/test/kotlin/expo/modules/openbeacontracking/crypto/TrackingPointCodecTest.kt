@@ -29,6 +29,7 @@ class TrackingPointCodecTest {
       driveDetectionOff = point.optBoolean("driveDetectionOff", false),
       crashAlertsOff = point.optBoolean("crashAlertsOff", false),
       driveAlertsOff = point.optBoolean("driveAlertsOff", false),
+      flight = point.optBoolean("flight", false),
     )
   }
 

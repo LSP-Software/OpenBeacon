@@ -591,7 +591,7 @@ class TrackingCaptureServiceTest {
     val generation = TrackingRuntime.captureCommands.start()
     val service = createService()
     service.onStartCommand(startIntent(generation), 0, 1)
-    val enqueue = TrackingCaptureService::class.java.getDeclaredMethod("enqueueEncryptedFix", Location::class.java, Long::class.javaPrimitiveType).apply { isAccessible = true }
+    val enqueue = TrackingCaptureService::class.java.getDeclaredMethod("enqueueEncryptedFix", Location::class.java, Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
     val requestUploadIfDue = TrackingCaptureService::class.java.getDeclaredMethod("requestUploadIfDue", Long::class.javaPrimitiveType).apply { isAccessible = true }
     val nowMs = System.currentTimeMillis()
     val fix = { offset: Int, latitude: Double, atMs: Long ->
@@ -605,13 +605,13 @@ class TrackingCaptureServiceTest {
     }
     while (shadowOf(application).nextStartedService != null) Unit
 
-    enqueue.invoke(service, fix(1, 51.51, nowMs - 300_000L), generation)
+    enqueue.invoke(service, fix(1, 51.51, nowMs - 300_000L), generation, false)
     assertEquals("upload", shadowOf(application).nextStartedService.getStringExtra(TrackingUploadService.EXTRA_REASON))
-    enqueue.invoke(service, fix(2, 51.5, nowMs - 200_000L), generation)
+    enqueue.invoke(service, fix(2, 51.5, nowMs - 200_000L), generation, false)
     assertEquals(null, shadowOf(application).nextStartedService)
     assertFalse(transitions.hasAny("test-owner"))
 
-    enqueue.invoke(service, fix(3, 51.5, nowMs - 60_000L), generation)
+    enqueue.invoke(service, fix(3, 51.5, nowMs - 60_000L), generation, false)
     requestUploadIfDue.invoke(service, generation)
     assertTrue(transitions.hasAny("test-owner"))
     assertEquals("upload", shadowOf(application).nextStartedService.getStringExtra(TrackingUploadService.EXTRA_REASON))
@@ -635,7 +635,7 @@ class TrackingCaptureServiceTest {
     val generation = TrackingRuntime.captureCommands.start()
     val service = createService()
     service.onStartCommand(startIntent(generation), 0, 1)
-    val enqueue = TrackingCaptureService::class.java.getDeclaredMethod("enqueueEncryptedFix", Location::class.java, Long::class.javaPrimitiveType).apply { isAccessible = true }
+    val enqueue = TrackingCaptureService::class.java.getDeclaredMethod("enqueueEncryptedFix", Location::class.java, Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
     val requestUploadIfDue = TrackingCaptureService::class.java.getDeclaredMethod("requestUploadIfDue", Long::class.javaPrimitiveType).apply { isAccessible = true }
     val nowMs = System.currentTimeMillis()
     val fix = { offset: Int, latitude: Double, atMs: Long ->
@@ -649,11 +649,11 @@ class TrackingCaptureServiceTest {
     }
     while (shadowOf(application).nextStartedService != null) Unit
 
-    enqueue.invoke(service, fix(1, 51.51, nowMs - 300_000L), generation)
+    enqueue.invoke(service, fix(1, 51.51, nowMs - 300_000L), generation, false)
     assertEquals("upload", shadowOf(application).nextStartedService.getStringExtra(TrackingUploadService.EXTRA_REASON))
     setOnline(false)
-    enqueue.invoke(service, fix(2, 51.5, nowMs - 200_000L), generation)
-    enqueue.invoke(service, fix(3, 51.5, nowMs - 60_000L), generation)
+    enqueue.invoke(service, fix(2, 51.5, nowMs - 200_000L), generation, false)
+    enqueue.invoke(service, fix(3, 51.5, nowMs - 60_000L), generation, false)
     assertTrue(transitions.hasAny("test-owner"))
     assertEquals(null, shadowOf(application).nextStartedService)
 

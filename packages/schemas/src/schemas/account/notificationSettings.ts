@@ -53,6 +53,12 @@ export const notificationTypes = {
     hasEmail: false,
     defaultOn: true,
   },
+  FLIGHTS: {
+    section: "flights",
+    label: "Flight alerts",
+    hasEmail: false,
+    defaultOn: true,
+  },
   DELETION_SCHEDULED: {
     section: "security",
     label: "Account deletion scheduled",
@@ -62,7 +68,7 @@ export const notificationTypes = {
 } as const satisfies Record<
   NotificationType,
   {
-    section: "places" | "groups" | "drives" | "crashes" | "security";
+    section: "places" | "groups" | "drives" | "flights" | "crashes" | "security";
     label: string;
     hasEmail: boolean;
     defaultOn: boolean;

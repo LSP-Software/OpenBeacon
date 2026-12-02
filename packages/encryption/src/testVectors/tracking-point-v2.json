@@ -150,6 +150,36 @@
       }
     },
     {
+      "name": "flight",
+      "point": {
+        "latitude": 51.5074,
+        "longitude": -0.1278,
+        "time": 1783968300000,
+        "stayUntil": null,
+        "accuracy": 4.8,
+        "speed": 1.4,
+        "battery": {
+          "level": 72,
+          "charging": false
+        },
+        "flight": true
+      },
+      "hex": "021eb367d0ffec7fd0019f5ccbfbe000000030008c4810",
+      "decoded": {
+        "latitude": 51.5074,
+        "longitude": -0.1278,
+        "time": 1783968300000,
+        "stayUntil": null,
+        "accuracy": 4.8,
+        "speed": 1.4,
+        "battery": {
+          "level": 72,
+          "charging": false
+        },
+        "flight": true
+      }
+    },
+    {
       "name": "drive-detection-crash-alerts-and-drive-alerts-off",
       "point": {
         "latitude": 51.5074,
@@ -803,7 +833,7 @@
   "decodeIgnoringUnknownFlags": [
     {
       "name": "unknown-flag",
-      "hex": "021eb367d0ffec7fd0019f5ccbfbe000000030008c4810",
+      "hex": "021eb367d0ffec7fd0019f5ccbfbe000000030008c4820",
       "decoded": {
         "latitude": 51.5074,
         "longitude": -0.1278,
@@ -819,7 +849,7 @@
     },
     {
       "name": "every-unknown-flag",
-      "hex": "021eb367d0ffec7fd0019f5ccbfbe000000030008c48f0",
+      "hex": "021eb367d0ffec7fd0019f5ccbfbe000000030008c48e0",
       "decoded": {
         "latitude": 51.5074,
         "longitude": -0.1278,

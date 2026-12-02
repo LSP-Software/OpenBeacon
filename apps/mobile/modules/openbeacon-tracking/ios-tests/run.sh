@@ -13,6 +13,8 @@ swiftc "$dir/../ios/Core/SpeedLimitPack.swift" "$dir/drives/main.swift" -o "$out
 "$out/drives-tests" "$dir/../../../../speed-limit-packs/testVectors/speed-limit-pack-v1.json"
 swiftc "$dir/../ios/Core/DriveRecordCodec.swift" "$dir/../ios/Core/DriveDetector.swift" "$dir/DriveDetectorChecks.swift" "$dir/detector/main.swift" -o "$out/detector-tests"
 "$out/detector-tests" "$dir/../test-cases/drive-detection-v1.json"
+swiftc "$dir/../ios/Core/DriveRecordCodec.swift" "$dir/../ios/Core/DriveDetector.swift" "$dir/../ios/Core/FlightDetector.swift" "$dir/FlightDetectorChecks.swift" "$dir/flight/main.swift" -o "$out/flight-tests"
+"$out/flight-tests" "$dir/../test-cases/flight-detection-v1.json"
 swiftc "$dir/../ios/Core/SpeedLimitPack.swift" "$dir/../ios/Core/DriveRecordCodec.swift" "$dir/../ios/Core/DriveDetector.swift" "$dir/../ios/Core/SpeedingFinder.swift" "$dir/speeding/main.swift" -o "$out/speeding-tests"
 "$out/speeding-tests" "$dir/../test-cases/speeding-v1.json"
 swiftc "$dir/../ios/Core/DriveRecordCodec.swift" "$dir/../ios/Core/DriveDetector.swift" "$dir/../ios/Core/DrivingEventFinder.swift" "$dir/DrivingEventChecks.swift" "$dir/events/main.swift" -o "$out/events-tests"

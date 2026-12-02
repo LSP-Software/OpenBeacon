@@ -95,7 +95,8 @@ final class CapturePipeline {
           batteryLevel: point.batteryLevel,
           batteryCharging: point.batteryCharging,
           driveDetectionOff: !drivesOn,
-          crashAlertsOff: !(drivesOn && TrackingRuntime.isCrashAlertsOn())
+          crashAlertsOff: !(drivesOn && TrackingRuntime.isCrashAlertsOn()),
+          flight: point.flight
         )
       else { return nil }
       if role == CiphertextQueueRow.roleLive || (role == CiphertextQueueRow.rolePoint && point == fix) { currentFixEncoded = true }
