@@ -90,10 +90,10 @@ export const timelineWindowTicks = ({
     ZOOMED_TICK_MINUTES.find(
       (minutes) => ((minutes * 60_000) / span) * trackWidth >= labelWidth * 1.25,
     ) ?? 360;
-  const date = new Date(day.start);
   const ticks: number[] = [];
-  for (let minutes = 0; minutes <= 24 * 60; minutes += step) {
-    const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, minutes).getTime();
+  for (let at = day.start; at <= day.end; at += 5 * 60_000) {
+    const date = new Date(at);
+    if ((date.getHours() * 60 + date.getMinutes()) % step !== 0) continue;
     const x = ((at - window.start) / span) * trackWidth;
     if (x >= labelWidth / 2 && x <= trackWidth - labelWidth / 2) ticks.push(at);
   }

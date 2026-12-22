@@ -120,8 +120,8 @@ const clipSegments = (
           kind: last.kind === "flight" ? "flight" : "moving",
           start,
           end: to,
-          from: lastSeen,
-          to: lastSeen,
+          from: { ...lastSeen, speed: null },
+          to: { ...lastSeen, speed: null },
         };
   };
   if (!first || !last) return from < to ? [tail(from)] : [];

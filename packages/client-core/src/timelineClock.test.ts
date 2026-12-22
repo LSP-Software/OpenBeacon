@@ -82,3 +82,27 @@ test("zoomed ticks sit on round times and leave room for their labels", () => {
   expect(ticks(9, 15)).toEqual([10, 11, 12, 13, 14]);
   expect(ticks(9, 10).map((at) => Math.round(at * 60) % 10)).toEqual([0, 0, 0, 0, 0]);
 });
+
+test("zoomed ticks stay evenly spaced on the days the clocks change", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Europe/London";
+  for (const [month, date, hours] of [
+    [2, 29, 23],
+    [9, 25, 25],
+  ] as const) {
+    const day = {
+      end: new Date(2026, month, date + 1).getTime(),
+      start: new Date(2026, month, date).getTime(),
+    };
+    expect(day.end - day.start).toBe(hours * 3_600_000);
+    const ticks = timelineWindowTicks({
+      day,
+      labelWidth: 36,
+      trackWidth: 300,
+      window: { end: day.start + 4 * 3_600_000, start: day.start },
+    });
+    expect(ticks.map((at) => (at - day.start) / 3_600_000)).toEqual([1, 2, 3]);
+  }
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+});

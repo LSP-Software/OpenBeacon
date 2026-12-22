@@ -162,3 +162,9 @@ Level 18 adds Flights and Flight alerts:
 - **Flight alerts.** A Flight alert is the `flight` format in `packages/encryption/src/flightAlert.ts`: 64 bytes, 80 once encrypted, with `messageId` in its associated data. It holds a type (takeoff or landing), a flight ID shared by a Flight's takeoff and landing, and the time and position of the last fix on the ground before the Flight and of the takeoff or landing. `flightAlerts.send` takes up to 20 copies (`groupId`, `epochId`, `messageId`, `nonce`, `ciphertext`), at most one per group, and returns `accepted`, `duplicates`, `discarded` (sender paused, not a member, or over the allowance of 12 per device per group per hour), `expired` (Epoch gone, from another group or from before the sender joined) and `receivedAt`. `uploadBatch` takes `flightAlertsCursor` and returns `flightAlerts` with `alerts` from the last hour and a `cursor`. The new `FLIGHTS` notification type is phone only.
 
 The server minimum is 18 because the app calls `flightAlerts.send` and sends `flightAlertsCursor`, which older servers don't have. The client minimum stays 16 because older apps never call them, ignore the new flag bit and skip the new notification type.
+
+Level 19 allows places down to 50 m:
+
+- **Place geometry.** The format doesn't change, but the smallest radius drops from 100 m to 50 m. Apps before 1.60.0 reject a smaller radius, show the place as "Syncing, this can take a few minutes" and don't detect arrivals there.
+
+The server minimum stays 18 because the server never reads a place's radius. The client minimum should be 19, but it stays 16 until app 1.60.0 has been in the stores long enough for people to update, because raising it sooner would lock out everyone on an older app. OPE-432 raises it.

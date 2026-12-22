@@ -293,6 +293,21 @@ describe("buildTimeline", () => {
     expect(kinds(moving, { now: at(9, 5) }).at(-1)).toEqual(["moving", 541, 545]);
   });
 
+  test("someone last heard from while driving is held in place without a speed", () => {
+    const segments = segmentsOf(
+      [
+        point({ latitude: 51.5, speed: 20, time: at(10) }),
+        point({ latitude: 51.6, speed: 20, time: at(10, 5) }),
+      ],
+      { now: at(10, 9) },
+    );
+    expect(timelinePositionAt(segments, at(10, 4)).position?.speed).toBe(20);
+    expect(timelinePositionAt(segments, at(10, 8))).toEqual({
+      position: { accuracy: 5, latitude: 51.6, longitude: -0.12, speed: null },
+      state: "moving",
+    });
+  });
+
   test("clips a moving segment to the day and interpolates its ends", () => {
     const segments = segmentsOf([
       point({ latitude: 51, time: at(0, -5) }),
