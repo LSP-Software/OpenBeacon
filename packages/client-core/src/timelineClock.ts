@@ -95,7 +95,10 @@ export const timelineWindowTicks = ({
     const date = new Date(at);
     if ((date.getHours() * 60 + date.getMinutes()) % step !== 0) continue;
     const x = ((at - window.start) / span) * trackWidth;
-    if (x >= labelWidth / 2 && x <= trackWidth - labelWidth / 2) ticks.push(at);
+    if (x < labelWidth / 2 || x > trackWidth - labelWidth / 2) continue;
+    const previous = ticks.at(-1);
+    if (previous !== undefined && ((at - previous) / span) * trackWidth < labelWidth) continue;
+    ticks.push(at);
   }
   return ticks;
 };

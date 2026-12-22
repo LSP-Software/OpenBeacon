@@ -106,3 +106,18 @@ test("zoomed ticks stay evenly spaced on the days the clocks change", () => {
   if (zone === undefined) delete process.env.TZ;
   else process.env.TZ = zone;
 });
+
+test("a repeated hour doesn't put two zoomed labels on top of each other", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Europe/Berlin";
+  const start = new Date(2026, 9, 25).getTime();
+  const ticks = timelineWindowTicks({
+    day: { end: new Date(2026, 9, 26).getTime(), start },
+    labelWidth: 36,
+    trackWidth: 320,
+    window: { end: start + 12 * 3_600_000, start },
+  });
+  expect(ticks.map((at) => (at - start) / 3_600_000)).toEqual([2, 5, 7, 9, 11]);
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+});
