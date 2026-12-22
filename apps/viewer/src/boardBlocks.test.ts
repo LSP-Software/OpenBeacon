@@ -33,7 +33,7 @@ describe("day board rows", () => {
           { kind: "moving", start: at(8), end: at(8, 30), from: home, to: office },
           { kind: "stay", start: at(8, 30), end: at(12), position: office },
           { kind: "pause", start: at(12), end: at(13), from: office, to: office },
-          { kind: "noLocation", start: at(13), end: at(14) },
+          { kind: "noLocation", start: at(13), end: at(14), lastSeen: null },
         ],
       }),
     ).toEqual([

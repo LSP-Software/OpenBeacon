@@ -256,9 +256,9 @@ final class PlaceDwellDetector {
   ) -> [PlaceCrossing] {
     let placeIds = Set(places.map(\.placeId))
     states = states.filter { placeIds.contains($0.key) }
-    if let accuracyMeters, accuracyMeters > Self.maxAccuracyMeters { return [] }
     var crossings: [PlaceCrossing] = []
     for place in places {
+      if let accuracyMeters, accuracyMeters > min(Self.maxAccuracyMeters, 2 * place.radiusMeters) { continue }
       let existing = states[place.placeId]
       var next = existing?.place == place ? existing! : DwellState(place: place)
       if timestampMillis <= next.lastFixAt { continue }

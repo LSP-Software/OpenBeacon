@@ -34,9 +34,9 @@ class PlaceDwellDetector {
     speedMetersPerSecond: Double? = null,
   ): List<PlaceCrossing> {
     states.keys.retainAll(places.map { it.placeId }.toSet())
-    if (accuracyMeters != null && accuracyMeters > MAX_ACCURACY_METERS) return emptyList()
     val crossings = mutableListOf<PlaceCrossing>()
     for (place in places) {
+      if (accuracyMeters != null && accuracyMeters > min(MAX_ACCURACY_METERS, 2 * place.radiusMeters)) continue
       val previous = states[place.placeId]?.takeIf { it.place == place } ?: DwellState(place)
       if (timestampMillis <= previous.lastFixAt) continue
       val distance = distanceMeters(place.latitude, place.longitude, latitude, longitude)

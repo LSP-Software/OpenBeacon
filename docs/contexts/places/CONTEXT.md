@@ -9,7 +9,7 @@ A named circular area shared by a Group, defined by a centre, radius, name, and 
 _Avoid_: Geofence, zone, location, pin, fence
 
 **Place geometry**:
-The encrypted part of a Place: its centre and a radius of 100 to 1000 metres in steps of 25.
+The encrypted part of a Place: its centre and a radius of 50 to 1000 metres in steps of 25.
 _Avoid_: Fence, bounds, shape
 
 **Place Transition**:

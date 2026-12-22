@@ -30,7 +30,7 @@ const segments: TimelineSegment[] = [
   { kind: "moving", start: at(10), end: at(10, 2), from: office, to: nextDoor },
   { kind: "stay", start: at(10, 2), end: at(12), position: nextDoor },
   { kind: "pause", start: at(12), end: at(13), from: nextDoor, to: nextDoor },
-  { kind: "noLocation", start: at(13), end: at(14) },
+  { kind: "noLocation", start: at(13), end: at(14), lastSeen: nextDoor },
 ];
 const { stops } = timelineDayStats({ places, segments });
 
@@ -134,7 +134,7 @@ describe("a person scrubbed back", () => {
     expect(
       personAt({
         placeName,
-        segments: [{ kind: "noLocation", start: at(0), end: at(2) }],
+        segments: [{ kind: "noLocation", start: at(0), end: at(2), lastSeen: null }],
         stops: [],
         time: at(1),
       }).position,

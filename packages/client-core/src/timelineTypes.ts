@@ -44,7 +44,7 @@ export type TimelineSegment =
   | { kind: "moving"; start: number; end: number; from: TimelinePosition; to: TimelinePosition }
   | { kind: "flight"; start: number; end: number; from: TimelinePosition; to: TimelinePosition }
   | { kind: "stay"; start: number; end: number; position: TimelinePosition }
-  | { kind: "noLocation"; start: number; end: number }
+  | { kind: "noLocation"; start: number; end: number; lastSeen: TimelinePosition | null }
   | {
       kind: "pause";
       start: number;

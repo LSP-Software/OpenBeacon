@@ -15,6 +15,7 @@ const element =
 
 let fontScale = 1;
 mock.module("react-native", () => ({
+  Pressable: element("pressable"),
   useWindowDimensions: () => ({ fontScale }),
   View: element("view"),
 }));
@@ -28,6 +29,11 @@ mock.module("react-native-reanimated", () => ({
   }),
   useSharedValue: <T,>(value: T) => React.useRef({ value }).current,
 }));
+mock.module("react-native-worklets", () => ({
+  scheduleOnRN: <T extends unknown[]>(run: (...values: T) => void, ...values: T) => run(...values),
+}));
+mock.module("lucide-react-native", () => ({ ZoomInIcon: () => null, ZoomOutIcon: () => null }));
+mock.module("../components/ui/Icon.tsx", () => ({ Icon: element("icon") }));
 mock.module("react-native-svg", () => ({
   Defs: element("defs"),
   Line: element("line"),
@@ -64,6 +70,7 @@ const ticksFor = async (uses24HourClock: boolean, scale = 1, trackWidth = 320) =
       clock={testClock(start)}
       lanes={[]}
       onSeek={() => {}}
+      shownTime={start}
       step={15 * 60_000}
       to={end}
       uses24HourClock={uses24HourClock}
@@ -122,6 +129,7 @@ test("time before history starts is drawn apart from the no-location hatch", asy
         ]}
         clock={testClock(start + 2 * hour)}
         onSeek={() => {}}
+        shownTime={start + 2 * hour}
         step={15 * 60_000}
         to={end}
         uses24HourClock
@@ -170,6 +178,7 @@ const renderTrack = async ({ from, to }: { from: number; to: number }) => {
         historyStart={start}
         lanes={[]}
         onSeek={(time) => seeks.push((time - start) / hour)}
+        shownTime={start + 12 * hour}
         step={15 * 60_000}
         to={start + to * hour}
         uses24HourClock
@@ -188,7 +197,26 @@ const renderTrack = async ({ from, to }: { from: number; to: number }) => {
     handlers: TestGestureHandlers;
   };
   return {
+    press: async (label: string) => {
+      const button = root.container.queryAll(
+        (node) => node.type === "pressable" && node.props["accessibilityLabel"] === label,
+      )[0];
+      await act(async () => (button?.props["onPress"] as (() => void) | undefined)?.());
+    },
+    drag: async (...positions: number[]) => {
+      const zoomed = root.container.queryAll((node) => node.type === "gesture-detector")[0];
+      const { handlers: current } = (zoomed?.props["gesture"] ?? { handlers: {} }) as {
+        handlers: TestGestureHandlers;
+      };
+      await act(async () => {
+        for (const [index, x] of positions.entries()) {
+          current[index === 0 ? "onBegin" : "onUpdate"]?.({ x });
+        }
+        current["onFinalize"]?.({});
+      });
+    },
     act: (name: string, x?: number) => handlers[name]?.(x === undefined ? {} : { x }),
+    touchDown: (numberOfTouches: number) => handlers["onTouchesDown"]?.({ numberOfTouches }),
     events,
     hours: () => (clock.time.value - start) / hour,
     seeks,
@@ -211,12 +239,40 @@ test("touching the track jumps to that time and dragging follows the finger", as
   await track.unmount();
 });
 
+test("a second finger puts the time back, so pinching only zooms", async () => {
+  const track = await renderTrack({ from: 0, to: 24 });
+  await track.drag(60);
+  track.act("onBegin", 100);
+  track.touchDown(1);
+  track.act("onUpdate", 140);
+  track.touchDown(2);
+  track.act("onFinalize");
+  expect(track.hours()).toBe(6);
+  expect(track.events.at(-1)).toBe("end 6");
+  await track.unmount();
+});
+
 test("dragging past the shown hours stops at the first and last available moment", async () => {
   const track = await renderTrack({ from: 2, to: 18 });
   track.act("onBegin", 0);
   expect(track.hours()).toBe(2);
   track.act("onUpdate", 400);
   expect(track.hours()).toBe(18);
+  await track.unmount();
+});
+
+test("zoomed in, the track covers fewer hours around the shown time and drags stop at its edges", async () => {
+  const track = await renderTrack({ from: 0, to: 24 });
+  await track.press("Zoom in on the time bar");
+  await track.press("Zoom in on the time bar");
+  await track.drag(0, 120);
+  expect(track.hours()).toBe(12);
+  await track.drag(120, 500);
+  expect(track.hours()).toBe(15);
+  await track.press("Zoom out on the time bar");
+  await track.press("Zoom out on the time bar");
+  await track.drag(40);
+  expect(track.hours()).toBe(4);
   await track.unmount();
 });
 

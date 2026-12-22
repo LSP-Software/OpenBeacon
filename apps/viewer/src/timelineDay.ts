@@ -82,22 +82,7 @@ export const personAt = ({
   status: string;
 } => {
   const at = timelinePositionAt(segments, time);
-  if (at.state === "noLocation") {
-    const before = segments.findLast(
-      (segment) => segment.end <= time && segment.kind !== "noLocation",
-    );
-    return {
-      position: !before
-        ? null
-        : before.kind === "stay"
-          ? before.position
-          : before.kind === "noLocation"
-            ? null
-            : before.to,
-      state: "noLocation",
-      status: "No location",
-    };
-  }
+  if (at.state === "noLocation") return { ...at, status: "No location" };
   if (at.state === "moving") return { ...at, status: "Moving" };
   if (at.state === "flight") return { ...at, status: "Flying" };
   if (at.state === "pause") return { ...at, status: "Sharing paused" };

@@ -53,19 +53,19 @@ const storedPlace = (overrides: Partial<GroupPlace> = {}): GroupPlace => ({
 });
 
 describe("place size", () => {
-  test("rounds to the nearest 25 m and stays within 100 m to 1 km", () => {
+  test("rounds to the nearest 25 m and stays within 50 m to 1 km", () => {
     expect(snapPlaceRadius(262)).toBe(250);
     expect(snapPlaceRadius(263)).toBe(275);
-    expect(snapPlaceRadius(12)).toBe(100);
+    expect(snapPlaceRadius(12)).toBe(50);
     expect(snapPlaceRadius(4000)).toBe(1000);
   });
 
   test("maps the slider track onto the size range", () => {
-    expect(placeRadiusFromSlider(0)).toBe(100);
+    expect(placeRadiusFromSlider(0)).toBe(50);
     expect(placeRadiusFromSlider(1)).toBe(1000);
-    expect(placeRadiusFromSlider(-0.2)).toBe(100);
-    expect(placeRadiusFromSlider(0.5)).toBe(550);
-    expect(sliderFromPlaceRadius(250)).toBeCloseTo(1 / 6);
+    expect(placeRadiusFromSlider(-0.2)).toBe(50);
+    expect(placeRadiusFromSlider(0.5)).toBe(525);
+    expect(sliderFromPlaceRadius(250)).toBeCloseTo(200 / 950);
     expect(placeRadiusFromSlider(sliderFromPlaceRadius(475))).toBe(475);
   });
 

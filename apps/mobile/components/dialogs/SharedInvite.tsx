@@ -17,7 +17,7 @@ import {
 import { useCachedGroup } from "../../hooks/useCachedGroup.ts";
 import { trpc } from "../../lib/api.ts";
 import { getBaseUrl, isHostedServer } from "../../lib/currentServer.ts";
-import { inviteLink } from "../../lib/inviteLink.ts";
+import { inviteLink, sharedInviteLink } from "../../lib/inviteLink.ts";
 import { BrandedQrCode } from "../BrandedQrCode.tsx";
 import { JoinCodeGrid } from "../JoinCodeGrid.tsx";
 import { Button } from "../ui/Button.tsx";
@@ -188,7 +188,7 @@ export const SharedInvite = ({
             const server = getBaseUrl();
             const result = await tryCatch(
               Share.share({
-                message: `Join my OpenBeacon group${isHostedServer(server) ? "" : ` on ${new URL(server).host}`}. Install OpenBeacon, then open this link: ${inviteLink({ code, server })}`,
+                message: `Join my OpenBeacon group${isHostedServer(server) ? "" : ` on ${new URL(server).host}`}. Open this link to join: ${sharedInviteLink({ code, server })}`,
               }),
             );
             if (result.error) Alert.alert("Couldn’t share invitation");

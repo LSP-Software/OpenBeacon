@@ -28,7 +28,7 @@ export const TimelinePin = ({
   longitude,
   name,
   onFollow,
-  paused,
+  status,
   time,
   track,
 }: {
@@ -40,13 +40,18 @@ export const TimelinePin = ({
   longitude: number;
   name: string;
   onFollow: ((longitude: number, latitude: number) => void) | undefined;
-  paused: boolean;
+  status: "cantLocate" | "paused" | null;
   time: SharedValue<number>;
   track: TimelineTrack;
 }) => {
   const annotationRef = useRef<ViewAnnotationRef>(null);
   const { appTheme } = useTheme();
-  const accessibilityLabel = paused ? `${name}, sharing paused` : name;
+  const accessibilityLabel =
+    status === "paused"
+      ? `${name}, sharing paused`
+      : status === "cantLocate"
+        ? `${name}, no location, last seen here`
+        : name;
   const [mountedAt] = useState<[number, number]>(() => [longitude, latitude]);
   const position = useSharedValue<[number, number]>(mountedAt);
   const onFollowRef = useRef(onFollow);
@@ -76,7 +81,7 @@ export const TimelinePin = ({
   // biome-ignore lint/correctness/useExhaustiveDependencies: Android draws ViewAnnotation children into a bitmap that needs an explicit refresh when the pin's look changes
   useEffect(() => {
     refreshViewAnnotation(annotationRef);
-  }, [appTheme, paused, image, initials, color]);
+  }, [appTheme, status, image, initials, color]);
 
   return (
     <AnimatedViewAnnotation
@@ -100,7 +105,7 @@ export const TimelinePin = ({
           initials={initials}
           name={name}
           ringColor={color}
-          status={paused ? "paused" : null}
+          status={status}
           timestamp={null}
           onBitmapContentChange={() => refreshViewAnnotation(annotationRef)}
         />

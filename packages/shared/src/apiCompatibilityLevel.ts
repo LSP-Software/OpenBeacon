@@ -1,4 +1,4 @@
-export const apiCompatibilityLevel = 18;
+export const apiCompatibilityLevel = 19;
 export const minClientApiCompatibilityLevel = 16;
 export const minServerApiCompatibilityLevel = 18;
 

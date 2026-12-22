@@ -26,6 +26,7 @@ const ringBackground = (colors: readonly string[]) => {
 
 export const Avatar = ({
   color,
+  greyed = false,
   image,
   name,
   ring,
@@ -33,6 +34,7 @@ export const Avatar = ({
   size,
 }: {
   color: string;
+  greyed?: boolean | undefined;
   image: string | null;
   name: string;
   ring: number;
@@ -43,7 +45,13 @@ export const Avatar = ({
   return (
     <span
       className="flex flex-none items-center justify-center rounded-full"
-      style={{ width: size, height: size, padding: ring, background: ringBackground(ringColors) }}
+      style={{
+        width: size,
+        height: size,
+        padding: ring,
+        background: ringBackground(greyed ? ["#8A8299"] : ringColors),
+        filter: greyed ? "grayscale(1) opacity(0.7)" : undefined,
+      }}
     >
       <span
         className="flex size-full items-center justify-center overflow-hidden rounded-full font-display font-semibold text-white"

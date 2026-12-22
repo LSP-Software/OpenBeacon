@@ -49,6 +49,7 @@ mock.module("react-native", () => ({
   AccessibilityInfo: { announceForAccessibility: () => {} },
   ActivityIndicator: element("activity-indicator"),
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
   KeyboardAvoidingView: element("keyboard-avoiding-view"),
   Pressable: element("pressable"),
   TextInput: element("text-input"),

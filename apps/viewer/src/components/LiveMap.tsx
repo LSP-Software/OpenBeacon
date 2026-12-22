@@ -320,6 +320,7 @@ const PinLayer = ({
         return [
           {
             color: person.color,
+            greyed: at.state === "noLocation",
             image: person.image,
             initialsName: person.memberName,
             key: person.userId,
@@ -518,6 +519,7 @@ const PinLayer = ({
             >
               <Avatar
                 color={item.color}
+                greyed={item.greyed}
                 image={item.image}
                 name={item.initialsName}
                 ring={3}
@@ -788,6 +790,7 @@ const PersonPopover = ({
 
 type ShownPin = {
   color: string;
+  greyed?: boolean;
   image: string | null;
   initialsName: string;
   key: string;

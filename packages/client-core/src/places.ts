@@ -18,7 +18,7 @@ export type GroupPlace = RouterOutputs["groupPlaces"]["list"]["places"][number] 
   geometry: PlaceGeometryV1 | null;
 };
 
-export const PLACE_RADIUS_MIN = 100;
+export const PLACE_RADIUS_MIN = 50;
 export const PLACE_RADIUS_MAX = 1000;
 export const PLACE_RADIUS_DEFAULT = 250;
 

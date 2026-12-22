@@ -12,6 +12,7 @@ import type {
 
 export const SAME_STOP_METERS = 100;
 export const NO_LOCATION_AFTER_MS = 10 * 60_000;
+const LONGEST_SAME_SPOT_GAP_MS = 60 * 60_000;
 const LONGEST_FLIGHT_MS = 20 * 60 * 60_000;
 
 const positionOf = ({ accuracy, latitude, longitude, speed }: TimelinePoint): TimelinePosition => ({
@@ -50,7 +51,12 @@ const deviceSegments = (unsorted: readonly TimelinePoint[]) => {
     } else if (next.flight && next.time - coveredUntil <= LONGEST_FLIGHT_MS) {
       segments.push({ kind: "flight", ...gap });
     } else if (next.time - coveredUntil > NO_LOCATION_AFTER_MS) {
-      segments.push({ kind: "noLocation", start: gap.start, end: gap.end });
+      segments.push(
+        next.time - coveredUntil <= LONGEST_SAME_SPOT_GAP_MS &&
+          metersBetween(point, next) <= SAME_STOP_METERS
+          ? { kind: "stay", start: gap.start, end: gap.end, position: gap.from }
+          : { kind: "noLocation", start: gap.start, end: gap.end, lastSeen: gap.from },
+      );
     } else {
       segments.push({ kind: "moving", ...gap });
     }
@@ -78,7 +84,8 @@ const clipSegments = (
   segments: readonly TimelineSegment[],
   from: number,
   to: number,
-  pausedAt: TimelinePosition | null,
+  lastSeen: TimelinePosition | null,
+  pausedNow: boolean,
 ) => {
   const clipped: TimelineSegment[] = [];
   for (const segment of segments) {
@@ -99,14 +106,28 @@ const clipSegments = (
   }
   const first = clipped[0];
   const last = clipped.at(-1);
-  const tail = (start: number): TimelineSegment =>
-    pausedAt
-      ? { kind: "pause", start, end: to, from: pausedAt, to: pausedAt, ongoing: true }
-      : { kind: "noLocation", start, end: to };
+  const tail = (start: number): TimelineSegment => {
+    if (!lastSeen) return { kind: "noLocation", start, end: to, lastSeen };
+    if (pausedNow) {
+      return { kind: "pause", start, end: to, from: lastSeen, to: lastSeen, ongoing: true };
+    }
+    if (!last || to - start > NO_LOCATION_AFTER_MS) {
+      return { kind: "noLocation", start, end: to, lastSeen };
+    }
+    return last.kind === "stay"
+      ? { kind: "stay", start, end: to, position: lastSeen }
+      : {
+          kind: last.kind === "flight" ? "flight" : "moving",
+          start,
+          end: to,
+          from: { ...lastSeen, speed: null },
+          to: { ...lastSeen, speed: null },
+        };
+  };
   if (!first || !last) return from < to ? [tail(from)] : [];
   return [
     ...(first.start - from > NO_LOCATION_AFTER_MS
-      ? [{ kind: "noLocation" as const, start: from, end: first.start }]
+      ? [{ kind: "noLocation" as const, start: from, end: first.start, lastSeen: null }]
       : []),
     ...clipped,
     ...(last.end < to ? [tail(last.end)] : []),
@@ -141,14 +162,10 @@ export const buildTimeline = ({
     devices: devices.map(({ deviceId, points, undecryptable, userId }) => {
       const personStart = Math.max(historyStart, senderHistoryStart(senders, userId) ?? 0);
       const personFrom = Math.max(from, personStart);
-      const latest =
-        day.end > now && pausedDeviceIds.has(deviceId)
-          ? points.reduce<TimelinePoint | null>(
-              (found, point) =>
-                point.time <= to && (!found || point.time > found.time) ? point : found,
-              null,
-            )
-          : null;
+      const latest = points.reduce<TimelinePoint | null>(
+        (found, point) => (point.time <= to && (!found || point.time > found.time) ? point : found),
+        null,
+      );
       return {
         deviceId,
         historyStart: personStart,
@@ -161,6 +178,7 @@ export const buildTimeline = ({
                 personFrom,
                 to,
                 latest ? positionOf(latest) : null,
+                day.end > now && pausedDeviceIds.has(deviceId),
               )
             : [],
         undecryptable,
@@ -287,7 +305,7 @@ export const timelinePositionAt = (
   time: number,
 ):
   | { position: TimelinePosition; state: "flight" | "moving" | "pause" | "stay" }
-  | { position: null; state: "noLocation" } => {
+  | { position: TimelinePosition | null; state: "noLocation" } => {
   const segment = timelineSegmentAt(segments, time);
   if (!segment) return { position: null, state: "noLocation" };
   switch (segment.kind) {
@@ -300,7 +318,7 @@ export const timelinePositionAt = (
     case "pause":
       return { position: segment.from, state: "pause" };
     case "noLocation":
-      return { position: null, state: "noLocation" };
+      return { position: segment.lastSeen, state: "noLocation" };
   }
 };
 

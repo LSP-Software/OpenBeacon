@@ -12,7 +12,9 @@ const decodeQueryValue = (value: string) => {
 };
 
 export const joinInviteFromLink = (link: string): ReadInvite | null => {
-  const withoutFragment = link.split("#")[0] ?? "";
+  const [withoutFragment = ""] = link
+    .replace(/^https:\/\/openbeacon\.net\/join\/?#/i, "https://openbeacon.net/join?")
+    .split("#");
   const queryStart = withoutFragment.indexOf("?");
   const location = queryStart === -1 ? withoutFragment : withoutFragment.slice(0, queryStart);
   const query = queryStart === -1 ? "" : withoutFragment.slice(queryStart + 1);
@@ -76,3 +78,6 @@ export const joinCodeCharacters = (input: string) =>
 
 export const inviteLink = ({ code, server }: { code: string; server: string }) =>
   `openbeacon://join?code=${code}&server=${encodeURIComponent(server)}`;
+
+export const sharedInviteLink = (invite: { code: string; server: string }) =>
+  inviteLink(invite).replace("openbeacon://join?", "https://openbeacon.net/join#");

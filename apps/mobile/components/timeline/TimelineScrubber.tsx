@@ -1,7 +1,9 @@
+import { ZoomInIcon, ZoomOutIcon } from "lucide-react-native";
 import { memo, useState } from "react";
 import {
   type AccessibilityActionEvent,
   type LayoutChangeEvent,
+  Pressable,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -12,13 +14,20 @@ import Animated, {
   useDerivedValue,
   useSharedValue,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Defs, Line, Pattern, Rect } from "react-native-svg";
 import {
+  formatTimelineClock,
   formatTimelineHourTick,
+  TIMELINE_ZOOMS,
+  type TimelineWindow,
   timelineHourTicks,
+  timelineWindow,
+  timelineWindowTicks,
 } from "@openbeacon/client-core/timelineClock.ts";
 import type { TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
 import { useColors } from "../../lib/theme.ts";
+import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
 
 const LANE_HEIGHT = 16;
@@ -59,27 +68,64 @@ type Scrub = {
 export const TimelineScrubber = ({
   historyStart,
   lanes,
+  shownTime,
   uses24HourClock,
   ...scrub
 }: Scrub & {
   historyStart: number;
   lanes: readonly Lane[];
+  shownTime: number;
   uses24HourClock: boolean;
 }) => {
   const { day } = scrub;
-  const { gesture, trackProps, width, x } = useScrubTrack(scrub);
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [heldWindow, setHeldWindow] = useState<TimelineWindow | null>(null);
+  const zoom = TIMELINE_ZOOMS[zoomIndex] ?? 1;
+  const window =
+    dragging && heldWindow
+      ? heldWindow
+      : timelineWindow({ current: heldWindow, day, time: shownTime, zoom });
+  if (window !== heldWindow) setHeldWindow(window);
+  const {
+    gesture: pan,
+    trackProps,
+    width,
+    x,
+  } = useScrubTrack({ ...scrub, onDragging: setDragging, window });
+  const pinchedFrom = useSharedValue(0);
+  const pinchedTo = useSharedValue(0);
+  const pinch = Gesture.Pinch()
+    .onStart(() => {
+      pinchedFrom.value = zoomIndex;
+      pinchedTo.value = zoomIndex;
+    })
+    .onUpdate((event) => {
+      const next = Math.min(
+        Math.max(pinchedFrom.value + Math.round(Math.log2(event.scale) * 1.5), 0),
+        TIMELINE_ZOOMS.length - 1,
+      );
+      if (next === pinchedTo.value) return;
+      pinchedTo.value = next;
+      scheduleOnRN(setZoomIndex, next);
+    });
+  const gesture = Gesture.Simultaneous(pan, pinch);
   const height = lanes.length * (LANE_HEIGHT + LANE_GAP) - LANE_GAP;
   const date = new Date(day.start);
   const tickScale = Math.min(useWindowDimensions().fontScale, TICK_MAX_FONT_SCALE);
-  const tickWidth = Math.ceil((uses24HourClock ? 16 : 40) * tickScale);
-  const ticks = timelineHourTicks({
-    labelWidth: tickWidth,
-    trackWidth: width,
-  }).map((hour) => ({
-    hour,
-    at: new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour).getTime(),
-  }));
-  const xOf = (value: number) => ((value - day.start) / (day.end - day.start)) * width;
+  const tickWidth = Math.ceil(
+    (zoom === 1 ? (uses24HourClock ? 16 : 40) : uses24HourClock ? 36 : 58) * tickScale,
+  );
+  const ticks =
+    zoom === 1
+      ? timelineHourTicks({ labelWidth: tickWidth, trackWidth: width }).map((hour) => ({
+          at: new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour).getTime(),
+          label: formatTimelineHourTick(hour, uses24HourClock),
+        }))
+      : timelineWindowTicks({ day, labelWidth: tickWidth, trackWidth: width, window }).map(
+          (at) => ({ at, label: formatTimelineClock(at, uses24HourClock) }),
+        );
+  const xOf = (value: number) => ((value - window.start) / (window.end - window.start)) * width;
   const handleStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.value }],
   }));
@@ -123,7 +169,7 @@ export const TimelineScrubber = ({
             {width > 0 ? (
               <View pointerEvents="none">
                 <TimelineLanes
-                  day={day}
+                  day={window}
                   height={height}
                   historyStart={historyStart}
                   lanes={lanes}
@@ -163,7 +209,7 @@ export const TimelineScrubber = ({
         {width > 0
           ? ticks.map((tick) => (
               <Text
-                key={tick.hour}
+                key={tick.at}
                 className="absolute text-xs text-secondary"
                 maxFontSizeMultiplier={TICK_MAX_FONT_SCALE}
                 numberOfLines={1}
@@ -173,10 +219,36 @@ export const TimelineScrubber = ({
                   textAlign: "center",
                 }}
               >
-                {formatTimelineHourTick(tick.hour, uses24HourClock)}
+                {tick.label}
               </Text>
             ))
           : null}
+      </View>
+      <View className="flex-row items-center justify-end gap-2">
+        {(
+          [
+            { change: -1, icon: ZoomOutIcon, label: "Zoom out" },
+            { change: 1, icon: ZoomInIcon, label: "Zoom in" },
+          ] as const
+        ).map(({ change, icon, label }) => {
+          const next = zoomIndex + change;
+          const disabled = next < 0 || next >= TIMELINE_ZOOMS.length;
+          return (
+            <Pressable
+              key={label}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} on the time bar`}
+              accessibilityState={{ disabled }}
+              disabled={disabled}
+              hitSlop={4}
+              onPress={() => setZoomIndex(next)}
+              className="size-10 items-center justify-center rounded-full bg-container"
+              style={{ opacity: disabled ? 0.4 : 1 }}
+            >
+              <Icon as={icon} size={18} className="text-foreground" />
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -220,29 +292,56 @@ export const TimelineMiniScrubber = (scrub: Scrub) => {
   );
 };
 
-const useScrubTrack = ({ clock, day, from, onSeek, step, to, valueLabel }: Scrub) => {
+const useScrubTrack = ({
+  clock,
+  day,
+  from,
+  onDragging,
+  onSeek,
+  step,
+  to,
+  valueLabel,
+  window = day,
+}: Scrub & {
+  onDragging?: (dragging: boolean) => void;
+  window?: TimelineWindow;
+}) => {
   const [width, setWidth] = useState(0);
   const trackWidth = useSharedValue(0);
   const { time } = clock;
-  const dayStart = day.start;
-  const span = day.end - day.start;
-  const x = useDerivedValue(() => ((time.value - dayStart) / span) * trackWidth.value);
+  const timeBeforeTouch = useSharedValue(0);
+  const { end, start } = window;
+  const span = end - start;
+  const first = Math.max(from, start);
+  const last = Math.min(to, end);
+  const x = useDerivedValue(
+    () => Math.min(Math.max((time.value - start) / span, 0), 1) * trackWidth.value,
+  );
   const timeAt = (position: number) => {
     "worklet";
     if (trackWidth.value <= 0) return time.value;
-    return Math.min(Math.max(dayStart + (position / trackWidth.value) * span, from), to);
+    return Math.min(Math.max(start + (position / trackWidth.value) * span, first), last);
   };
   const gesture = Gesture.Pan()
+    .maxPointers(1)
     .minDistance(0)
     .onBegin((event) => {
+      if (onDragging) scheduleOnRN(onDragging, true);
       clock.onBegin();
+      timeBeforeTouch.value = time.value;
       time.value = timeAt(event.x);
+    })
+    .onTouchesDown((event) => {
+      if (event.numberOfTouches < 2) return;
+      time.value = timeBeforeTouch.value;
+      clock.onEnd(time.value);
     })
     .onUpdate((event) => {
       time.value = timeAt(event.x);
     })
     .onFinalize(() => {
       clock.onEnd(time.value);
+      if (onDragging) scheduleOnRN(onDragging, false);
     });
   return {
     gesture,
@@ -302,8 +401,9 @@ const TimelineLanes = memo(
                 ]
               : []),
             ...lane.runs.map((run) => {
-              const x = xOf(run.start);
-              const runWidth = Math.max(xOf(run.end) - x, 1);
+              if (run.end < day.start || run.start > day.end) return null;
+              const x = xOf(Math.max(run.start, day.start));
+              const runWidth = Math.max(xOf(Math.min(run.end, day.end)) - x, 1);
               return (
                 <RunShape
                   key={`${lane.id}:${run.start}`}

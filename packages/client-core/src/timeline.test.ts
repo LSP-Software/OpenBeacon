@@ -142,7 +142,7 @@ describe("buildTimeline", () => {
       kinds([
         point({ time: at(10) }),
         point({ streamId: "stream-2", time: at(10, 3) }),
-        point({ streamId: "stream-3", time: at(10, 30) }),
+        point({ latitude: 51.6, streamId: "stream-3", time: at(10, 30) }),
       ]),
     ).toEqual([
       ["noLocation", 0, 600],
@@ -245,13 +245,67 @@ describe("buildTimeline", () => {
 
   test("more than 10 minutes without a point is no location, 10 minutes or less is moving", () => {
     expect(
-      kinds([point({ time: at(10) }), point({ time: at(10, 10) }), point({ time: at(10, 21) })]),
+      kinds([
+        point({ time: at(10) }),
+        point({ time: at(10, 10) }),
+        point({ latitude: 51.6, time: at(10, 21) }),
+      ]),
     ).toEqual([
       ["noLocation", 0, 600],
       ["moving", 600, 610],
       ["noLocation", 610, 621],
       ["noLocation", 621, 1440],
     ]);
+  });
+
+  test("a gap of up to an hour that starts and ends in the same spot is a stay", () => {
+    const home = point({ stayUntil: at(9), time: at(8) });
+    expect(kinds([home, point({ latitude: 51.5005, time: at(10) })])[2]).toEqual([
+      "stay",
+      540,
+      600,
+    ]);
+    expect(kinds([home, point({ time: at(10, 1) })])[2]).toEqual(["noLocation", 540, 601]);
+    expect(kinds([home, point({ latitude: 51.502, time: at(10) })])[2]).toEqual([
+      "noLocation",
+      540,
+      600,
+    ]);
+  });
+
+  test("a gap keeps the last known position, including one from before the day", () => {
+    const gap = segmentsOf([point({ time: at(10) }), point({ latitude: 51.6, time: at(14) })]);
+    expect(timelinePositionAt(gap, at(12))).toMatchObject({
+      position: { latitude: 51.5 },
+      state: "noLocation",
+    });
+    expect(timelinePositionAt(segmentsOf([point({ time: at(-5) })]), at(12))).toMatchObject({
+      position: { latitude: 51.5 },
+      state: "noLocation",
+    });
+  });
+
+  test("someone whose last update is at most 10 minutes old is still shown as they were", () => {
+    const stay = [point({ stayUntil: at(9), time: at(8) })];
+    expect(kinds(stay, { now: at(9, 10) }).at(-1)).toEqual(["stay", 540, 550]);
+    expect(kinds(stay, { now: at(9, 11) }).at(-1)).toEqual(["noLocation", 540, 551]);
+    const moving = [point({ time: at(9) }), point({ latitude: 51.501, time: at(9, 1) })];
+    expect(kinds(moving, { now: at(9, 5) }).at(-1)).toEqual(["moving", 541, 545]);
+  });
+
+  test("someone last heard from while driving is held in place without a speed", () => {
+    const segments = segmentsOf(
+      [
+        point({ latitude: 51.5, speed: 20, time: at(10) }),
+        point({ latitude: 51.6, speed: 20, time: at(10, 5) }),
+      ],
+      { now: at(10, 9) },
+    );
+    expect(timelinePositionAt(segments, at(10, 4)).position?.speed).toBe(20);
+    expect(timelinePositionAt(segments, at(10, 8))).toEqual({
+      position: { accuracy: 5, latitude: 51.6, longitude: -0.12, speed: null },
+      state: "moving",
+    });
   });
 
   test("clips a moving segment to the day and interpolates its ends", () => {
@@ -520,10 +574,10 @@ describe("timelinePositionAt", () => {
     expect(timelinePositionAt(segments, at(12))).toMatchObject({ state: "stay" });
   });
 
-  test("has no position before the first point, after the stay or outside the day", () => {
+  test("has no position before the first point or outside the day, and the last one after it", () => {
     expect(timelinePositionAt(segments, at(9))).toEqual({ position: null, state: "noLocation" });
-    expect(timelinePositionAt(segments, at(12, 1))).toEqual({
-      position: null,
+    expect(timelinePositionAt(segments, at(12, 1))).toMatchObject({
+      position: { latitude: 52 },
       state: "noLocation",
     });
     expect(timelinePositionAt(segments, day.end + 1)).toEqual({
@@ -578,7 +632,7 @@ describe("timelineDayStats", () => {
 
     const apart = segmentsOf([
       point({ stayUntil: at(10), time: at(9) }),
-      point({ streamId: "stream-2", stayUntil: at(11), time: at(10, 30) }),
+      point({ streamId: "stream-2", stayUntil: at(12), time: at(11, 30) }),
     ]);
     expect(timelineDayStats({ places: [], segments: apart }).stops).toHaveLength(2);
   });
