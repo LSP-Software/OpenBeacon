@@ -166,7 +166,8 @@ enum CaptureSamplingPolicy {
     coarseLocation: Bool = false
   ) -> (shouldQueue: Bool, intervalMs: Int64, forceUpload: Bool, uploadIntervalMs: Int64, needsPreciseLocation: Bool) {
     let batterySaver = battery.powerSaveMode || (battery.levelKnown && battery.level <= lowBatteryLevel && !battery.charging)
-    let trustedSpeed: Double? = (accuracyMeters.map { $0 <= maxSpeedAccuracyMeters } ?? false) ? speedMetersPerSecond : nil
+    let accurate = accuracyMeters.map { $0 <= maxSpeedAccuracyMeters } ?? false
+    let trustedSpeed: Double? = accurate ? speedMetersPerSecond : nil
     let coveredMeters: Double? = distanceFromLastQueuedMeters.map { $0 - (accuracyMeters ?? 0) }
     let moving: Bool = {
       if let speed = trustedSpeed { return speed >= movingSpeedMps }
@@ -182,7 +183,7 @@ enum CaptureSamplingPolicy {
     let shouldQueue: Bool = {
       if forcedRefresh { return true }
       guard let distance = distanceFromLastQueuedMeters, let elapsed = timeSinceLastQueuedMs else { return true }
-      let movedMeters = coarseLocation ? distance - (accuracyMeters ?? 0) : distance
+      let movedMeters = coarseLocation && !accurate ? distance - (accuracyMeters ?? 0) : distance
       return elapsed >= maxStationarySkipMs || moving || movedMeters >= stationaryDistanceMeters
     }()
 

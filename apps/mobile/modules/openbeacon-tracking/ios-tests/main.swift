@@ -361,6 +361,7 @@ let coarseJump = { (distance: Double, coarse: Bool) in
 }
 check(!coarseJump(40, true).shouldQueue && coarseJump(40, true).needsPreciseLocation, "a coarse jump within its accuracy asks for precise location instead of moving the pin")
 check(coarseJump(90, true).shouldQueue && coarseJump(40, false).shouldQueue, "a coarse jump beyond its accuracy still moves the pin")
+check(CaptureSamplingPolicy.evaluate(battery: battery, speedMetersPerSecond: 0, accuracyMeters: 10, distanceFromLastQueuedMeters: 30, timeSinceLastQueuedMs: 30_000, coarseLocation: true).shouldQueue, "an accurate fix moves the pin straight away while location is coarse")
 let coarseWalkOut = PlaceDwellDetector()
 _ = placeFix(coarseWalkOut, 0, 0, 65, nil)
 let coarseOutside = decide(battery, nil, 65, 190, 30_000)
