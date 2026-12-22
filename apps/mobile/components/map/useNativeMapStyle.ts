@@ -40,6 +40,12 @@ export const useNativeMapStyle = () => {
   ) {
     setUsingLastMapSource(true);
   }
+  const isWaitingForFirstUrl = !signedPmtilesUrlQuery.data && !usingLastMapSource;
+  useEffect(() => {
+    if (!isWaitingForFirstUrl) return;
+    const timer = setTimeout(() => setUsingLastMapSource(true), 3_000);
+    return () => clearTimeout(timer);
+  }, [isWaitingForFirstUrl]);
   const isFocused = useIsFocused();
   const autoForceRefreshAttemptsRef = useRef(0);
   const [automaticRetries, setAutomaticRetries] = useState(0);
