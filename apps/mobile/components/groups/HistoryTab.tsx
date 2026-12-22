@@ -22,7 +22,7 @@ import {
   UserXIcon,
 } from "lucide-react-native";
 import { Link } from "expo-router";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { cn } from "../../lib/cn.ts";
@@ -430,4 +430,4 @@ const HistoryTab = ({
   );
 };
 
-export default HistoryTab;
+export default memo(HistoryTab);

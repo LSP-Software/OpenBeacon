@@ -55,6 +55,7 @@ export const TrackingProvider = ({
   const startCapture = permissionState ? permissionState.isReadyForSharing : null;
   const startCaptureRef = useRef(startCapture);
   const userId = session?.user.id ?? null;
+  const sessionUnknown = isPending && !session;
   startCaptureRef.current = startCapture;
 
   const runTrackingCycle = useCallback(
@@ -150,7 +151,7 @@ export const TrackingProvider = ({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: startCapture reruns the cycle once sharing is allowed; the cycle reads it through startCaptureRef
   useEffect(() => {
-    if (isPending) {
+    if (sessionUnknown) {
       return;
     }
 
@@ -192,7 +193,7 @@ export const TrackingProvider = ({
         await tryCatch(service.syncAccountNotices());
       }
     })();
-  }, [isPending, runTrackingCycle, service, startCapture, thisDeviceActive, userId]);
+  }, [runTrackingCycle, service, sessionUnknown, startCapture, thisDeviceActive, userId]);
 
   useAppForeground(() => {
     if (!userId) return;

@@ -84,3 +84,22 @@ test("a phone that only uploads in the background stays signed in past the cooki
   }
   expect(await authClient.getCookie()).toContain("token.signature");
 }, 60_000);
+
+test("reports when the server can't be reached, and tries again next time", async () => {
+  const working = globalThis.fetch;
+  mmkv.delete("session.refreshedAt");
+  try {
+    globalThis.fetch = (async () => {
+      throw new TypeError("Network request failed");
+    }) as unknown as typeof fetch;
+    expect(await refreshSessionIfDue()).toBe("unreachable");
+    globalThis.fetch = (async () =>
+      new Response("Bad gateway", { status: 502 })) as unknown as typeof fetch;
+    expect(await refreshSessionIfDue()).toBe("unreachable");
+    globalThis.fetch = working;
+    expect(await refreshSessionIfDue()).toBe("ok");
+    expect(mmkv.has("session.refreshedAt")).toBe(true);
+  } finally {
+    globalThis.fetch = working;
+  }
+});

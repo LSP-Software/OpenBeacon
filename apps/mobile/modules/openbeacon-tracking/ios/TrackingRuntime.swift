@@ -1,6 +1,7 @@
 import BackgroundTasks
 import CoreLocation
 import Foundation
+import UIKit
 
 final class PlaceDetection {
   static let maxFutureFixMillis: Int64 = 5 * 60_000
@@ -16,6 +17,7 @@ final class PlaceDetection {
     return try body()
   }
 
+  @discardableResult
   func onFix(
     owner: String,
     deviceId: String,
@@ -26,13 +28,13 @@ final class PlaceDetection {
     accuracyMeters: Double?,
     timestampMillis: Int64,
     speedMetersPerSecond: Double?
-  ) throws {
+  ) throws -> Int {
     try locked {
       if !sharing.canCapture(timestamp: timestampMillis, now: nowMillis) {
         detector.reset()
-        return
+        return 0
       }
-      if timestampMillis > nowMillis + Self.maxFutureFixMillis { return }
+      if timestampMillis > nowMillis + Self.maxFutureFixMillis { return 0 }
       let current = places ?? store.list()
       places = current
       let rows = detector.onFix(places: current, latitude: latitude, longitude: longitude, accuracyMeters: accuracyMeters, timestampMillis: timestampMillis, speedMetersPerSecond: speedMetersPerSecond).map {
@@ -47,6 +49,7 @@ final class PlaceDetection {
         )
       }
       try TrackingDatabase.shared().insertPlaceTransitions(rows)
+      return rows.count
     }
   }
 
@@ -112,6 +115,7 @@ enum TrackingRuntime {
   private static let defaults = UserDefaults.standard
   private static var syncListener: ((String) -> Void)?
   private static var pendingSyncReason: String?
+  private static var firstUnlockObserver: NSObjectProtocol?
 
   static func locked<T>(_ body: () throws -> T) rethrows -> T {
     lock.lock()
@@ -237,7 +241,7 @@ enum TrackingRuntime {
       if queueOwner() != owner || queueDeviceId() != deviceId { return nil }
       let current = sharingState()
       if !state.canReplace(current, confirmedRevision: confirmedRevision()) { return nil }
-      if current == state { return false }
+      if state.isSame(as: current) { return false }
       commands.stop()
       setSharingState(state)
       do {
@@ -308,6 +312,19 @@ enum TrackingRuntime {
   }
 
   static func restoreOnLaunch() {
+    if TrackingDatabase.isLocked() {
+      guard firstUnlockObserver == nil else { return }
+      firstUnlockObserver = NotificationCenter.default.addObserver(
+        forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+        object: nil,
+        queue: .main
+      ) { _ in
+        if let firstUnlockObserver { NotificationCenter.default.removeObserver(firstUnlockObserver) }
+        firstUnlockObserver = nil
+        restoreOnLaunch()
+      }
+      return
+    }
     if !isCaptureEnabled() { return }
     if isCaptureParked() {
       scheduleParkedCheck()

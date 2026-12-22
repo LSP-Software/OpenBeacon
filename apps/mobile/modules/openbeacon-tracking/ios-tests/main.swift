@@ -257,6 +257,18 @@ check(!timed.canCapture(timestamp: 500, now: 999), "a timed pause blocks fixes b
 check(!timed.canCapture(timestamp: 1000, now: 2000), "a fix taken before the resume cutoff is dropped")
 check(timed.canCapture(timestamp: 1001, now: 2000), "a fix after the resume cutoff is kept")
 
+let applied = SharingCaptureState(revisionPrefix: "s2.3:", paused: true, pausedUntil: 100_000, resumeAfter: 50_000)
+var redelivered = applied
+redelivered.pausedUntil = 104_999
+redelivered.resumeAfter = 45_001
+check(redelivered.isSame(as: applied) && applied.isSame(as: redelivered), "times within the clock tolerance are the same state")
+redelivered.pausedUntil = 105_000
+check(!redelivered.isSame(as: applied), "a pause end 5 seconds away is a change")
+check(!SharingCaptureState(revisionPrefix: "s2.3:", paused: true, resumeAfter: 50_000).isSame(as: applied), "losing the pause end is a change")
+check(!SharingCaptureState(revisionPrefix: "s2.3:", paused: true, pausedUntil: 100_000).isSame(as: applied), "losing the resume cutoff is a change")
+check(!SharingCaptureState(revisionPrefix: "s2.4:", paused: true, pausedUntil: 100_000, resumeAfter: 50_000).isSame(as: applied), "a new revision is a change")
+check(!SharingCaptureState(revisionPrefix: "s2.3:", paused: false, pausedUntil: 100_000, resumeAfter: 50_000).isSame(as: applied), "pausing is a change")
+
 let home = PlaceGeofence(groupId: "group-1", placeId: "home", latitude: 51.5, longitude: -0.1, radiusMeters: 150)
 let placeFix = { (detector: PlaceDwellDetector, metersNorth: Double, seconds: Int64, accuracy: Double, speed: Double?) in
   detector.onFix(places: [home], latitude: home.latitude + metersNorth / 111_195.0, longitude: home.longitude, accuracyMeters: accuracy, timestampMillis: seconds * 1000, speedMetersPerSecond: speed)
@@ -319,6 +331,42 @@ check(decide(battery, 0.5, 5, 5, 10_000).intervalMs == 10_000 && decide(battery,
 check(decide(battery, nil, nil, 25, 50_000).intervalMs == 10_000 && decide(battery, nil, nil, 24.9, 50_000).intervalMs == 30_000, "moving starts exactly at the distance threshold")
 check(uploadIntervalMs(1.4, false) == 55_000 && uploadIntervalMs(5, false) == 15_000, "a moving phone uploads more often the faster it goes")
 check(uploadIntervalMs(10, false) == 5_000 && uploadIntervalMs(31, false) == 5_000, "a fast phone uploads with every fix")
+let flyingInterval = { (snapshot: BatterySnapshot) in
+  CaptureSamplingPolicy.evaluate(battery: snapshot, speedMetersPerSecond: 230, accuracyMeters: 5, distanceFromLastQueuedMeters: 5_000, timeSinceLastQueuedMs: 30_000, flying: true).intervalMs
+}
+check(flyingInterval(battery) == 60_000 && flyingInterval(lowBattery) == 60_000, "a flight samples once a minute")
+
+check(!decide(battery, 0, 5, 5, 30_000).needsPreciseLocation && !decide(battery, nil, 65, 20, 30_000).needsPreciseLocation, "a still phone doesn't need precise location")
+check(decide(battery, 1.4, 5, 5, 30_000).needsPreciseLocation, "a moving phone needs precise location")
+check(decide(battery, nil, 65, 25, 30_000).needsPreciseLocation, "a coarse fix away from the last queued one needs precise location even when it isn't moving yet")
+check(decide(battery, nil, 101, 5, 30_000).needsPreciseLocation && decide(battery, nil, nil, 5, 30_000).needsPreciseLocation, "a poor fix needs precise location before the history and place filters start dropping fixes")
+check(CaptureSamplingPolicy.evaluate(battery: battery, speedMetersPerSecond: 0, accuracyMeters: 5, distanceFromLastQueuedMeters: 0, timeSinceLastQueuedMs: 30_000, confirmingPlace: true).needsPreciseLocation, "confirming a place needs precise location")
+check(CaptureSamplingPolicy.evaluate(battery: battery, speedMetersPerSecond: 0, accuracyMeters: 5, distanceFromLastQueuedMeters: 0, timeSinceLastQueuedMs: 30_000, forcedRefresh: true).needsPreciseLocation, "a refresh needs precise location")
+var precision = LocationPrecisionState()
+check(precision.isNeeded(false, accuracyMeters: 65, now: 1_000_000), "location starts precise")
+check(precision.isNeeded(false, accuracyMeters: 65, now: 1_179_999) && !precision.isNeeded(false, accuracyMeters: 65, now: 1_180_000), "location turns coarse after three still minutes")
+check(precision.isCoarse, "location is known to be coarse")
+check(precision.isNeeded(true, accuracyMeters: 65, now: 1_200_000) && precision.isNeeded(false, accuracyMeters: 65, now: 1_230_000), "moving turns precise location back on and a short stop keeps it on")
+check(precision.isCoarse, "coarse fixes stay known as coarse until accuracy improves")
+check(precision.isNeeded(true, accuracyMeters: 10, now: 1_240_000) && !precision.isCoarse, "an accurate fix ends coarse location")
+check(precision.isNeeded(false, accuracyMeters: 65, now: 500_000) && !precision.isNeeded(false, accuracyMeters: 65, now: 680_000), "a clock moved back restarts the still time")
+
+let resetFlight = FlightDetector(state: FlightState(lastAirborneMillis: 1_000_000))
+let wasFlying = resetFlight.isFlying(nowMillis: 1_030_000)
+resetFlight.reset()
+check(wasFlying && !resetFlight.isFlying(nowMillis: 1_030_000), "resetting the flight detector ends the flight")
+
+let coarseJump = { (distance: Double, coarse: Bool) in
+  CaptureSamplingPolicy.evaluate(battery: battery, speedMetersPerSecond: nil, accuracyMeters: 65, distanceFromLastQueuedMeters: distance, timeSinceLastQueuedMs: 30_000, coarseLocation: coarse)
+}
+check(!coarseJump(40, true).shouldQueue && coarseJump(40, true).needsPreciseLocation, "a coarse jump within its accuracy asks for precise location instead of moving the pin")
+check(coarseJump(90, true).shouldQueue && coarseJump(40, false).shouldQueue, "a coarse jump beyond its accuracy still moves the pin")
+check(CaptureSamplingPolicy.evaluate(battery: battery, speedMetersPerSecond: 0, accuracyMeters: 10, distanceFromLastQueuedMeters: 30, timeSinceLastQueuedMs: 30_000, coarseLocation: true).shouldQueue, "an accurate fix moves the pin straight away while location is coarse")
+let coarseWalkOut = PlaceDwellDetector()
+_ = placeFix(coarseWalkOut, 0, 0, 65, nil)
+let coarseOutside = decide(battery, nil, 65, 190, 30_000)
+check(placeFix(coarseWalkOut, 190, 30, 65, nil).isEmpty && coarseWalkOut.isConfirming(nowMillis: 30_000) && coarseOutside.needsPreciseLocation, "a coarse fix outside a place starts confirming the departure with precise location")
+
 let fixTimes: [Int64] = (1...12).map { Int64($0) * 9_900 }
 let uploadTimes = { (speed: Double) -> [Int64] in
   let interval = uploadIntervalMs(speed, false)

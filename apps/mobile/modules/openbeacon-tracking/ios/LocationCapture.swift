@@ -15,7 +15,9 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
   private var capturing = false
   private var backgroundSession: AnyObject?
   private var sharingCheckTimer: Timer?
+  private var staleFixTimer: Timer?
   private var lastSharingCheckMs: Int64 = 0
+  private var lastCallbackMs: Int64 = 0
   private var lastProcessedFixMs: Int64?
   private var minimumFixMs: Int64 = 0
 
@@ -23,6 +25,8 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
   private var currentIntervalMs = CaptureSamplingPolicy.defaultIntervalMs
   private var currentUploadIntervalMs = CaptureSamplingPolicy.uploadIntervalMs
   private var lastUploadRequestMs: Int64 = 0
+  private var placeUploadWaiting = false
+  private var precision = LocationPrecisionState()
   private var lastQueued: (latitude: Double, longitude: Double, atMs: Int64)?
   private var refreshState = CaptureRefreshState()
 
@@ -93,6 +97,7 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     guard running, capturing else { return }
     TrackingRuntime.locked { refreshState.request() }
     lastProcessedFixMs = nil
+    setPreciseLocation(true)
   }
 
   func stop() {
@@ -101,6 +106,9 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     endBackgroundSession()
     sharingCheckTimer?.invalidate()
     sharingCheckTimer = nil
+    staleFixTimer?.invalidate()
+    staleFixTimer = nil
+    captureQueue.async { [flightDetector] in flightDetector.reset() }
     capturing = false
     lastProcessedFixMs = nil
     TrackingRuntime.locked {
@@ -125,6 +133,9 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     if sharing.isPaused(now: now) {
       manager.stopUpdatingLocation()
       endBackgroundSession()
+      staleFixTimer?.invalidate()
+      staleFixTimer = nil
+      captureQueue.async { [flightDetector] in flightDetector.reset() }
       capturing = false
       manager.startMonitoringSignificantLocationChanges()
       let nextCheck = min(sharing.pausedUntil ?? .max, now + Self.sharingCheckIntervalMs)
@@ -136,14 +147,37 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     TrackingRuntime.locked {
       lastQueued = nil
       lastUploadRequestMs = 0
+      placeUploadWaiting = false
+      precision = LocationPrecisionState()
       refreshState.request()
     }
     minimumFixMs = now
     lastProcessedFixMs = nil
     beginBackgroundSession()
+    setPreciseLocation(true)
     manager.startUpdatingLocation()
     manager.startMonitoringSignificantLocationChanges()
     capturing = true
+  }
+
+  private func setPreciseLocation(_ precise: Bool) {
+    let accuracy = precise ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+    if manager.desiredAccuracy != accuracy { manager.desiredAccuracy = accuracy }
+    staleFixTimer?.invalidate()
+    staleFixTimer = nil
+    if precise { return }
+    let intervalMs = TrackingRuntime.locked { currentIntervalMs }
+    staleFixTimer = Timer.scheduledTimer(withTimeInterval: Double(intervalMs * 2) / 1000, repeats: false) { [weak self] _ in
+      self?.setPreciseLocation(true)
+    }
+  }
+
+  private func applyPrecision(_ precise: Bool, generation: Int64) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.capturing else { return }
+      let (current, refreshPending) = TrackingRuntime.locked { (self.isCurrent(generation), self.refreshState.pending != nil) }
+      if current { self.setPreciseLocation(precise || refreshPending) }
+    }
   }
 
   private func checkSharing() {
@@ -195,6 +229,15 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard let location = locations.last, TrackingRuntime.locked({ TrackingRuntime.isCaptureRunning }) else { return }
     let now = TrackingRuntime.nowMillis()
+    let clockMovedBack = now < lastCallbackMs - 1_000
+    lastCallbackMs = now
+    if clockMovedBack {
+      TrackingRuntime.commands.stop()
+      lastSharingCheckMs = 0
+      captureQueue.async { [flightDetector] in flightDetector.reset() }
+      updateSharing()
+      return
+    }
     let sharing = TrackingRuntime.locked { TrackingRuntime.sharingState() }
     if sharing.isPaused(now: now) {
       if now - lastSharingCheckMs >= Self.sharingCheckIntervalMs { checkSharing() }
@@ -229,7 +272,19 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     let (queued, current) = TrackingRuntime.locked { (lastQueued, isCurrent(generation)) }
     guard current else { return }
 
-    detectPlaces(location, fixMs: fixMs, now: now, generation: generation)
+    if detectPlaces(location, fixMs: fixMs, now: now, generation: generation) {
+      TrackingRuntime.locked { placeUploadWaiting = true }
+    }
+    let flight = flightDetector.onFix(
+      DriveFix(
+        timeMillis: fixMs,
+        latitude: location.coordinate.latitude,
+        longitude: location.coordinate.longitude,
+        speed: speed,
+        accuracy: accuracy,
+        batterySaver: false
+      )
+    ).flying
 
     let refreshGeneration = TrackingRuntime.locked { refreshState.pending }
     let decision = CaptureSamplingPolicy.evaluate(
@@ -242,22 +297,15 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
       timeSinceLastQueuedMs: queued.map { now - $0.atMs },
       forcedRefresh: refreshGeneration != nil,
       lowPowerMode: TrackingRuntime.isLowPowerMode(),
-      confirmingPlace: TrackingRuntime.places.isConfirming(nowMillis: fixMs)
+      confirmingPlace: TrackingRuntime.places.isConfirming(nowMillis: fixMs),
+      flying: flight,
+      coarseLocation: TrackingRuntime.locked { precision.isCoarse }
     )
-    TrackingRuntime.locked {
+    let precise = TrackingRuntime.locked {
       currentIntervalMs = max(decision.intervalMs, Self.minIntervalMs)
       currentUploadIntervalMs = decision.uploadIntervalMs
+      return precision.isNeeded(decision.needsPreciseLocation, accuracyMeters: accuracy, now: fixMs)
     }
-    let flight = flightDetector.onFix(
-      DriveFix(
-        timeMillis: fixMs,
-        latitude: location.coordinate.latitude,
-        longitude: location.coordinate.longitude,
-        speed: speed,
-        accuracy: accuracy,
-        batterySaver: false
-      )
-    ).flying
     let fix = HistoryFix(
       latitude: location.coordinate.latitude,
       longitude: location.coordinate.longitude,
@@ -275,6 +323,7 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
         if (decision.forceUpload || now - lastUploadRequestMs >= decision.uploadIntervalMs) && online {
           TrackingRuntime.requestSync("upload")
           lastUploadRequestMs = now
+          placeUploadWaiting = false
         }
         if let refreshGeneration { refreshState.complete(refreshGeneration) }
         lastQueued = (location.coordinate.latitude, location.coordinate.longitude, now)
@@ -282,17 +331,18 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     } catch {
       NSLog("OpenBeaconTracking: failed to encrypt and queue a location fix: \(error)")
     }
+    applyPrecision(precise, generation: generation)
   }
 
-  private func detectPlaces(_ location: CLLocation, fixMs: Int64, now: Int64, generation: Int64) {
+  private func detectPlaces(_ location: CLLocation, fixMs: Int64, now: Int64, generation: Int64) -> Bool {
     do {
-      try TrackingRuntime.locked {
+      return try TrackingRuntime.locked {
         guard
           TrackingRuntime.commands.isCurrent(generation),
           let owner = TrackingRuntime.queueOwner(),
           let deviceId = TrackingRuntime.queueDeviceId()
-        else { return }
-        try TrackingRuntime.places.onFix(
+        else { return false }
+        return try TrackingRuntime.places.onFix(
           owner: owner,
           deviceId: deviceId,
           sharing: TrackingRuntime.sharingState(),
@@ -302,21 +352,23 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
           accuracyMeters: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil,
           timestampMillis: fixMs,
           speedMetersPerSecond: location.speed >= 0 ? location.speed : nil
-        )
+        ) > 0
       }
     } catch {
       NSLog("OpenBeaconTracking: failed to check places: \(error)")
+      return false
     }
   }
 
   private func requestUploadIfDue(generation: Int64) {
     let now = TrackingRuntime.nowMillis()
-    let due = TrackingRuntime.locked { now - lastUploadRequestMs >= currentUploadIntervalMs }
+    let due = TrackingRuntime.locked { placeUploadWaiting || now - lastUploadRequestMs >= currentUploadIntervalMs }
     guard due, !TrackingRuntime.locked({ TrackingRuntime.sharingState() }).isPaused(now: now), hasPendingUploads() else { return }
     TrackingRuntime.locked {
-      guard isCurrent(generation), now - lastUploadRequestMs >= currentUploadIntervalMs else { return }
+      guard isCurrent(generation), placeUploadWaiting || now - lastUploadRequestMs >= currentUploadIntervalMs else { return }
       TrackingRuntime.requestSync("upload")
       lastUploadRequestMs = now
+      placeUploadWaiting = false
     }
   }
 

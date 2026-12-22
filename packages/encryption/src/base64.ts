@@ -1,4 +1,8 @@
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const BASE64_DIGITS = new Int8Array(128).fill(-1);
+for (let digit = 0; digit < BASE64_ALPHABET.length; digit += 1) {
+  BASE64_DIGITS[BASE64_ALPHABET.charCodeAt(digit)] = digit;
+}
 
 const getBase64Padding = (length: number) => {
   const remainder = length % 4;
@@ -51,50 +55,26 @@ export const decodeBase64 = (value: string) => {
     throw new Error("Invalid base64 value.");
   }
 
-  const outputLength =
-    (paddedValue.length / 4) * 3 -
-    (paddedValue.endsWith("==") ? 2 : paddedValue.endsWith("=") ? 1 : 0);
-  const output = new Uint8Array(outputLength);
+  const digits =
+    paddedValue.length - (paddedValue.endsWith("==") ? 2 : paddedValue.endsWith("=") ? 1 : 0);
+  const output = new Uint8Array(Math.floor((digits * 3) / 4));
   let outputIndex = 0;
+  let bits = 0;
+  let bitCount = 0;
 
-  for (let index = 0; index < paddedValue.length; index += 4) {
-    const chunk = paddedValue.slice(index, index + 4);
-    const values = chunk.split("").map((character) => {
-      if (character === "=") {
-        return 0;
-      }
-
-      const alphabetIndex = BASE64_ALPHABET.indexOf(character);
-      if (alphabetIndex === -1) {
-        throw new Error("Invalid base64 value.");
-      }
-
-      return alphabetIndex;
-    });
-
-    const combined =
-      ((values[0] ?? 0) << 18) |
-      ((values[1] ?? 0) << 12) |
-      ((values[2] ?? 0) << 6) |
-      (values[3] ?? 0);
-
-    if (outputIndex < output.length) {
-      output[outputIndex] = (combined >> 16) & 255;
-      outputIndex += 1;
-    }
-
-    if (chunk[2] !== "=" && outputIndex < output.length) {
-      output[outputIndex] = (combined >> 8) & 255;
-      outputIndex += 1;
-    }
-
-    if (chunk[3] !== "=" && outputIndex < output.length) {
-      output[outputIndex] = combined & 255;
+  for (let index = 0; index < digits; index += 1) {
+    const digit = BASE64_DIGITS[paddedValue.charCodeAt(index)] ?? -1;
+    if (digit === -1) throw new Error("Invalid base64 value.");
+    bits = ((bits << 6) | digit) & 0xfff;
+    bitCount += 6;
+    if (bitCount >= 8) {
+      bitCount -= 8;
+      output[outputIndex] = bits >> bitCount;
       outputIndex += 1;
     }
   }
 
-  if (encodeBase64(output) !== paddedValue) {
+  if ((bits & ((1 << bitCount) - 1)) !== 0) {
     throw new Error("Invalid base64 value.");
   }
 

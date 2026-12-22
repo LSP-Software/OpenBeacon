@@ -228,8 +228,10 @@ const showPlaceAlerts = async ({
   }
 };
 
-export const markPlacesUnsynced = ({ groupId, userId }: { groupId: string; userId: string }) =>
+export const markPlacesUnsynced = ({ groupId, userId }: { groupId: string; userId: string }) => {
   storage.remove(storageKey(userId, "revision", groupId));
+  storage.remove(storageKey(userId, "shownRevision", groupId));
+};
 
 const readNativeGroups = async (userId: string) => {
   const [device, trackingModule] = await Promise.all([
@@ -243,6 +245,7 @@ const readNativeGroups = async (userId: string) => {
     .filter(({ senderDeviceId }) => senderDeviceId === device.deviceId);
   return {
     detected: groupIds ? new Set(groupIds) : null,
+    holdsKeys: keys.length > 0,
     epochOf: (groupId: string) =>
       keys
         .filter((key) => key.groupId === groupId)
@@ -326,15 +329,16 @@ export const applyPlaceUpdates = async ({
   const nativeGroups = await readNativeGroups(userId);
   const detectedGroups = nativeGroups?.detected ?? null;
   for (const summary of updates.places ?? []) {
-    const revisionKey = storageKey(userId, "revision", summary.groupId);
-    if (
-      storage.getNumber(revisionKey) !== summary.revision ||
-      (detectedGroups !== null && !detectedGroups.has(summary.groupId))
-    ) {
-      const synced = await tryCatch(
-        syncGroupPlaces({ groupId: summary.groupId, groups, quietPlaceIds: [], round, userId }),
-      );
-      if (synced.data) {
+    const detects = nativeGroups?.holdsKeys !== false;
+    const revisionKey = storageKey(userId, detects ? "revision" : "shownRevision", summary.groupId);
+    const revised = storage.getNumber(revisionKey) !== summary.revision;
+    if (revised || (detects && detectedGroups !== null && !detectedGroups.has(summary.groupId))) {
+      const synced = detects
+        ? await tryCatch(
+            syncGroupPlaces({ groupId: summary.groupId, groups, quietPlaceIds: [], round, userId }),
+          )
+        : null;
+      if (!detects || synced?.data) {
         storage.set(revisionKey, summary.revision);
         await queryClient.invalidateQueries({ queryKey: groupPlacesQueryKey(summary.groupId) });
       }

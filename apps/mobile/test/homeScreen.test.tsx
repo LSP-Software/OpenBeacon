@@ -369,3 +369,9 @@ test.each([
   expect(screen).toContain(message);
   if (!message.startsWith("Couldn’t connect")) expect(screen).not.toContain("Couldn’t connect");
 });
+
+test("a remembered session opens the map without waiting for the server to confirm it", async () => {
+  isPending = true;
+  await renderSignedIn();
+  expect(replace.mock.calls).toEqual([["/(tabs)/map"]]);
+});

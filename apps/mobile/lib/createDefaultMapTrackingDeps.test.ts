@@ -44,6 +44,7 @@ const {
 test("a membership change in the fetched group list makes the tracking key check due", async () => {
   const deps = createDefaultMapTrackingDeps();
   recordTrackingKeyCheck({
+    complete: true,
     generation: getTrackingKeyCheckGeneration(),
     membership: getMembershipSignature(groups),
     scope: "scope",
@@ -53,6 +54,7 @@ test("a membership change in the fetched group list makes the tracking key check
   expect(isTrackingKeyCheckDue("scope")).toBe(false);
 
   recordTrackingKeyCheck({
+    complete: true,
     generation: getTrackingKeyCheckGeneration(),
     membership: getMembershipSignature([]),
     scope: "scope",
@@ -71,6 +73,7 @@ test("a membership change asks for one tracking sync with group notices, not one
   expect(syncs).toEqual([]);
 
   recordTrackingKeyCheck({
+    complete: true,
     generation: getTrackingKeyCheckGeneration(),
     membership: getMembershipSignature([]),
     scope: "scope",
@@ -80,6 +83,7 @@ test("a membership change asks for one tracking sync with group notices, not one
   expect(syncs).toEqual([{ groupNotices: true }]);
 
   recordTrackingKeyCheck({
+    complete: true,
     generation: getTrackingKeyCheckGeneration(),
     membership: getMembershipSignature(groups),
     scope: "scope",
@@ -114,6 +118,7 @@ test("a group moving to a new epoch makes the tracking key check due, the first 
   status = "ok";
   const deps = createDefaultMapTrackingDeps();
   recordTrackingKeyCheck({
+    complete: true,
     generation: getTrackingKeyCheckGeneration(),
     membership: getMembershipSignature(groups),
     scope: "scope",

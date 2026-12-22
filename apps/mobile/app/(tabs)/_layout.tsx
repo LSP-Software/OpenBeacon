@@ -81,7 +81,7 @@ const TabsLayout = () => {
     checkKeys();
   });
 
-  if (isPending) {
+  if (isPending && !session) {
     return <LoadingIndicator />;
   }
 

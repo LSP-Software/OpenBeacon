@@ -1,9 +1,14 @@
-export const formatTimelineClock = (time: number, uses24HourClock: boolean) =>
-  new Date(time).toLocaleTimeString(undefined, {
+export const createTimelineClockFormat = (uses24HourClock: boolean) => {
+  const format = new Intl.DateTimeFormat(undefined, {
     hour: uses24HourClock ? "2-digit" : "numeric",
     hourCycle: uses24HourClock ? "h23" : "h12",
     minute: "2-digit",
   });
+  return (time: number) => format.format(time);
+};
+
+export const formatTimelineClock = (time: number, uses24HourClock: boolean) =>
+  createTimelineClockFormat(uses24HourClock)(time);
 
 export const formatTimelineDayEnd = (dayEnd: number, uses24HourClock: boolean) =>
   uses24HourClock ? "24:00" : formatTimelineClock(dayEnd, false);

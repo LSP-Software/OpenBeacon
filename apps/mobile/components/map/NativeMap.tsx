@@ -36,7 +36,7 @@ import { useColors } from "../../lib/theme.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Text } from "../ui/Text.tsx";
-import { LiveMapEdgeChip } from "./LiveMapEdgeChip.tsx";
+import { LiveMapEdgeChips } from "./LiveMapEdgeChips.tsx";
 import { MapButtonGroup, MapChip, MapIconButton } from "./MapControls.tsx";
 import { MapStyleLayers } from "./MapStyleLayers.tsx";
 import { MapBottomInset, MapSurface } from "./MapSurface.tsx";
@@ -51,7 +51,7 @@ import { PlaceAnnotation } from "./PlaceAnnotation.tsx";
 import { CrashSpotAnnotation } from "./CrashSpotAnnotation.tsx";
 import { LiveMapStackAnnotation } from "./LiveMapStackAnnotation.tsx";
 import { LiveMapStackSheet } from "./LiveMapStackSheet.tsx";
-import { useLiveMapEdgeMarkers } from "./useLiveMapEdgeMarkers.ts";
+import { type MapEdgeMarker, useLiveMapEdgeMarkers } from "./useLiveMapEdgeMarkers.ts";
 import { useLiveMapCamera } from "./useLiveMapCamera.ts";
 import { useLiveMapPinGroups } from "./useLiveMapPinGroups.ts";
 import { useLiveMapPinGlides } from "./useLiveMapPinGlides.ts";
@@ -227,7 +227,7 @@ export const NativeMap = ({
             : null),
     topInset: insets.top + 48,
   });
-  const { edgeMarkers, mapRef } = edge;
+  const { edgeGroupIds, edgeStore, mapRef } = edge;
   const clearSelection = () => onSelectDeviceId?.(null);
   const selectDevice = (deviceId: string) => onSelectDeviceId?.(deviceId);
   const closeSheets = () => {
@@ -391,6 +391,14 @@ export const NativeMap = ({
     if (selectedPlaceKey !== null && selectedPlace === null) setSelectedPlaceKey(null);
   }, [selectedPlace, selectedPlaceKey]);
 
+  const [, setPlaceTick] = useState(0);
+  const watchesPlace = isFocused && selectedPlace !== null;
+  useEffect(() => {
+    if (!watchesPlace) return;
+    const timer = setInterval(() => setPlaceTick((tick) => tick + 1), 15_000);
+    return () => clearInterval(timer);
+  }, [watchesPlace]);
+
   const placeHere = selectedPlace
     ? peopleAtPlace({
         geometry: { v: 1, ...selectedPlace },
@@ -402,8 +410,6 @@ export const NativeMap = ({
         ),
       })
     : [];
-
-  const edgeGroupIds = new Set(edgeMarkers.flatMap((chip) => chip.memberIds));
 
   const pressStack = (group: LiveMapPinGroup) => {
     pinPressAtRef.current = Date.now();
@@ -419,7 +425,7 @@ export const NativeMap = ({
     zoomIntoStack({ latitude: group.latitude, longitude: group.longitude, zoomLevel });
   };
 
-  const pressEdgeChip = (chip: (typeof edgeMarkers)[number]) => {
+  const pressEdgeChip = (chip: MapEdgeMarker) => {
     setSelectedPlaceKey(null);
     setStackSheetDeviceIds(null);
     setGroupMenuOpen(false);
@@ -674,22 +680,17 @@ export const NativeMap = ({
             />
           ) : null}
         </MapLibreMap>
-        {edgeMarkers.map((chip) => (
-          <LiveMapEdgeChip
-            key={chip.userId}
-            angle={chip.angle}
-            members={displayOrder(
+        <LiveMapEdgeChips
+          edgeStore={edgeStore}
+          membersOf={(chip) =>
+            displayOrder(
               pins.groups
                 .filter((group) => chip.memberIds.includes(group.id))
                 .flatMap((group) => group.members),
-            )}
-            onPress={() => {
-              pressEdgeChip(chip);
-            }}
-            x={chip.x}
-            y={chip.y}
-          />
-        ))}
+            )
+          }
+          onPress={pressEdgeChip}
+        />
         {map.isRefreshing ? (
           <View
             className="absolute left-3 rounded-full bg-card p-3"

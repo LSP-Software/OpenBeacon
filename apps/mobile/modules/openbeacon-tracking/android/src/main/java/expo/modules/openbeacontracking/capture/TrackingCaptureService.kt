@@ -57,7 +57,7 @@ class TrackingCaptureService : Service() {
   private val fusedLocationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
   private val capturePipeline by lazy { TrackingRuntime.capturePipeline(this) }
   private val captureScope =
-    CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    CoroutineScope(SupervisorJob() + captureDispatcher)
   private val captureStateLock = TrackingRuntime.captureLock
   private val driveSensors by lazy { DriveSensors(this, TrackingRuntime.driveRecorder(this)) }
 
@@ -755,12 +755,16 @@ class TrackingCaptureService : Service() {
   private fun interruptDrive() {
     CrashSensor.stop(this)
     val owner = TrackingRuntime.queueOwner(this) ?: return
-    val recorder = TrackingRuntime.driveRecorder(this)
-    if (!recorder.recording) return
-    try {
-      recorder.interrupt(owner)
-    } catch (error: Exception) {
-      Log.e(TAG, "Failed to end a drive.", error)
+    val context = applicationContext
+    driveEndScope.launch {
+      try {
+        val recorder = TrackingRuntime.driveRecorder(context)
+        if (!recorder.recording) return@launch
+        recorder.interrupt(owner)
+        showNoticeNow(context)
+      } catch (error: Exception) {
+        Log.e(TAG, "Failed to end a drive.", error)
+      }
     }
   }
 
@@ -918,6 +922,8 @@ class TrackingCaptureService : Service() {
     const val CHANNEL_ID = "openbeacon_tracking_capture"
     private const val NOTIFICATION_ID = 7260
     private const val LOCATE_TIMEOUT_MS = 20_000L
+    private val captureDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val driveEndScope = CoroutineScope(SupervisorJob() + captureDispatcher)
     private var locateWakes = LocateWakePolicy { SystemClock.elapsedRealtime() }
 
     fun isNoticeMissing(context: Context): Boolean {

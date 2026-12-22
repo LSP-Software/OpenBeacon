@@ -229,6 +229,7 @@ mock.module("react-native-reanimated", () => ({
 }));
 
 let screenFocused = true;
+let mapPinRenders = 0;
 mock.module("@react-navigation/native", () => ({
   useIsFocused: () => screenFocused,
 }));
@@ -411,6 +412,7 @@ mock.module("./PlacePin.tsx", () => ({
 mock.module("./LiveMapMarkerPin.tsx", () => ({
   LiveMapMarkerPin: ({ onBitmapContentChange }: { onBitmapContentChange?: () => void }) => {
     if (onBitmapContentChange) {
+      mapPinRenders += 1;
       (
         globalThis as typeof globalThis & { __nativeMapPinBitmapContentChange?: () => void }
       ).__nativeMapPinBitmapContentChange = onBitmapContentChange;
@@ -864,6 +866,7 @@ describe("NativeMap over a fake MapLibre", () => {
       (views[1]?.props["onLayout"] as ((event: unknown) => void) | undefined)?.({
         nativeEvent: { layout: { width: 44, height: 96, x: 344, y: 56 } },
       });
+      await new Promise((resolve) => setTimeout(resolve, 60));
       emitNativeMapRegionIsChanging({
         latitude: 0,
         longitude: 0,
@@ -873,7 +876,6 @@ describe("NativeMap over a fake MapLibre", () => {
           [-10, -10],
         ],
       });
-      await Promise.resolve();
     });
     const edges =
       root?.container.queryAll(
@@ -1072,6 +1074,57 @@ describe("NativeMap over a fake MapLibre", () => {
       }
     });
     expect(getRenderedOutput()).not.toContain("Go to Alice");
+  });
+
+  test("moves edge chips with the camera without redrawing the pins on screen", async () => {
+    const moveCameraTo = (latitude: number) =>
+      act(async () =>
+        emitNativeMapRegionIsChanging({
+          latitude,
+          longitude: -0.12,
+          zoomLevel: 14,
+          visibleBounds: [
+            [-0.11, latitude + 0.005],
+            [-0.13, latitude - 0.005],
+          ],
+        }),
+      );
+    await renderNativeMap({
+      markers: [
+        createLiveMapMarkerFixture({ userId: "alice" }),
+        createLiveMapMarkerFixture({ longitude: -0.3, name: "Bob", userId: "bob" }),
+      ],
+    });
+    const views =
+      root?.container.queryAll(
+        (instance) => instance.type === "view" && typeof instance.props["onLayout"] === "function",
+      ) ?? [];
+    await act(async () => {
+      (views[0]?.props["onLayout"] as ((event: unknown) => void) | undefined)?.({
+        nativeEvent: { layout: { width: 400, height: 600, x: 0, y: 0 } },
+      });
+      (views[1]?.props["onLayout"] as ((event: unknown) => void) | undefined)?.({
+        nativeEvent: { layout: { width: 44, height: 96, x: 344, y: 56 } },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    await moveCameraTo(51.5);
+    const chip = () =>
+      JSON.stringify(
+        root?.container
+          .queryAll((instance) => instance.type === "pressable")
+          .find((instance) => instance.props["accessibilityLabel"] === "Go to Bob")
+          ?.toJSON(),
+      );
+    const before = chip();
+    expect(before).toBeDefined();
+    expect(getNativeMapMountedAnnotationIds()).not.toContain("bob");
+    mapPinRenders = 0;
+
+    await moveCameraTo(51.502);
+    expect(chip()).toBeDefined();
+    expect(chip()).not.toBe(before);
+    expect(mapPinRenders).toBe(0);
   });
 
   test("keeps a gliding pin on the map until the pin itself leaves the screen", async () => {
@@ -3017,6 +3070,26 @@ describe("NativeMap over a fake MapLibre", () => {
     expect(selectionHistory).toEqual(["alice", null, "alice", "bob", null, "bob"]);
   });
 
+  test("redraws an Android pin when its ring colours change, not when they are rebuilt", async () => {
+    testPlatform.OS = "android";
+    const withRing = (ringColors: string[]) => ({
+      markers: [createLiveMapMarkerFixture({ ringColors, userId: "alice" })],
+    });
+    const refreshes = () =>
+      getNativeMapAnnotationRefreshCalls().filter((id) => id === "alice").length;
+    await renderNativeMap(withRing(["#111111", "#222222"]));
+    await flushEffects();
+    const afterMount = refreshes();
+
+    await renderNativeMap(withRing(["#111111", "#222222"]));
+    await flushEffects();
+    expect(refreshes()).toBe(afterMount);
+
+    await renderNativeMap(withRing(["#111111", "#333333"]));
+    await flushEffects();
+    expect(refreshes()).toBeGreaterThan(afterMount);
+  });
+
   test("does not pass a controlled selected prop to annotations", async () => {
     const alice = createLiveMapMarkerFixture({ userId: "alice" });
 
@@ -3028,7 +3101,7 @@ describe("NativeMap over a fake MapLibre", () => {
     expect(getNativeMapAnnotationSelectedProp("alice")).toBeUndefined();
   });
 
-  test("redraws the Android self pin once its heading moves by five degrees", async () => {
+  test("redraws the Android self pin only when its shown heading changes", async () => {
     testPlatform.OS = "android";
     const self = createLiveMapMarkerFixture({
       initials: "ME",
@@ -3055,10 +3128,10 @@ describe("NativeMap over a fake MapLibre", () => {
     const refreshCountAfterMount = selfRefreshes();
     expect(refreshCountAfterMount).toBeGreaterThan(0);
 
-    await showHeading(11.5);
+    await showHeading(10);
     expect(selfRefreshes()).toBe(refreshCountAfterMount);
 
-    await showHeading(16);
+    await showHeading(15);
     expect(selfRefreshes()).toBeGreaterThan(refreshCountAfterMount);
   });
 

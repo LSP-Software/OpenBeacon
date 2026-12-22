@@ -1,5 +1,5 @@
 import { beforeEach, expect, mock, test } from "bun:test";
-import React, { act } from "react";
+import React, { act, useState } from "react";
 import { createRoot } from "test-renderer";
 import type { GroupHistoryItem } from "@openbeacon/client-core/groupHistory.ts";
 import { createReactNativeTestModule } from "./reactNativeTestModule.ts";
@@ -10,6 +10,8 @@ import { createReactNativeTestModule } from "./reactNativeTestModule.ts";
 
 let queryResult: { data: unknown; isPending: boolean };
 let isFocused = true;
+let historyRenders = 0;
+let pushLivePositions = () => {};
 let sessionUserId = "user-1";
 let routeGroupId = "group-1";
 let selectedTab: { value: string; onValueChange: (value: string) => void } | null = null;
@@ -43,7 +45,10 @@ mock.module("@tanstack/react-query", () => ({
     data: select && queryResult.data !== undefined ? select(queryResult.data) : queryResult.data,
   }),
   useQueryClient: () => queryClient,
-  useInfiniteQuery: () => historyResult,
+  useInfiniteQuery: () => {
+    historyRenders += 1;
+    return historyResult;
+  },
 }));
 mock.module("@react-navigation/native", () => ({ useIsFocused: () => isFocused }));
 mock.module("expo-router", () => ({
@@ -160,7 +165,11 @@ mock.module("../hooks/useUnseenGroupHistory.ts", () => ({
   }),
 }));
 mock.module("../hooks/useLiveTrackingPositions.ts", () => ({
-  useLiveTrackingPositions: () => ({ positions: [], status: { undecryptable: [] } }),
+  useLiveTrackingPositions: () => {
+    const [live, setLive] = useState({ positions: [], status: { undecryptable: [] } });
+    pushLivePositions = () => setLive({ positions: [], status: { undecryptable: [] } });
+    return live;
+  },
 }));
 mock.module("../components/groups/SettingsTab.tsx", () => ({ default: () => null }));
 
@@ -445,7 +454,8 @@ test("keeps history unread after a failed load, then marks only displayed activi
     isSuccess: true,
     isFetching: false,
   };
-  await act(async () => root.render(<GroupScreen />));
+  await act(async () => selectedTab?.onValueChange("members"));
+  await act(async () => selectedTab?.onValueChange("history"));
   expect(JSON.stringify(root.container.toJSON())).toContain("Sam renamed the group");
   expect(storedValues.get("groupHistory.seenAt.user-1.group-1")).toBe(displayedAt.getTime());
   await act(async () => root.unmount());
@@ -456,10 +466,28 @@ test("keeps history unread after a failed load, then marks only displayed activi
   );
   expect(storedValues.get("groupHistory.seenAt.user-1.group-2")).toBeUndefined();
   isFocused = false;
-  await act(async () => hidden.render(<HistoryTab groupId="group-2" active latestAt={null} />));
+  await act(async () =>
+    hidden.render(<HistoryTab key="unfocused" groupId="group-2" active latestAt={null} />),
+  );
   expect(storedValues.get("groupHistory.seenAt.user-1.group-2")).toBeUndefined();
   isFocused = true;
-  await act(async () => hidden.render(<HistoryTab groupId="group-2" active latestAt={null} />));
+  await act(async () =>
+    hidden.render(<HistoryTab key="focused" groupId="group-2" active latestAt={null} />),
+  );
   expect(storedValues.get("groupHistory.seenAt.user-1.group-2")).toBe(displayedAt.getTime());
   await act(async () => hidden.unmount());
+});
+
+test("new live positions leave the History tab alone", async () => {
+  const root = createRoot();
+  await act(async () => root.render(<GroupScreen />));
+  await act(async () => selectedTab?.onValueChange("history"));
+  const before = historyRenders;
+  const sceneBefore = selectedTab;
+
+  await act(async () => pushLivePositions());
+
+  expect(selectedTab).not.toBe(sceneBefore);
+  expect(historyRenders).toBe(before);
+  await act(async () => root.unmount());
 });

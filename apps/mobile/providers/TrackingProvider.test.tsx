@@ -635,4 +635,35 @@ describe("TrackingProvider", () => {
     await flushEffects();
     expect(flushCalls).toBe(2);
   });
+
+  test("starts from a remembered session, then ends it once if the server rejects it", async () => {
+    sessionState = { data: { user: { id: "user-1" } }, isPending: true };
+    await renderProvider();
+    await flushEffects();
+    expect(reconcileCalls).toEqual([{ startCapture: true, force: true }]);
+
+    sessionState = { data: { user: { id: "user-1" } }, isPending: false };
+    await act(async () => {
+      root?.render(<TrackingProvider service={trackingService}>{null}</TrackingProvider>);
+    });
+    expect(reconcileCalls).toHaveLength(1);
+    expect(revokeCalls).toBe(0);
+
+    sessionState = { data: null, isPending: false };
+    await act(async () => {
+      root?.render(<TrackingProvider service={trackingService}>{null}</TrackingProvider>);
+    });
+    await flushEffects();
+    expect(revokeInputs).toEqual([{ keepDeviceRegistration: true }]);
+    expect(sessionLossChecks).toBe(1);
+  });
+
+  test("does nothing while it isn't known whether anyone is signed in", async () => {
+    sessionState = { data: null, isPending: true };
+    await renderProvider();
+    await flushEffects();
+    expect(revokeCalls).toBe(0);
+    expect(sessionLossChecks).toBe(0);
+    expect(reconcileCalls).toEqual([]);
+  });
 });

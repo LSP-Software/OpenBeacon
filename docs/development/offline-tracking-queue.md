@@ -6,6 +6,12 @@ A group whose history setting is "Last location only" (the person's choice for t
 
 An upload starts only when the current fix was queued as a live-only row or a history point, or when a row other than a stay update is still waiting. A stay update waits for the next upload, which comes within 5 minutes while the phone is still, so a still phone uploads as often as before history filtering.
 
+## When the server can't be reached
+
+The uploader sends the queue 100 rows at a time. It stops at the first page that no upload got an answer for (no response, a timeout or a server error) and when the account's upload limit is reached. A page the server refuses as bad data, or refuses for one group, doesn't hold back the pages after it.
+
+After an unanswered upload, key check or session refresh, background upload cycles wait before trying any of the three again (`apps/mobile/lib/serverBackoff.ts`): 15 seconds, then 30, 60 and 120, and never longer than 120. Any answer from an upload or key check ends the wait, and so does a network change. The wait is kept in memory, so a restarted app tries straight away. These never wait: a queued crash alert, flight alert, or place arrival or departure, a sharing change that hasn't reached the server, a sharing alarm, a push wake-up, and anything the open app does. Rows that already failed also keep their own retry delay, up to 5 minutes.
+
 ## Storage limit
 
 The queue is bounded to 10 MiB (10,485,760 bytes) of disk space:

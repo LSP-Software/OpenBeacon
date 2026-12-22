@@ -413,17 +413,23 @@ export const createMapTrackingSession = (deps: MapTrackingDeps) => {
     }
   };
 
+  const applySharing = (
+    groupId: string,
+    sharing: readonly GroupDeviceSharingState[] | undefined,
+  ) => {
+    if (!sharing || JSON.stringify(sharing) === JSON.stringify(sharingByGroup.get(groupId))) return;
+    sharingByGroup.set(groupId, sharing);
+    refreshStatus();
+    notify();
+  };
+
   const loadLatest = async (groupId: string, runId: number) => {
     const seenAtRequest = snapshotGroup(groupId);
     const { points, sharing } = await withTimeout((signal) => deps.getLatest(groupId, signal));
     if (!isCurrent(groupId, runId)) {
       return [];
     }
-    if (sharing) {
-      sharingByGroup.set(groupId, sharing);
-      refreshStatus();
-      notify();
-    }
+    applySharing(groupId, sharing);
 
     dropRemovedDevices({
       activeDeviceIds: new Set(points.map(({ senderDeviceId }) => senderDeviceId)),
@@ -466,11 +472,7 @@ export const createMapTrackingSession = (deps: MapTrackingDeps) => {
     if (!isCurrent(groupId, runId)) {
       return;
     }
-    if (sharing) {
-      sharingByGroup.set(groupId, sharing);
-      refreshStatus();
-      notify();
-    }
+    applySharing(groupId, sharing);
 
     const nextCursor = responseCursor ?? maxCursor(points);
     if (!nextCursor) {

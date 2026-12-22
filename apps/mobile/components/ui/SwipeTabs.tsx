@@ -53,6 +53,8 @@ export const SwipeTabs = <T extends string>({
   const [visited, setVisited] = useState<Set<T>>(() => new Set([value]));
   const pageGap = 16;
   const [barWidth, setBarWidth] = useState(0);
+  const [sceneHeights, setSceneHeights] = useState<Partial<Record<T, number>>>({});
+  const [moving, setMoving] = useState(false);
   const activeIndex = getSwipeTabsIndex(tabs, value);
   const pageWidth = Math.max(containerWidth, 1);
 
@@ -107,6 +109,7 @@ export const SwipeTabs = <T extends string>({
   });
 
   const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setMoving(false);
     const offset = event.nativeEvent.contentOffset.x;
     const requestedValue = requestedValueRef.current;
 
@@ -136,6 +139,7 @@ export const SwipeTabs = <T extends string>({
     if (tabValue !== value) {
       const nextIndex = getSwipeTabsIndex(tabs, tabValue);
       requestedValueRef.current = tabValue;
+      setMoving(true);
 
       scrollViewRef.current?.scrollTo({
         x: nextIndex * pageWidth,
@@ -246,7 +250,9 @@ export const SwipeTabs = <T extends string>({
           bounces={false}
           decelerationRate="fast"
           directionalLockEnabled
+          style={{ height: moving ? undefined : sceneHeights[value] }}
           onScroll={handleScroll}
+          onScrollBeginDrag={() => setMoving(true)}
           onMomentumScrollEnd={handleMomentumScrollEnd}
           showsHorizontalScrollIndicator={false}
           scrollEventThrottle={16}
@@ -260,7 +266,20 @@ export const SwipeTabs = <T extends string>({
                 paddingRight: index === tabs.length - 1 ? 0 : pageGap / 2,
               }}
             >
-              {visited.has(tab.value) ? renderScene(tab.value) : <View />}
+              {visited.has(tab.value) ? (
+                <View
+                  onLayout={(event) => {
+                    const { height } = event.nativeEvent.layout;
+                    setSceneHeights((heights) =>
+                      heights[tab.value] === height ? heights : { ...heights, [tab.value]: height },
+                    );
+                  }}
+                >
+                  {renderScene(tab.value)}
+                </View>
+              ) : (
+                <View />
+              )}
             </View>
           ))}
         </Animated.ScrollView>

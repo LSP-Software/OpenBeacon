@@ -6,7 +6,6 @@ import {
   RadioIcon,
   TriangleAlertIcon,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useLiveSpeedLabel } from "../../hooks/useLiveSpeedLabel.ts";
 import { useUnits } from "../../hooks/useUnits.ts";
@@ -32,6 +31,7 @@ import { useRequestUpdate } from "../../hooks/useRequestUpdate.ts";
 import { DirectionsButton } from "./DirectionsButton.tsx";
 import { PersonDriveAlertsRow } from "./PersonDriveAlertsRow.tsx";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
+import { useRerenderAt } from "./useRerenderAt.ts";
 
 type PersonDevice = {
   battery: { charging: boolean; level: number | null } | null;
@@ -98,7 +98,8 @@ export const LiveMapPersonSheet = ({
     : null;
   const liveSpeed = useLiveSpeedLabel({ speed, timestamp });
   const speedLabel = isMultiDevice ? null : liveSpeed;
-  const [, setLiveEnded] = useState(0);
+  useRerenderAt(liveUntilMs ?? null);
+  useRerenderAt(timestamp === null ? null : locationStaleAt(timestamp));
   const isLive = !isMultiDevice && !isSelf && liveUntilMs !== undefined && Date.now() < liveUntilMs;
   const canRequestUpdate = onRequestUpdate !== undefined && !isSelf;
   const canGetDirections = destination !== undefined && !isSelf;
@@ -109,12 +110,6 @@ export const LiveMapPersonSheet = ({
     onRequestUpdate,
     phones: isMultiDevice ? "devices" : "phone",
   });
-
-  useEffect(() => {
-    if (liveUntilMs === undefined || liveUntilMs <= Date.now()) return;
-    const timer = setTimeout(() => setLiveEnded((ended) => ended + 1), liveUntilMs - Date.now());
-    return () => clearTimeout(timer);
-  }, [liveUntilMs]);
 
   return (
     <LiveMapBottomSheet
@@ -273,6 +268,7 @@ const CrashAlertBlock = ({ crash, name }: { crash: CrashIncident; name: string }
   const uses24HourClock = useUses24HourClock();
   const formatClock = (ms: number) => formatTimelineClock(ms, uses24HourClock);
   const crashAt = formatClock(crash.crash.time);
+  useRerenderAt(crash.sharingUntil);
   if (crash.ok) {
     return (
       <View

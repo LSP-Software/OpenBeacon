@@ -1,4 +1,4 @@
-import { Readable, Transform } from "node:stream";
+import { pipeline, Readable, Transform } from "node:stream";
 import {
   DeleteObjectCommand,
   HeadObjectCommand,
@@ -52,52 +52,76 @@ const copyFile = async ({
   key,
   sha256,
   size,
+  stallTimeoutMs,
   uploadClient,
   url,
 }: {
   bucket: string;
   client: S3Client;
   contentType: string;
-  fetchFile: (url: string) => Promise<Response>;
+  fetchFile: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
   key: string;
   sha256: string;
   size: number;
+  stallTimeoutMs: number;
   uploadClient: S3Client;
   url: string;
 }) => {
-  const response = await fetchFile(url);
-
-  if (!response.ok || !response.body) {
-    throw new Error(`Could not download ${url}: HTTP ${response.status}`);
-  }
-
+  const controller = new AbortController();
+  const startStallTimer = () =>
+    setTimeout(() => controller.abort(new Error(`Copying ${url} stalled`)), stallTimeoutMs);
+  let stallTimer = startStallTimer();
   const hasher = new Bun.CryptoHasher("sha256");
   let received = 0;
-  const body = Readable.from(response.body).pipe(
-    new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        hasher.update(chunk);
-        received += chunk.length;
-        if (received > size) {
-          callback(new Error(`${url} is larger than the speed limit pack manifest says`));
-          return;
-        }
-        callback(null, chunk);
-      },
-    }),
-  );
 
-  await uploadClient.send(
-    new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: body,
-      ContentLength: size,
-      ContentType: contentType,
-      CacheControl: "private, max-age=31536000, immutable",
-      Metadata: { sha256 },
-    }),
+  const result = await tryCatch(
+    (async () => {
+      const response = await fetchFile(url, { signal: controller.signal });
+
+      if (!response.ok || !response.body) {
+        throw new Error(`Could not download ${url}: HTTP ${response.status}`);
+      }
+
+      const body = pipeline(
+        Readable.from(response.body),
+        new Transform({
+          transform(chunk: Buffer, _encoding, callback) {
+            clearTimeout(stallTimer);
+            stallTimer = startStallTimer();
+            hasher.update(chunk);
+            received += chunk.length;
+            if (received > size) {
+              callback(new Error(`${url} is larger than the speed limit pack manifest says`));
+              return;
+            }
+            callback(null, chunk);
+          },
+        }),
+        (error) => {
+          if (error) controller.abort(error);
+        },
+      );
+
+      await uploadClient.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: body,
+          ContentLength: size,
+          ContentType: contentType,
+          CacheControl: "private, max-age=31536000, immutable",
+          Metadata: { sha256 },
+        }),
+        { abortSignal: controller.signal },
+      );
+    })(),
   );
+  clearTimeout(stallTimer);
+
+  if (result.error) {
+    controller.abort(result.error);
+    throw controller.signal.reason;
+  }
 
   if (received !== size || hasher.digest("hex") !== sha256) {
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
@@ -148,16 +172,28 @@ const deleteOrphans = async ({
 export const mirrorSpeedLimitPacks = async ({
   bucket,
   client,
-  fetchFile = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(3_600_000) }),
+  fetchFile = (url, init) =>
+    fetch(url, {
+      ...init,
+      signal: AbortSignal.any([
+        AbortSignal.timeout(3_600_000),
+        ...(init?.signal ? [init.signal] : []),
+      ]),
+    }),
   manifestUrl = SPEED_LIMIT_PACKS_MANIFEST_URL,
   now = Date.now,
+  stallTimeoutMs = 120_000,
   uploadClient,
 }: {
   bucket: string;
   client: S3Client;
-  fetchFile?: (url: string, init?: { redirect: RequestRedirect }) => Promise<Response>;
+  fetchFile?: (
+    url: string,
+    init?: { redirect?: RequestRedirect; signal?: AbortSignal },
+  ) => Promise<Response>;
   manifestUrl?: string;
   now?: () => number;
+  stallTimeoutMs?: number;
   uploadClient: S3Client;
 }) => {
   const response = await fetchFile(manifestUrl, { redirect: "error" });
@@ -228,6 +264,7 @@ export const mirrorSpeedLimitPacks = async ({
       bucket,
       client,
       fetchFile,
+      stallTimeoutMs,
       uploadClient,
       url: new URL(file.path, manifestUrl).toString(),
       ...file,

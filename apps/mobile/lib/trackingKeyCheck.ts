@@ -10,6 +10,7 @@ const KEY_STATE_FRESH_MS = 10 * 60 * 1000;
 let checkedMembership: string | null = null;
 let notedMembership: string | null = null;
 let staleGeneration = 0;
+let lastCheckIncomplete = false;
 
 type GroupMembers = { id: string; members: { id: string }[] }[];
 
@@ -35,10 +36,15 @@ const readStamped = (key: string) => {
   };
 };
 
+const incompleteCheck = (scope: string) => `incomplete ${scope}`;
+
 const isRecent = (elapsed: number, limitMs: number) => elapsed >= 0 && elapsed < limitMs;
 
 export const isTrackingKeyCheckDue = (scope: string) => {
   const check = readStamped(KEY_CHECK_KEY);
+  if (check?.value === incompleteCheck(scope)) {
+    return !isRecent(check.elapsed, KEY_CHECK_INTERVAL_MS);
+  }
   if (!check || check.value !== scope) return true;
   const keyState = readStamped(KEY_STATE_KEY);
   const interval =
@@ -59,17 +65,22 @@ export const noteTrackingKeyState = (keyState: string) => {
 export const getTrackingKeyCheckGeneration = () => staleGeneration;
 
 export const recordTrackingKeyCheck = ({
+  complete,
   generation,
   membership,
   scope,
 }: {
+  complete: boolean;
   generation: number;
   membership: string;
   scope: string;
 }) => {
   checkedMembership = membership;
   if (generation !== staleGeneration) return;
-  storage.set(KEY_CHECK_KEY, `${Date.now()} ${scope}`);
+  const retryNow = !complete && !lastCheckIncomplete;
+  lastCheckIncomplete = !complete;
+  if (retryNow) storage.remove(KEY_CHECK_KEY);
+  else storage.set(KEY_CHECK_KEY, `${Date.now()} ${complete ? scope : incompleteCheck(scope)}`);
 };
 
 export const hasMembershipChanged = (membership: string) =>
@@ -77,11 +88,13 @@ export const hasMembershipChanged = (membership: string) =>
 
 export const markTrackingKeysStale = () => {
   staleGeneration += 1;
+  lastCheckIncomplete = false;
   storage.remove(KEY_CHECK_KEY);
 };
 
 export const clearTrackingKeyCheck = () => {
   staleGeneration += 1;
+  lastCheckIncomplete = false;
   storage.remove(KEY_CHECK_KEY);
   storage.remove(KEY_STATE_KEY);
   storage.remove(CURSOR_GROUP_KEY);

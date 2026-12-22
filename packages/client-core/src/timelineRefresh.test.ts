@@ -81,7 +81,12 @@ const fakeServer = () => {
         senderUserId,
       });
     },
-    send: (streamId: string, time: number, latitude = 51.5) => {
+    send: (
+      streamId: string,
+      time: number,
+      latitude = 51.5,
+      stay: { pointId?: string; until: number } | null = null,
+    ) => {
       const stream = streams.get(streamId);
       const epochKey = stream ? epochKeys.get(stream.epochId) : undefined;
       if (!stream || !epochKey) throw new Error(`No stream ${streamId}`);
@@ -96,18 +101,22 @@ const fakeServer = () => {
           latitude,
           longitude: -0.12,
           speed: 2,
-          stayUntil: null,
+          stayUntil: stay?.until ?? null,
           time,
         }),
         senderDeviceId: stream.senderDeviceId,
       });
+      const pointId = stay?.pointId ?? String(nextPointId++);
+      const replaced = points.findIndex((point) => point.pointId === pointId);
+      if (replaced !== -1) points.splice(replaced, 1);
       points.push({
         capturedHour: Math.floor(time / HOUR_MS),
         ciphertext: sealed.ciphertext,
         nonce: sealed.nonce,
-        pointId: String(nextPointId++),
+        pointId,
         streamId,
       });
+      return pointId;
     },
     sendEvery: (streamId: string, from: number, to: number, stepMs: number) => {
       for (let time = from; time < to; time += stepMs) {
@@ -352,6 +361,69 @@ describe("refreshTimelineDay", () => {
     await expectSameAsFullLoad(server, next, at(8, 33));
   });
 
+  test("carries on from a first load, asking and decrypting only what changed since", async () => {
+    const server = startedServer();
+    const first = await loadTimelineDay({
+      day,
+      fetchRange: server.fetchRange,
+      groupId,
+      listEpochs: server.listEpochs,
+      now: at(8, 30),
+      unwrapEpoch: server.unwrapEpoch,
+      userIds,
+      yieldToUi,
+    });
+    server.send("10", at(8, 31));
+    server.resetCounts();
+    const before = decrypts;
+    const next = await refresh(server, first.held, at(8, 32));
+    expect(decrypts - before).toBe(1);
+    expect(server.counts()).toEqual({ epochLists: 0, ranges: 1, unwraps: 0 });
+    expect(server.ranges[0]?.fromHour).toBe(day.start / HOUR_MS + 8);
+    await expectSameAsFullLoad(server, next, at(8, 32));
+
+    server.send("20", at(5, 7));
+    server.resetCounts();
+    const late = await refresh(server, next.held, at(8, 33));
+    expect(server.ranges[0]?.fromHour).toBe(day.start / HOUR_MS + 5);
+    await expectSameAsFullLoad(server, late, at(8, 33));
+  });
+
+  test("a first load without an epoch's key opens its points once the key arrives", async () => {
+    const server = startedServer();
+    server.addEpoch("epoch-2", at(7));
+    server.addStream("13", "alice", "epoch-2");
+    server.sendEvery("13", at(7), at(8), 10 * MINUTE_MS);
+    const first = await fullLoad({ ...server, unwrapEpoch: async () => null });
+    const next = await refresh(server, { ...first.held, fetchedHour: at(8) / HOUR_MS }, at(8, 31));
+    expect(next.devices.map((device) => device.undecryptable)).toEqual([0, 0]);
+    await expectSameAsFullLoad(server, next, at(8, 31));
+  });
+
+  test("follows a stop that the phone keeps extending in place", async () => {
+    const server = startedServer();
+    const pointId = server.send("10", at(8, 31), 51.5, { until: at(8, 34) });
+    const first = await refresh(server, undefined, at(8, 35));
+    server.send("10", at(8, 31), 51.5, { pointId, until: at(8, 49) });
+    const before = decrypts;
+    const next = await refresh(server, first.held, at(8, 50));
+    expect(decrypts - before).toBe(1);
+    await expectSameAsFullLoad(server, next, at(8, 50));
+  });
+
+  test("picks up a stop closed at the end of its hour after that hour was last loaded", async () => {
+    const server = startedServer();
+    const pointId = server.send("10", at(8, 31), 51.5, { until: at(8, 36) });
+    const first = await refresh(server, undefined, at(9, 1));
+    server.send("10", at(8, 31), 51.5, { pointId, until: at(9) });
+    server.send("10", at(9), 51.5, { until: at(9, 2) });
+    const next = await refresh(server, first.held, at(9, 3));
+    await expectSameAsFullLoad(server, next, at(9, 3));
+    server.resetCounts();
+    await refresh(server, next.held, at(9, 4));
+    expect(server.ranges[0]?.fromHour).toBe(day.start / HOUR_MS + 9);
+  });
+
   test("without hour counts, fetches the whole day again but decrypts only new points", async () => {
     const server = startedServer();
     server.addStream("12", "alice", "epoch-1", "rev-1", "alice-tablet");
@@ -433,7 +505,7 @@ describe("refreshTimelineDay", () => {
     const sealedIn = (held: Held) =>
       [...held.streams.values()]
         .flatMap(({ hours }) => [...hours.values()].flat())
-        .filter((point) => "sealed" in point && point.sealed !== null).length;
+        .filter((point) => point.sealed !== null).length;
     const sealedBefore = sealedIn(first.held);
     server.resetCounts();
     const next = await refresh(server, first.held, at(8, 31));

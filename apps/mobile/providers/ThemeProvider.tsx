@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import type React from "react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { vars } from "nativewind";
 import { Platform, useColorScheme, View } from "react-native";
 import { getPalette, paletteCssVariables } from "../lib/palette.ts";
@@ -36,34 +36,33 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const appTheme = resolveThemePreference(appThemePreference, systemColorScheme);
   const mapTheme = resolveThemePreference(mapThemePreference, systemColorScheme);
 
-  const setAppThemePreference = (themePreference: ThemePreference) => {
-    setStoredAppThemePreference(themePreference);
-    setAppThemePreferenceState(themePreference);
-  };
-
-  const setMapThemePreference = (themePreference: ThemePreference) => {
-    setStoredMapThemePreference(themePreference);
-    setMapThemePreferenceState(themePreference);
-  };
+  const value = useMemo(
+    () => ({
+      appThemePreference,
+      mapThemePreference,
+      appTheme,
+      mapTheme,
+      setAppThemePreference: (themePreference: ThemePreference) => {
+        setStoredAppThemePreference(themePreference);
+        setAppThemePreferenceState(themePreference);
+      },
+      setMapThemePreference: (themePreference: ThemePreference) => {
+        setStoredMapThemePreference(themePreference);
+        setMapThemePreferenceState(themePreference);
+      },
+    }),
+    [appThemePreference, mapThemePreference, appTheme, mapTheme],
+  );
+  const paletteStyle = useMemo(
+    () =>
+      vars(paletteCssVariables(getPalette(Platform.OS === "ios" ? "ios" : "android", appTheme))),
+    [appTheme],
+  );
 
   return (
-    <ThemeContext.Provider
-      value={{
-        appThemePreference,
-        mapThemePreference,
-        appTheme,
-        mapTheme,
-        setAppThemePreference,
-        setMapThemePreference,
-      }}
-    >
+    <ThemeContext.Provider value={value}>
       <StatusBar style={appTheme === "dark" ? "light" : "dark"} />
-      <View
-        className={`flex-1 ${appTheme === "dark" ? "dark" : ""}`}
-        style={vars(
-          paletteCssVariables(getPalette(Platform.OS === "ios" ? "ios" : "android", appTheme)),
-        )}
-      >
+      <View className={`flex-1 ${appTheme === "dark" ? "dark" : ""}`} style={paletteStyle}>
         {children}
       </View>
     </ThemeContext.Provider>

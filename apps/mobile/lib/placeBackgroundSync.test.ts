@@ -215,7 +215,7 @@ beforeEach(() => {
   listCalls = 0;
   failNotices = false;
   detectedGroups = null;
-  provisionedKeys = [];
+  provisionedKeys = [{ epochId: "epoch-1", groupId: "friends", senderDeviceId: "device-1" }];
   imageCatchUpGate = null;
   groupListCalls = 0;
 });
@@ -411,6 +411,52 @@ describe("applyPlaceUpdates", () => {
     detectedGroups = [];
     await applyPlaceUpdates({ updates: summary(1), round: { userId: "user-1", number: 1 } });
     expect(listCalls).toBe(2);
+  });
+
+  test("a phone that isn't sharing refreshes the screen once per change and never arms detection", async () => {
+    provisionedKeys = [];
+    for (const [detected, accepts] of [
+      [null, false],
+      [[], true],
+    ] as const) {
+      storageValues.clear();
+      invalidated.length = 0;
+      detectedGroups = detected && [...detected];
+      nativeAccepts = accepts;
+      for (const revision of [1, 1, 1, 2, 2]) {
+        await applyPlaceUpdates({
+          updates: summary(revision),
+          round: { userId: "user-1", number: 1 },
+        });
+      }
+      expect(listCalls).toBe(0);
+      expect(nativePlaces).toEqual([]);
+      expect(notices).toEqual([]);
+      expect(invalidated).toEqual([
+        ["groupPlaces", "family"],
+        ["groupPlaces", "family"],
+      ]);
+    }
+  });
+
+  test("arms detection once a phone that wasn't sharing starts to, even if places haven't changed", async () => {
+    provisionedKeys = [];
+    await applyPlaceUpdates({ updates: summary(1), round: { userId: "user-1", number: 1 } });
+    provisionedKeys = [{ epochId: "epoch-1", groupId: "family", senderDeviceId: "device-1" }];
+    detectedGroups = [];
+    await applyPlaceUpdates({ updates: summary(1), round: { userId: "user-1", number: 1 } });
+    expect(nativePlaces.map(({ groupId }) => groupId)).toEqual(["family"]);
+  });
+
+  test("updates places changed while the phone held no keys once it shares again", async () => {
+    detectedGroups = ["family"];
+    await applyPlaceUpdates({ updates: summary(1), round: { userId: "user-1", number: 1 } });
+    provisionedKeys = [];
+    await applyPlaceUpdates({ updates: summary(2), round: { userId: "user-1", number: 1 } });
+    nativePlaces.length = 0;
+    provisionedKeys = [{ epochId: "epoch-1", groupId: "family", senderDeviceId: "device-1" }];
+    await applyPlaceUpdates({ updates: summary(2), round: { userId: "user-1", number: 1 } });
+    expect(nativePlaces.map(({ groupId }) => groupId)).toEqual(["family"]);
   });
 
   test("reloads a group's places after this phone couldn't apply a change to them", async () => {

@@ -58,6 +58,10 @@ mock.module("@openbeacon/client-core/timelineLoad.ts", () => ({
     downloads += 1;
     return { devices: [], joinStart: null };
   },
+  refreshTimelineDay: async () => {
+    downloads += 1;
+    return { devices: [], joinStart: null };
+  },
 }));
 mock.module("@openbeacon/client-core/timeline.ts", () => ({
   buildTimeline: ({ pausedDeviceIds }: { pausedDeviceIds: ReadonlySet<string> }) => {

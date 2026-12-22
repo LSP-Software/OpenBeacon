@@ -12,6 +12,7 @@ const checkedAtKey = "speedLimits.checkedAt";
 const regionAtKey = "speedLimits.regionAt";
 const waitingForWifiKey = "speedLimits.waitingForWifi";
 const attemptsKey = "speedLimits.attempts";
+const checkedRegionKey = "speedLimits.checkedRegion";
 const boundariesFile = () => new File(Paths.document, "speed-limit-boundaries.json");
 
 export const speedLimitPackBudgetMb = 500;
@@ -32,12 +33,15 @@ export const refreshSpeedLimitData = async () => {
       regionAt: storage.getNumber(regionAtKey) ?? 0,
       waitingForWifi: storage.getBoolean(waitingForWifiKey) ?? false,
       attempts: storage.getNumber(attemptsKey) ?? 0,
+      checkedRegion: storage.getString(checkedRegionKey) ?? null,
     }),
-    writeState: ({ checkedAt, regionAt, waitingForWifi, attempts }) => {
+    writeState: ({ checkedAt, regionAt, waitingForWifi, attempts, checkedRegion }) => {
       storage.set(checkedAtKey, checkedAt);
       storage.set(regionAtKey, regionAt);
       storage.set(waitingForWifiKey, waitingForWifi);
       storage.set(attemptsKey, attempts);
+      if (checkedRegion === null) storage.remove(checkedRegionKey);
+      else storage.set(checkedRegionKey, checkedRegion);
     },
     readBoundaries: async () => {
       const file = boundariesFile();
@@ -71,6 +75,7 @@ export const deleteSpeedLimitData = async () => {
   storage.remove(regionAtKey);
   storage.remove(waitingForWifiKey);
   storage.remove(attemptsKey);
+  storage.remove(checkedRegionKey);
   const file = boundariesFile();
   if (file.exists) file.delete();
   if (Platform.OS === "android") await OpenBeaconTracking.deleteSpeedLimitPacks();

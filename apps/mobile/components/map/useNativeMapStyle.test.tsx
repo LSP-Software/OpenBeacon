@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, jest, mock, test } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "test-renderer";
 
@@ -15,7 +15,8 @@ const firstSignedPmtilesUrl = {
   archiveId: "archive-1" as string | null,
   url: "https://tiles.example/map.pmtiles?X-Amz-Signature=one",
 };
-let signedPmtilesUrl = firstSignedPmtilesUrl;
+let signedPmtilesUrl: typeof firstSignedPmtilesUrl | undefined = firstSignedPmtilesUrl;
+let lastMapSource: { archiveId: string | null; sourceUrl: string } | null = null;
 
 mock.module("@maplibre/maplibre-react-native", () => ({
   LogManager: {
@@ -67,7 +68,7 @@ mock.module("../../lib/api.ts", () => ({
 mock.module("../../lib/mapCache.ts", () => ({
   clearCachedMapTiles: async () => {},
   prepareMapCache: async () => {},
-  readLastMapSource: () => null,
+  readLastMapSource: () => lastMapSource,
   saveLastMapSource: () => {},
 }));
 mock.module("@openbeacon/client-core/protomaps-style.ts", () => ({
@@ -114,6 +115,8 @@ afterEach(async () => {
   screens.clear();
   mapTheme = "light";
   signedPmtilesUrl = firstSignedPmtilesUrl;
+  lastMapSource = null;
+  jest.useRealTimers();
 });
 
 test("a new tile source remounts the map instead of swapping its style", async () => {
@@ -127,6 +130,26 @@ test("a new tile source remounts the map instead of swapping its style", async (
 
   expect(screens.get("live")?.pmtilesUrl).not.toBe(initial?.pmtilesUrl);
   expect(screens.get("live")?.mapRevision).toBeGreaterThan(initial?.mapRevision ?? 0);
+});
+
+test("a server that never answers shows the saved map after three seconds", async () => {
+  jest.useFakeTimers();
+  signedPmtilesUrl = undefined;
+  lastMapSource = { archiveId: "archive-1", sourceUrl: "pmtiles://https://tiles.example/saved" };
+  const root = await mountScreen("live");
+  roots.push(root);
+
+  await act(async () => jest.advanceTimersByTime(2_999));
+  expect(screens.get("live")?.mapStyle).toBeNull();
+
+  await act(async () => jest.advanceTimersByTime(1));
+  expect(screens.get("live")?.pmtilesUrl).toBe(lastMapSource.sourceUrl);
+  const savedRevision = screens.get("live")?.mapRevision ?? 0;
+
+  signedPmtilesUrl = firstSignedPmtilesUrl;
+  await act(async () => root.render(<Screen name="live" />));
+  expect(screens.get("live")?.pmtilesUrl).not.toBe(lastMapSource.sourceUrl);
+  expect(screens.get("live")?.mapRevision).toBeGreaterThan(savedRevision);
 });
 
 test("changing the map theme restyles the layers without replacing the style", async () => {

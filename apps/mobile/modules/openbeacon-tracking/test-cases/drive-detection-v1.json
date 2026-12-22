@@ -333,6 +333,58 @@
       "drives": [
         { "start": 61, "end": 280, "distance": 3385, "checkedDistance": 2985, "topSpeed": 15.75 }
       ]
+    },
+    {
+      "name": "drops an unconfirmed candidate after 90 seconds of rough fixes",
+      "steps": [
+        { "move": { "speed": 0, "every": 30, "count": 2 } },
+        { "move": { "speed": 8, "every": 10, "count": 1 } },
+        { "move": { "speed": 0, "every": 1, "count": 89, "accuracy": 50 } },
+        { "expect": { "fast": true, "recording": false } },
+        { "move": { "speed": 0, "every": 1, "count": 1, "accuracy": 50 } },
+        { "expect": { "fast": false, "recording": false } }
+      ],
+      "drives": []
+    },
+    {
+      "name": "drops an unconfirmed candidate after 90 seconds of fixes too inaccurate to use",
+      "steps": [
+        { "move": { "speed": 0, "every": 30, "count": 2 } },
+        { "move": { "speed": 8, "every": 10, "count": 1 } },
+        { "move": { "speed": 0, "every": 1, "count": 89, "accuracy": 150 } },
+        { "expect": { "fast": true, "recording": false } },
+        { "move": { "speed": 0, "every": 1, "count": 1, "accuracy": 150 } },
+        { "expect": { "fast": false, "recording": false } }
+      ],
+      "drives": []
+    },
+    {
+      "name": "confirms a battery saver drive with a minute of rough fixes in between",
+      "steps": [
+        { "move": { "speed": 0, "every": 30, "count": 2 } },
+        { "move": { "speed": 15, "every": 20, "count": 1, "batterySaver": true } },
+        { "move": { "speed": 4, "every": 20, "count": 3, "accuracy": 50, "batterySaver": true } },
+        { "move": { "speed": 15, "every": 20, "count": 2, "batterySaver": true } },
+        { "expect": { "fast": false, "recording": true } },
+        { "move": { "speed": 15, "every": 20, "count": 15, "batterySaver": true } },
+        { "move": { "speed": 0, "every": 20, "count": 15, "batterySaver": true } },
+        { "expect": { "fast": false, "recording": false } }
+      ],
+      "drives": [
+        { "start": 80, "end": 480, "distance": 5340, "checkedDistance": 0, "topSpeed": 15 }
+      ]
+    },
+    {
+      "name": "confirms a drive from fixes a minute apart",
+      "steps": [
+        { "move": { "speed": 0, "every": 30, "count": 2 } },
+        { "move": { "speed": 15, "every": 60, "count": 3, "batterySaver": true } },
+        { "expect": { "fast": false, "recording": true } },
+        { "interrupt": true }
+      ],
+      "drives": [
+        { "start": 120, "end": 240, "distance": 1800, "checkedDistance": 0, "topSpeed": 15 }
+      ]
     }
   ]
 }

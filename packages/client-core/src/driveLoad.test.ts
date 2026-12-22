@@ -131,6 +131,30 @@ describe("loading a Group's Drives", () => {
     expect(drives.map(({ record: read }) => read)).toEqual([null, null, null]);
   });
 
+  test("lets the UI run between batches of decrypted Drives, but not for cached ones", async () => {
+    const cache = createDriveCache();
+    const drives = Array.from({ length: 25 }, (_, index) =>
+      listed(record(index.toString(16).padStart(32, "0"))),
+    );
+    let yields = 0;
+    const load = () =>
+      loadGroupDrives({
+        cache,
+        epochKeyFor,
+        fetchDrives: server([drives]).fetchDrives,
+        groupId,
+        ...range,
+        yieldToUi: async () => {
+          yields += 1;
+        },
+      });
+
+    expect((await load()).every(({ record: read }) => read !== null)).toBe(true);
+    expect(yields).toBe(2);
+    await load();
+    expect(yields).toBe(2);
+  });
+
   test("drops cached Drives that are no longer listed and shows a passenger mark", async () => {
     const cache = createDriveCache();
     const kept = record("f".repeat(32));

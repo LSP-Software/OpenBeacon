@@ -250,7 +250,7 @@ const Join = () => {
       <KeyboardFormScrollView contentContainerClassName="px-4 pb-8 pt-4">
         {(form) => (
           <View ref={form.ref} onLayout={form.onLayout} className="gap-4">
-            {isPending ? (
+            {isPending && !session ? (
               <Text>Loading...</Text>
             ) : !session ? (
               <>

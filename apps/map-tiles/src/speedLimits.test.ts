@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { createServer } from "node:net";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -15,7 +16,8 @@ import {
   SPEED_LIMIT_PACKS_MANIFEST_KEY,
   type SpeedLimitPackManifest,
 } from "@openbeacon/map-tiles";
-import { mirrorSpeedLimitPacks } from "./speedLimits.ts";
+import { mirrorSpeedLimitPacks, scheduleSpeedLimitMirror } from "./speedLimits.ts";
+import { createStorageClients } from "./storage.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const manifestUrl = "https://speed-limits.example.org/manifest.json";
@@ -401,4 +403,123 @@ describe("mirrorSpeedLimitPacks", () => {
     }
     expect(bucket.log).toEqual([]);
   });
+});
+
+describe("a copy that breaks part-way", () => {
+  const packSize = 4 * 1024 * 1024;
+  const pack = Buffer.alloc(packSize, 7);
+
+  const startServers = async (breakDownload: "drop" | "reset" | "stall") => {
+    let healthy = false;
+    let packRequests = 0;
+    const source = createServer((socket) => {
+      socket.on("error", () => {});
+      socket.once("data", () => {
+        packRequests += 1;
+        socket.write(`HTTP/1.1 200 OK\r\nContent-Length: ${packSize}\r\n\r\n`);
+        if (healthy) {
+          socket.end(pack);
+          return;
+        }
+        socket.write(pack.subarray(0, packSize / 4));
+        if (breakDownload === "stall") return;
+        setTimeout(() => {
+          if (breakDownload === "reset") socket.resetAndDestroy();
+          else socket.destroy();
+        }, 50);
+      });
+    });
+    await new Promise<void>((resolve) => source.listen(0, "127.0.0.1", resolve));
+    const address = source.address();
+    if (!address || typeof address === "string") throw new Error("missing source port");
+
+    const uploaded = new Map<string, number>();
+    const storage = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      idleTimeout: 255,
+      fetch: async (request) => {
+        const { pathname, searchParams } = new URL(request.url);
+        if (request.method === "PUT") {
+          uploaded.set(pathname.replace("/maps/", ""), (await request.arrayBuffer()).byteLength);
+          return new Response("", { headers: { etag: '"x"' } });
+        }
+        if (searchParams.has("list-type")) {
+          return new Response(
+            "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>",
+          );
+        }
+        return new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
+      },
+    });
+    const { client, partClient } = createStorageClients({
+      MAP_S3_ACCESS_KEY: "secret",
+      MAP_S3_ACCESS_KEY_ID: "key",
+      MAP_S3_ENDPOINT: `http://127.0.0.1:${storage.port}`,
+      MAP_S3_FORCE_PATH_STYLE: true,
+      MAP_S3_REGION: "us-east-1",
+    });
+    const hash = new Bun.CryptoHasher("sha256").update(pack).digest("hex");
+    const manifest = {
+      ...january.manifest,
+      boundaries: { path: "boundaries.json", sha256: hash, size: packSize },
+      regions: january.manifest.regions
+        .slice(0, 1)
+        .map((region) => ({ ...region, sha256: hash, size: packSize })),
+    };
+    return {
+      mirror: () =>
+        mirrorSpeedLimitPacks({
+          bucket: "maps",
+          client,
+          fetchFile: async (url, init) =>
+            url === manifestUrl
+              ? Response.json(manifest)
+              : fetch(`http://127.0.0.1:${address.port}/`, init),
+          manifestUrl,
+          stallTimeoutMs: 500,
+          uploadClient: partClient,
+        }),
+      packRequests: () => packRequests,
+      recover: () => {
+        healthy = true;
+      },
+      stop: async () => {
+        client.destroy();
+        partClient.destroy();
+        source.close();
+        await storage.stop(true);
+      },
+      uploaded,
+    };
+  };
+
+  for (const breakDownload of ["drop", "reset", "stall"] as const) {
+    test(`${breakDownload}: fails, then the next scheduled run finishes the mirror`, async () => {
+      const servers = await startServers(breakDownload);
+      const errors = spyOn(console, "error").mockImplementation(() => {});
+      const logs = spyOn(console, "log").mockImplementation(() => {});
+      const stop = scheduleSpeedLimitMirror({ intervalMs: 20, mirror: servers.mirror });
+
+      const waitFor = async (done: () => boolean) => {
+        const deadline = Date.now() + 8_000;
+        while (!done() && Date.now() < deadline) await Bun.sleep(10);
+        return done();
+      };
+      const failed = await waitFor(() => errors.mock.calls.length > 0);
+      servers.recover();
+      const finished = await waitFor(() => logs.mock.calls.length > 0);
+      stop();
+      const messages = errors.mock.calls.flat().map(String);
+      errors.mockRestore();
+      logs.mockRestore();
+      await servers.stop();
+
+      expect(failed).toBe(true);
+      if (breakDownload === "stall") expect(messages[0]).toContain("stalled");
+      expect(finished).toBe(true);
+      expect(servers.packRequests()).toBeGreaterThan(2);
+      expect(servers.uploaded.get(SPEED_LIMIT_PACKS_MANIFEST_KEY)).toBeGreaterThan(0);
+    }, 20_000);
+  }
 });

@@ -71,7 +71,13 @@ const rig = ({
   position = london as { latitude: number; longitude: number } | null,
   cachedBoundaries = null as string | null,
   installed = [] as { regionId: string; sha256: string }[],
-  state = { checkedAt: 0, regionAt: 0, waitingForWifi: false, attempts: 0 },
+  state = {
+    checkedAt: 0,
+    regionAt: 0,
+    waitingForWifi: false,
+    attempts: 0,
+    checkedRegion: null as string | null,
+  },
   now = 10 * day,
   served = signed() as ReturnType<typeof signed> | null,
   servedBoundaries = boundariesText,
@@ -175,7 +181,13 @@ describe("refreshSpeedLimitPacks", () => {
       onWifi: false,
       cachedBoundaries: boundariesText,
       installed,
-      state: { checkedAt: 10 * day - 60_000, regionAt: 0, waitingForWifi: false, attempts: 0 },
+      state: {
+        checkedAt: 10 * day - 60_000,
+        regionAt: 0,
+        waitingForWifi: false,
+        attempts: 0,
+        checkedRegion: null,
+      },
     });
     await refreshSpeedLimitPacks(offline.deps);
     const online = rig({
@@ -196,6 +208,7 @@ describe("refreshSpeedLimitPacks", () => {
         regionAt: 10 * day - 29 * 60 * 1000,
         waitingForWifi: false,
         attempts: 0,
+        checkedRegion: null,
       },
     });
     await refreshSpeedLimitPacks(deps);
@@ -225,6 +238,7 @@ describe("refreshSpeedLimitPacks", () => {
       regionAt: 10 * day,
       waitingForWifi: false,
       attempts: 1,
+      checkedRegion: "europe/great-britain",
     });
   });
 
@@ -253,6 +267,7 @@ describe("refreshSpeedLimitPacks", () => {
         regionAt: 0,
         waitingForWifi: false,
         attempts: 0,
+        checkedRegion: null,
       },
     });
     await refreshSpeedLimitPacks(next.deps);
@@ -263,7 +278,13 @@ describe("refreshSpeedLimitPacks", () => {
     const { deps, downloads } = rig({
       cachedBoundaries: boundariesText,
       installed: [{ regionId: "europe/great-britain", sha256: "c".repeat(64) }],
-      state: { checkedAt: 9 * day, regionAt: 0, waitingForWifi: false, attempts: 0 },
+      state: {
+        checkedAt: 9 * day,
+        regionAt: 0,
+        waitingForWifi: false,
+        attempts: 0,
+        checkedRegion: null,
+      },
     });
     await refreshSpeedLimitPacks(deps);
     expect(downloads).toEqual([expect.objectContaining({ sha256: "a".repeat(64) })]);
@@ -276,8 +297,62 @@ describe("refreshSpeedLimitPacks", () => {
     expect(saved.state.checkedAt).toBe(10 * day);
   });
 
+  test("asks once a day while the server has no pack for the region, and at once in a new region", async () => {
+    let state = {
+      checkedAt: 0,
+      regionAt: 0,
+      waitingForWifi: false,
+      attempts: 0,
+      checkedRegion: null as string | null,
+    };
+    let now = 10 * day;
+    const checks: number[] = [];
+    const jersey = { latitude: 49.2, longitude: -2.1 };
+    const run = async (position: { latitude: number; longitude: number }) => {
+      const next = rig({
+        cachedBoundaries: boundariesText,
+        position,
+        served: { ...signed(), regions: [] },
+        state,
+        now,
+      });
+      await refreshSpeedLimitPacks(next.deps);
+      if (next.calls.includes("sign")) checks.push((now - 10 * day) / hour);
+      state = next.saved.state;
+      now += 30 * 60 * 1000;
+    };
+    for (let round = 0; round < 60; round += 1) await run(london);
+    await run(jersey);
+    await run(jersey);
+    expect(checks).toEqual([0, 24, 30]);
+  });
+
+  test("asks once a day when the server has no packs at all", async () => {
+    let state = {
+      checkedAt: 0,
+      regionAt: 0,
+      waitingForWifi: false,
+      attempts: 0,
+      checkedRegion: null as string | null,
+    };
+    let checks = 0;
+    for (let round = 0; round < 96; round += 1) {
+      const next = rig({ served: null, state, now: 10 * day + round * 30 * 60 * 1000 });
+      await refreshSpeedLimitPacks(next.deps);
+      checks += next.calls.filter((call) => call === "sign").length;
+      state = next.saved.state;
+    }
+    expect(checks).toBe(2);
+  });
+
   test("a download that never lands is retried after an hour, then two, doubling up to a day", async () => {
-    let state = { checkedAt: 0, regionAt: 0, waitingForWifi: false, attempts: 0 };
+    let state = {
+      checkedAt: 0,
+      regionAt: 0,
+      waitingForWifi: false,
+      attempts: 0,
+      checkedRegion: null as string | null,
+    };
     let now = 10 * day;
     const tries: number[] = [];
     for (let round = 0; round < 7 * 48; round += 1) {
@@ -294,7 +369,13 @@ describe("refreshSpeedLimitPacks", () => {
     const { deps, saved } = rig({
       cachedBoundaries: boundariesText,
       installed: [{ regionId: "europe/great-britain", sha256: "a".repeat(64) }],
-      state: { checkedAt: 9 * day, regionAt: 0, waitingForWifi: false, attempts: 4 },
+      state: {
+        checkedAt: 9 * day,
+        regionAt: 0,
+        waitingForWifi: false,
+        attempts: 4,
+        checkedRegion: null,
+      },
     });
     await refreshSpeedLimitPacks(deps);
     expect(saved.state.attempts).toBe(0);
@@ -304,7 +385,7 @@ describe("refreshSpeedLimitPacks", () => {
     const first = rig({ servedBoundaries: "{}" });
     await refreshSpeedLimitPacks(first.deps);
     expect(first.saved.state).toEqual(
-      expect.objectContaining({ checkedAt: 10 * day, attempts: 1 }),
+      expect.objectContaining({ checkedAt: 10 * day, attempts: 1, checkedRegion: null }),
     );
 
     const soon = rig({

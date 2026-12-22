@@ -9,6 +9,7 @@ import {
   placeTransitionSchema,
 } from "@openbeacon/schemas";
 import { tryCatch } from "@openbeacon/shared";
+import { TRPCClientError } from "@trpc/client";
 import type {
   CiphertextQueueItem,
   QueuedDrive,
@@ -34,6 +35,7 @@ import {
   refuseStartedRounds,
   startAccountRound,
 } from "./accountSession.ts";
+import { clearServerBackoff, isServerBackoffActive, noteServerFailure } from "./serverBackoff.ts";
 import { refreshSessionIfDue } from "./sessionRefresh.ts";
 import {
   cancelDeviceKeyRegistrations,
@@ -285,6 +287,7 @@ const reconcileTrackingKeysInternal = async ({
       trpcClient.groupMembership.list.query(),
       tryCatch(ensureDeviceKeyRegistration({ checkOwner: force })),
     ]);
+    clearServerBackoff();
     if (!isCurrent()) return false;
     if (getErrorCode(device.error) === "UNAUTHORIZED") throw device.error;
     if (device.data) rememberCursorGroup(getOwner(device.data.userId), groups);
@@ -315,13 +318,12 @@ const reconcileTrackingKeysInternal = async ({
     if (device.data && isCurrent()) {
       const backfills = results.flatMap((result) => result.slice(1));
       recordCleanBackfill({ backfills, check: backfillCheck, userId: device.data.userId });
-      if (backfillCheck?.completed !== false && results.flat().every(({ error }) => !error)) {
-        recordTrackingKeyCheck({
-          generation,
-          membership,
-          scope: getKeyCheckScope(device.data.userId, false),
-        });
-      }
+      recordTrackingKeyCheck({
+        complete: backfillCheck?.completed !== false && results.flat().every(({ error }) => !error),
+        generation,
+        membership,
+        scope: getKeyCheckScope(device.data.userId, false),
+      });
     }
     return changed;
   }
@@ -362,6 +364,7 @@ const reconcileTrackingKeysInternal = async ({
     ensureDeviceKeyRegistration({ checkOwner: force }),
     trpcClient.groupMembership.list.query(),
   ]);
+  clearServerBackoff();
   if (!isCurrent()) return false;
   if (await isPending()) {
     if (trackingModule.isCaptureRunning()) await trackingModule.stopCapture();
@@ -529,14 +532,13 @@ const reconcileTrackingKeysInternal = async ({
   if (backfillCheck) {
     recordCleanBackfill({ backfills, check: backfillCheck, userId: deviceKeyContext.userId });
   }
-  if (
-    isCurrent() &&
-    preserveGroupIds.size === 0 &&
-    !rotationFailed &&
-    backfillCheck?.completed !== false &&
-    backfills.every(({ error }) => !error)
-  ) {
+  if (isCurrent()) {
     recordTrackingKeyCheck({
+      complete:
+        preserveGroupIds.size === 0 &&
+        !rotationFailed &&
+        backfillCheck?.completed !== false &&
+        backfills.every(({ error }) => !error),
       generation,
       membership,
       scope: getKeyCheckScope(deviceKeyContext.userId, true),
@@ -639,6 +641,12 @@ const getErrorCode = (error: unknown) => {
 
   return error.data.code;
 };
+
+const isServerUnreachable = (error: unknown) =>
+  error instanceof TRPCClientError &&
+  [null, "INTERNAL_SERVER_ERROR", "BAD_GATEWAY", "SERVICE_UNAVAILABLE", "GATEWAY_TIMEOUT"].includes(
+    getErrorCode(error),
+  );
 
 const getQueueError = (error: unknown) => {
   const code = getErrorCode(error) ?? "UNKNOWN";
@@ -752,6 +760,17 @@ const placeUploadFields = (
     : {}),
 });
 
+const noteUploadAnswer = ({ page }: PlaceRound, error: unknown) => {
+  if (isServerUnreachable(error)) {
+    page.unanswered = true;
+    if (!page.answered) noteServerFailure();
+    return;
+  }
+  page.answered = true;
+  page.limited ||= getErrorCode(error) === "TOO_MANY_REQUESTS";
+  clearServerBackoff();
+};
+
 const settlePlaceResponse = async (
   trackingModule: NonNullable<Awaited<ReturnType<typeof loadTrackingModule>>>,
   round: PlaceRound,
@@ -810,6 +829,7 @@ const uploadPlaceTransitionsAlone = async (
       accountRequest(round.account, signal),
     ),
   );
+  if (!signal.aborted) noteUploadAnswer(round, result.error);
   if (!result.error) {
     await settlePlaceResponse(trackingModule, round, result.data, drives);
     return;
@@ -880,6 +900,7 @@ const uploadClaimedItems = async (
     await trackingModule.requeueCiphertexts(ids, "UPLOAD_CANCELLED");
     throw new Error("Tracking upload cancelled");
   }
+  noteUploadAnswer(round, uploadResult.error);
   if (
     uploadResult.error &&
     getErrorCode(uploadResult.error) === "BAD_REQUEST" &&
@@ -1035,6 +1056,7 @@ type PlaceRound = {
   } | null;
   deviceId: string;
   drives: Map<string, QueuedDrive[]>;
+  page: { answered: boolean; limited: boolean; unanswered: boolean };
   retryAlone: Map<string, QueuedPlaceTransition[]>;
   retryDrivesAlone: Map<string, QueuedDrive[]>;
   transitions: Map<string, QueuedPlaceTransition[]>;
@@ -1055,6 +1077,7 @@ const startPlaceRound = async (
       cursor: null,
       deviceId: "",
       drives: new Map(),
+      page: { answered: false, limited: false, unanswered: false },
       retryAlone: new Map(),
       retryDrivesAlone: new Map(),
       transitions: new Map(),
@@ -1111,6 +1134,7 @@ const startPlaceRound = async (
       : null,
     deviceId: device.deviceId,
     drives,
+    page: { answered: false, limited: false, unanswered: false },
     retryAlone: new Map(),
     retryDrivesAlone: new Map(),
     transitions,
@@ -1162,12 +1186,14 @@ const flushPendingTrackingPointsInternal = async (
     for (const item of pendingItems) {
       itemsByGroup.set(item.groupId, [...(itemsByGroup.get(item.groupId) ?? []), item]);
     }
+    round.page = { answered: false, limited: false, unanswered: false };
     const results = await Promise.allSettled(
       Array.from(itemsByGroup.values()).map((items) =>
         flushGroup(trackingModule, owner, items, signal, round),
       ),
     );
     failed ||= results.some((result) => result.status === "rejected");
+    if (round.page.limited || (round.page.unanswered && !round.page.answered)) break;
     if (pending.length < 100) break;
     afterId = pending[pending.length - 1]?.id ?? afterId;
   }
@@ -1242,7 +1268,7 @@ export const flushPendingTrackingPoints = (force = false): Promise<void> => {
 
 export const flushForegroundTrackingPoints = async (force = false) => {
   if (!force && (await loadTrackingModule())?.isCaptureRunning()) return;
-  await refreshSessionIfDue();
+  if (force || !isServerBackoffActive()) await refreshSessionIfDue();
   await flushPendingTrackingPoints(force);
 };
 
@@ -1294,8 +1320,10 @@ const pollPlaceUpdates = ({ onlyWhenDue = false }: { onlyWhenDue?: boolean } = {
     if (!upload) return;
     const uploaded = await upload;
     if (uploaded.error) throw uploaded.error;
+    clearServerBackoff();
     if (trackingPaused || !isRoundCurrent(account)) return;
     const response = uploaded.data;
+    if ("keyState" in response && response.keyState) noteTrackingKeyState(response.keyState);
     await applyPlaceUpdates({
       updates: {
         places: response.places,
@@ -1322,8 +1350,22 @@ export const syncGroupNotices = async () => {
 
 export type UploadReason = "upload" | "sharing" | "parked" | "push";
 
+const hasUrgentUploads = async () => {
+  const trackingModule = await loadTrackingModule();
+  const device = await getRegisteredDeviceKey();
+  if (!trackingModule || !device) return false;
+  if (hasPendingSharingChange(device.userId)) return true;
+  const queued = await Promise.all([
+    tryCatch(trackingModule.listQueuedCrashAlerts()),
+    tryCatch(trackingModule.listQueuedFlightAlerts()),
+    tryCatch(trackingModule.listPlaceTransitions(getOwner(device.userId))),
+  ]);
+  return queued.some(({ data, error }) => Boolean(error) || (data?.length ?? 0) > 0);
+};
+
 const syncBackgroundTrackingInternal = async (reason: UploadReason) => {
-  await refreshSessionIfDue();
+  const backingOff = isServerBackoffActive();
+  if (!backingOff && (await refreshSessionIfDue()) === "unreachable") noteServerFailure();
   if (getApiCompatibility()) {
     await refreshApiCompatibilityInBackground();
     if (!getApiCompatibility()) await dismissNotice("compatibility");
@@ -1346,10 +1388,17 @@ const syncBackgroundTrackingInternal = async (reason: UploadReason) => {
     const device = await getRegisteredDeviceKey();
     if (!device || !hasLocallyPausedSharing(device.userId)) await tryCatch(syncSharingPreference());
   }
-  const reconciliation = await tryCatch(
-    reconcileTrackingKeys({ startCapture: true, onlyIfRunning: true }),
-  );
-  if (getErrorCode(reconciliation.error) === "UNAUTHORIZED") return;
+  if (backingOff && reason === "upload") {
+    if (!(await hasUrgentUploads())) return;
+    const device = await getRegisteredDeviceKey();
+    if (device && hasPendingSharingChange(device.userId)) await tryCatch(syncSharingPreference());
+  } else {
+    const reconciliation = await tryCatch(
+      reconcileTrackingKeys({ startCapture: true, onlyIfRunning: true }),
+    );
+    if (getErrorCode(reconciliation.error) === "UNAUTHORIZED") return;
+    if (isServerUnreachable(reconciliation.error)) noteServerFailure();
+  }
   uploadRejectedKeys = false;
   const result = await tryCatch(flushPendingTrackingPoints());
   if (getApiCompatibility()) {
@@ -1509,6 +1558,7 @@ export const deleteQueuedTrackingPoints = async ({
 };
 
 export const resumeTracking = () => {
+  clearServerBackoff();
   trackingPaused = false;
   lastCleanBackfills.clear();
   lastAccountSyncAt = 0;

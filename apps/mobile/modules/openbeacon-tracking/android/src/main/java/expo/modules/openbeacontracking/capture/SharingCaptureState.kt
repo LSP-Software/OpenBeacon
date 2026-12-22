@@ -1,5 +1,7 @@
 package expo.modules.openbeacontracking.capture
 
+import kotlin.math.abs
+
 data class SharingCaptureState(
   val revisionPrefix: String = "",
   val paused: Boolean = false,
@@ -18,6 +20,12 @@ data class SharingCaptureState(
     return (0..1).all { revision.getOrElse(it) { 0L } >= previous.getOrElse(it) { 0L } }
   }
 
+  fun isSameAs(other: SharingCaptureState): Boolean =
+    revisionPrefix == other.revisionPrefix &&
+      paused == other.paused &&
+      isSameTime(pausedUntil, other.pausedUntil) &&
+      isSameTime(resumeAfter.takeIf { it > 0L }, other.resumeAfter.takeIf { it > 0L })
+
   fun confirmedRevision(replacing: String): String = revisionPrefix.ifEmpty { replacing }
 
   fun canReplace(
@@ -28,6 +36,13 @@ data class SharingCaptureState(
       (isAtLeastAsRecentAs(current) && isAtLeastAsRecentAs(SharingCaptureState(revisionPrefix = confirmedRevision)))
 
   companion object {
+    const val CLOCK_TOLERANCE_MS = 5_000L
+
+    private fun isSameTime(
+      first: Long?,
+      second: Long?,
+    ): Boolean = if (first == null || second == null) first == second else abs(first - second) < CLOCK_TOLERANCE_MS
+
     fun confirmedRevision(
       stored: String?,
       current: SharingCaptureState,

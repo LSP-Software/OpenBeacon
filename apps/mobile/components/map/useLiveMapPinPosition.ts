@@ -24,7 +24,6 @@ export const useLiveMapPinPosition = ({
   const gliding = useSharedValue<{
     base: { latitude: number; longitude: number };
     glides: LiveMapPinGlide[];
-    zoom: number;
   } | null>(null);
   const frame = useFrameCallback(
     useCallback(() => {
@@ -33,9 +32,9 @@ export const useLiveMapPinPosition = ({
       if (!current) return;
       const shown = liveMapPinGlideOffsetPosition({ ...current, nowMs: Date.now() });
       const [longitude, latitude] = position.value;
-      if (liveMapPinPixelsBetween({ latitude, longitude }, shown, current.zoom) < 0.5) return;
+      if (liveMapPinPixelsBetween({ latitude, longitude }, shown, getZoom()) < 0.5) return;
       position.value = [shown.longitude, shown.latitude];
-    }, [gliding, position]),
+    }, [getZoom, gliding, position]),
     false,
   );
   const pinKey = `${deviceIds.join(",")}:${base.latitude}:${base.longitude}`;
@@ -56,7 +55,6 @@ export const useLiveMapPinPosition = ({
     gliding.value = {
       base: { latitude: base.latitude, longitude: base.longitude },
       glides: pinGlides,
-      zoom: getZoom(),
     };
     frame.setActive(true);
     const timer = setTimeout(settle, endsAtMs - Date.now());

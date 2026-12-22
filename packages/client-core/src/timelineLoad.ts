@@ -163,6 +163,7 @@ export const loadTimelineDay = async ({
   fetchRange,
   groupId,
   listEpochs,
+  now = Date.now(),
   onPersonReady,
   onProgress,
   signal,
@@ -175,6 +176,7 @@ export const loadTimelineDay = async ({
   fetchRange: FetchRange;
   groupId: string;
   listEpochs: ListEpochs;
+  now?: number;
   onPersonReady?: (ready: {
     devices: TimelineDeviceData[];
     joinStart: number | null;
@@ -185,7 +187,7 @@ export const loadTimelineDay = async ({
   unwrapEpoch: UnwrapEpoch;
   userIds: readonly string[];
   yieldToUi: () => Promise<void>;
-}): Promise<{ devices: TimelineDeviceData[]; joinStart: number | null }> => {
+}): Promise<{ devices: TimelineDeviceData[]; held: TimelineDayHeld; joinStart: number | null }> => {
   const stopIfCancelled = () => {
     if (signal?.aborted) throw new Error("Timeline load cancelled.");
   };
@@ -228,6 +230,7 @@ export const loadTimelineDay = async ({
   onProgress?.(progress.map((person) => ({ ...person })));
 
   const ready: TimelineDeviceData[] = [];
+  const opened = new Map<SealedPoint, TimelinePoint | null>();
   for (const person of progress) {
     const points = byPerson.get(person.userId) ?? [];
     const devices = new Map<string, TimelineDeviceData>();
@@ -247,6 +250,7 @@ export const loadTimelineDay = async ({
         const decrypted = epochKey
           ? decryptTimelinePoint({ epochKey, groupId, point, stream })
           : null;
+        if (epochKey) opened.set(point, decrypted);
         if (decrypted) device.points.push(decrypted);
         else device.undecryptable += 1;
       }
@@ -266,11 +270,40 @@ export const loadTimelineDay = async ({
   }
 
   stopIfCancelled();
-  return { devices: ready, joinStart };
+  const heldStreams = new Map<string, { hours: Map<number, HeldPoint[]>; stream: RangeStream }>();
+  for (const point of encrypted) {
+    const stream = streams.get(point.streamId);
+    if (!stream) continue;
+    const entry = heldStreams.get(stream.id) ?? { hours: new Map(), stream };
+    heldStreams.set(stream.id, entry);
+    const points = entry.hours.get(point.capturedHour) ?? [];
+    entry.hours.set(point.capturedHour, points);
+    points.push({
+      nonce: point.nonce,
+      opened: opened.get(point) ?? null,
+      pointId: point.pointId,
+      sealed: wanted.has(stream.senderUserId) && !opened.has(point) ? point : null,
+    });
+  }
+  return {
+    devices: ready,
+    held: {
+      dayKey: day.key,
+      epochKeys,
+      fetchedHour: Math.floor(now / HOUR_MS),
+      joinStart,
+      streams: heldStreams,
+    },
+    joinStart,
+  };
 };
 
-type HeldPoint =
-  TimelinePoint | { capturedHour: number; pointId: string; sealed: SealedPoint | null };
+type HeldPoint = {
+  nonce: string;
+  opened: TimelinePoint | null;
+  pointId: string;
+  sealed: SealedPoint | null;
+};
 type HeldHour = readonly HeldPoint[];
 type HeldStreams = ReadonlyMap<
   string,
@@ -290,18 +323,22 @@ const firstChangedHour = ({
   fromHour,
   held,
   serverHours,
+  toHour,
 }: {
   dayFromHour: number;
   fromHour: number;
   held: HeldStreams;
   serverHours: ServerHours;
+  toHour: number;
 }) => {
   const deviceKey = (userId: string, deviceId: string) => JSON.stringify([userId, deviceId]);
   const counts = new Map<string, { count: number; hour: number }>();
   const heldLookback = new Map<string, { count: number; hour: number }>();
+  const lastHeldHour = new Map<string, number>();
   for (const { hours, stream } of held.values()) {
     const device = deviceKey(stream.senderUserId, stream.senderDeviceId);
     for (const [hour, points] of hours) {
+      lastHeldHour.set(device, Math.max(lastHeldHour.get(device) ?? hour, hour));
       if (hour < dayFromHour) {
         const current = heldLookback.get(device);
         if (current && current.hour > hour) continue;
@@ -319,7 +356,11 @@ const firstChangedHour = ({
   let changed = fromHour;
   for (const { hours, senderDeviceId, senderUserId } of serverHours) {
     const device = deviceKey(senderUserId, senderDeviceId);
+    const lastHour = lastHeldHour.get(device);
     for (const { count, hour } of hours) {
+      if (lastHour !== undefined && hour > lastHour && hour < toHour) {
+        changed = Math.min(changed, Math.max(lastHour, dayFromHour));
+      }
       if (hour < dayFromHour) {
         if (hour >= (serverLookback.get(device)?.hour ?? -Infinity)) {
           serverLookback.set(device, { count, hour });
@@ -381,6 +422,7 @@ export const refreshTimelineDay = async ({
           fromHour: Math.min(Math.max(held.fetchedHour, dayWindow.fromHour), dayWindow.toHour),
           held: held.streams,
           serverHours,
+          toHour: dayWindow.toHour,
         })
       : dayWindow.fromHour;
   const whole = fromHour === dayWindow.fromHour;
@@ -410,12 +452,13 @@ export const refreshTimelineDay = async ({
     return copy;
   };
   const byPointId = new Map<HeldHour, Map<string, HeldPoint>>();
-  const heldPoint = (streamId: string, hour: number, pointId: string) => {
-    const points = held?.streams.get(streamId)?.hours.get(hour);
+  const heldPoint = ({ capturedHour, nonce, pointId, streamId }: SealedPoint) => {
+    const points = held?.streams.get(streamId)?.hours.get(capturedHour);
     if (!points) return undefined;
     const found = byPointId.get(points) ?? new Map(points.map((point) => [point.pointId, point]));
     byPointId.set(points, found);
-    return found.get(pointId);
+    const point = found.get(pointId);
+    return point?.nonce === nonce ? point : undefined;
   };
   if (held && !whole) {
     for (const [streamId, { hours, stream }] of held.streams) {
@@ -429,8 +472,9 @@ export const refreshTimelineDay = async ({
     const entry = streams.get(stream.id) ?? { hours: new Map(), stream };
     streams.set(stream.id, entry);
     writableHour(entry.hours, point.capturedHour).push(
-      heldPoint(stream.id, point.capturedHour, point.pointId) ?? {
-        capturedHour: point.capturedHour,
+      heldPoint(point) ?? {
+        nonce: point.nonce,
+        opened: null,
         pointId: point.pointId,
         sealed: wanted.has(stream.senderUserId) ? point : null,
       },
@@ -448,7 +492,7 @@ export const refreshTimelineDay = async ({
   for (const { hours, stream } of streams.values()) {
     for (const [hour, points] of hours) {
       points.forEach((point, position) => {
-        if ("sealed" in point && point.sealed) {
+        if (point.sealed) {
           toOpen.push({ hour, hours, position, sealed: point.sealed, stream });
         }
       });
@@ -480,12 +524,12 @@ export const refreshTimelineDay = async ({
     )) {
       const epochKey = epochKeys.get(stream.epochId);
       if (!epochKey) continue;
-      writableHour(hours, hour)[position] = decryptTimelinePoint({
-        epochKey,
-        groupId,
-        point: sealed,
-        stream,
-      }) ?? { capturedHour: hour, pointId: sealed.pointId, sealed: null };
+      writableHour(hours, hour)[position] = {
+        nonce: sealed.nonce,
+        opened: decryptTimelinePoint({ epochKey, groupId, point: sealed, stream }),
+        pointId: sealed.pointId,
+        sealed: null,
+      };
     }
     await yieldToUi();
   }
@@ -503,7 +547,7 @@ export const refreshTimelineDay = async ({
     devices.set(stream.senderDeviceId, device);
     for (const points of hours.values()) {
       for (const point of points) {
-        if ("time" in point) device.points.push(point);
+        if (point.opened) device.points.push(point.opened);
         else device.undecryptable += 1;
       }
     }
