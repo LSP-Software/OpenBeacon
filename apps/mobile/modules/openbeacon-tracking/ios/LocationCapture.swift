@@ -298,7 +298,8 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
       forcedRefresh: refreshGeneration != nil,
       lowPowerMode: TrackingRuntime.isLowPowerMode(),
       confirmingPlace: TrackingRuntime.places.isConfirming(nowMillis: fixMs),
-      flying: flight
+      flying: flight,
+      coarseLocation: TrackingRuntime.locked { precision.isCoarse }
     )
     let precise = TrackingRuntime.locked {
       currentIntervalMs = max(decision.intervalMs, Self.minIntervalMs)

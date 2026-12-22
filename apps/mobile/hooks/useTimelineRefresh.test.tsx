@@ -29,6 +29,7 @@ let points: RangePage["points"] = [];
 let historyShare: Days["senders"][number]["historyShare"] = "MAXIMUM";
 let ranges: RangeInput[] = [];
 let daysFail = false;
+let rangeFails = false;
 
 const streams = ["user-1", "user-2"].map((senderUserId) => ({
   epochId: "epoch-1",
@@ -98,6 +99,7 @@ const historyDays = async (): Promise<Days> => {
 
 const historyRange = async (input: RangeInput): Promise<RangePage> => {
   ranges.push(input);
+  if (rangeFails) throw new Error("offline");
   return {
     cursor: null,
     hasMore: false,
@@ -207,6 +209,7 @@ beforeEach(() => {
   points = [];
   historyShare = "MAXIMUM";
   daysFail = false;
+  rangeFails = false;
   setSystemTime(new Date(at(9, 30)));
   for (let hour = 6; hour <= 9; hour += 1) {
     send("1", at(hour, 5));
@@ -297,4 +300,17 @@ test("a new history-sharing choice loads the day again from nothing", async () =
   expect(ranges.at(-1)?.fromHour).toBe(Math.floor(dayStart / HOUR_MS));
   expect(pointCounts()).toEqual([2, 2]);
   await screen.close();
+});
+
+test("a new history-sharing choice hides the old route even when the day can't be loaded again", async () => {
+  send("1", at(9));
+  send("2", at(9));
+  const timeline = await openTimeline();
+  expect(seen.at(-1)).not.toBeNull();
+  historyShare = "LAST_LOCATION";
+  rangeFails = true;
+  await timeline.poll();
+  await settle();
+  expect(seen.at(-1)).toBeNull();
+  await timeline.close();
 });

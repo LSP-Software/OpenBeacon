@@ -114,13 +114,16 @@ struct LocationPrecisionState {
   static let coarseAfterMs: Int64 = 180_000
 
   private var neededAt: Int64?
+  private(set) var isCoarse = false
 
   mutating func isNeeded(_ needed: Bool, now: Int64) -> Bool {
     guard !needed, let since = neededAt, now >= since else {
       neededAt = now
+      isCoarse = false
       return true
     }
-    return now - since < Self.coarseAfterMs
+    isCoarse = now - since >= Self.coarseAfterMs
+    return !isCoarse
   }
 }
 
@@ -158,7 +161,8 @@ enum CaptureSamplingPolicy {
     forcedRefresh: Bool = false,
     lowPowerMode: Bool = false,
     confirmingPlace: Bool = false,
-    flying: Bool = false
+    flying: Bool = false,
+    coarseLocation: Bool = false
   ) -> (shouldQueue: Bool, intervalMs: Int64, forceUpload: Bool, uploadIntervalMs: Int64, needsPreciseLocation: Bool) {
     let batterySaver = battery.powerSaveMode || (battery.levelKnown && battery.level <= lowBatteryLevel && !battery.charging)
     let trustedSpeed: Double? = (accuracyMeters.map { $0 <= maxSpeedAccuracyMeters } ?? false) ? speedMetersPerSecond : nil
@@ -177,7 +181,8 @@ enum CaptureSamplingPolicy {
     let shouldQueue: Bool = {
       if forcedRefresh { return true }
       guard let distance = distanceFromLastQueuedMeters, let elapsed = timeSinceLastQueuedMs else { return true }
-      return elapsed >= maxStationarySkipMs || moving || distance >= stationaryDistanceMeters
+      let movedMeters = coarseLocation ? distance - (accuracyMeters ?? 0) : distance
+      return elapsed >= maxStationarySkipMs || moving || movedMeters >= stationaryDistanceMeters
     }()
 
     let nextUploadIntervalMs: Int64 = {

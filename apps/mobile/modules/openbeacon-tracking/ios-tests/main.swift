@@ -345,6 +345,7 @@ check(CaptureSamplingPolicy.evaluate(battery: battery, speedMetersPerSecond: 0, 
 var precision = LocationPrecisionState()
 check(precision.isNeeded(false, now: 1_000_000), "location starts precise")
 check(precision.isNeeded(false, now: 1_179_999) && !precision.isNeeded(false, now: 1_180_000), "location turns coarse after three still minutes")
+check(precision.isCoarse, "location is known to be coarse")
 check(precision.isNeeded(true, now: 1_200_000) && precision.isNeeded(false, now: 1_230_000), "moving turns precise location back on and a short stop keeps it on")
 check(precision.isNeeded(false, now: 500_000) && !precision.isNeeded(false, now: 680_000), "a clock moved back restarts the still time")
 
@@ -353,6 +354,11 @@ let wasFlying = resetFlight.isFlying(nowMillis: 1_030_000)
 resetFlight.reset()
 check(wasFlying && !resetFlight.isFlying(nowMillis: 1_030_000), "resetting the flight detector ends the flight")
 
+let coarseJump = { (distance: Double, coarse: Bool) in
+  CaptureSamplingPolicy.evaluate(battery: battery, speedMetersPerSecond: nil, accuracyMeters: 65, distanceFromLastQueuedMeters: distance, timeSinceLastQueuedMs: 30_000, coarseLocation: coarse)
+}
+check(!coarseJump(40, true).shouldQueue && coarseJump(40, true).needsPreciseLocation, "a coarse jump within its accuracy asks for precise location instead of moving the pin")
+check(coarseJump(90, true).shouldQueue && coarseJump(40, false).shouldQueue, "a coarse jump beyond its accuracy still moves the pin")
 let coarseWalkOut = PlaceDwellDetector()
 _ = placeFix(coarseWalkOut, 0, 0, 65, nil)
 let coarseOutside = decide(battery, nil, 65, 190, 30_000)

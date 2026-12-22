@@ -120,6 +120,7 @@ export const useTimelineDay = ({
           serverHours: serverDays.data?.devices ?? null,
         });
       }
+      setPartial(null);
       return loadTimelineDay({
         ...load,
         onPersonReady: ({ devices, joinStart }) => {
