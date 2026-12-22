@@ -16,6 +16,7 @@ let sharingData: {
 };
 const changes: Parameters<typeof changeLocationSharing>[0][] = [];
 let syncs = 0;
+let resumedElsewhere = false;
 let fetched: typeof sharingData | null = null;
 let synced: typeof sharingData | null = null;
 const loadedListeners = new Set<(state: typeof sharingData) => void>();
@@ -91,6 +92,8 @@ mock.module("../../lib/locationSharing.ts", () => ({
     syncs += 1;
     const state = synced ?? sharingData;
     for (const listener of loadedListeners) listener(state);
+    await Promise.resolve();
+    if (resumedElsewhere) locallyPaused = false;
     return state;
   },
 }));
@@ -128,6 +131,7 @@ beforeEach(() => {
   permissionSettingsOpened = 0;
   changes.length = 0;
   syncs = 0;
+  resumedElsewhere = false;
   fetched = null;
   synced = null;
 });
@@ -234,6 +238,17 @@ test("syncs when the first poll disagrees with the loaded sharing state", async 
     "Your location sharing is paused",
   );
   expect(syncs).toBe(1);
+});
+
+test("clears once a resume from another device has lifted this device's own pause", async () => {
+  locallyPaused = true;
+  sharingData = { account: preference(false), device: preference(true), paused: true };
+  expect(await render({ paused: true, revisionPrefix: "s0.1:" })).toContain("sharing is paused");
+  resumedElsewhere = true;
+  synced = { account: preference(false), device: preference(false), paused: false };
+  sharingData = synced;
+  await render({ paused: false, revisionPrefix: "s0.2:" });
+  expect(JSON.stringify(root?.container.toJSON())).not.toContain("paused");
 });
 
 test("doesn't sync when the first poll agrees with the loaded sharing state", async () => {

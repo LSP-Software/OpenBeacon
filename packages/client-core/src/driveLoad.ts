@@ -6,6 +6,7 @@ type DrivesPage = RouterOutputs["groupTracking"]["drives"];
 const HOUR_MS = 3_600_000;
 const RECENT_HOURS = 12;
 const FULL_REFRESH_MS = 15 * 60_000;
+const DRIVES_PER_YIELD = 10;
 
 export type LoadedDrive = Omit<DrivesPage["drives"][number], "ciphertext" | "nonce"> & {
   groupId: string;
@@ -67,6 +68,7 @@ export const loadGroupDrives = async ({
   fromHour,
   groupId,
   toHour,
+  yieldToUi = () => new Promise((resolve) => setTimeout(resolve, 0)),
 }: {
   cache: ReturnType<typeof createDriveCache>;
   epochKeyFor: (epochId: string) => Promise<EpochKeyMaterial | null>;
@@ -74,6 +76,7 @@ export const loadGroupDrives = async ({
   fromHour: number;
   groupId: string;
   toHour: number;
+  yieldToUi?: () => Promise<void>;
 }) => {
   const listed: DrivesPage["drives"] = [];
   let cursor: DrivesPage["cursor"] = null;
@@ -92,6 +95,7 @@ export const loadGroupDrives = async ({
 
   const keys = new Map<string, EpochKeyMaterial | null>();
   const loaded: Array<LoadedDrive & { nonce: string }> = [];
+  let opened = 0;
   for (const { ciphertext, ...drive } of listed) {
     const cached = cache.find(groupId, drive);
     if (
@@ -107,6 +111,8 @@ export const loadGroupDrives = async ({
     const epochKey = keys.get(drive.epochId);
     let record: DriveRecord | null = null;
     if (epochKey) {
+      if (opened > 0 && opened % DRIVES_PER_YIELD === 0) await yieldToUi();
+      opened += 1;
       try {
         record = openDriveRecord({
           epochId: drive.epochId,

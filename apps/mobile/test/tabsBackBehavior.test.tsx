@@ -9,6 +9,10 @@ import { createRoot } from "test-renderer";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 let tabsProps: { backBehavior?: "history" | "none" | "initialRoute" } | null = null;
+let session: { data: { user: { id: string } } | null; isPending: boolean } = {
+  data: { user: { id: "user-1" } },
+  isPending: false,
+};
 const triggers: string[] = [];
 const passthrough = ({ children }: { children?: React.ReactNode }) => children ?? null;
 const NativeTabs = Object.assign(
@@ -57,7 +61,7 @@ mock.module("../lib/api.ts", () => ({
   },
 }));
 mock.module("../lib/auth-client.ts", () => ({
-  authClient: { useSession: () => ({ data: { user: { id: "user-1" } }, isPending: false }) },
+  authClient: { useSession: () => session },
 }));
 mock.module("../lib/groupColorSync.ts", () => ({ groupColorSyncQueryOptions: () => ({}) }));
 mock.module("../lib/imageKeySelfCheck.ts", () => ({ checkImageKeys: async () => false }));
@@ -104,4 +108,17 @@ test("Back from a group opened from the map returns to the groups list, then the
   const onGroups = tabStep(onMap, jumpTo("groups"));
   const back = tabStep(onGroups, CommonActions.goBack());
   expect(back.routes[back.index]?.name).toBe("map");
+});
+
+test("the tabs wait only while no session is remembered", async () => {
+  const root = createRoot();
+  tabsProps = null;
+  session = { data: null, isPending: true };
+  await act(async () => root.render(<TabsLayout />));
+  expect(tabsProps).toBeNull();
+
+  session = { data: { user: { id: "user-1" } }, isPending: true };
+  await act(async () => root.render(<TabsLayout />));
+  expect(tabsProps).not.toBeNull();
+  await act(async () => root.unmount());
 });

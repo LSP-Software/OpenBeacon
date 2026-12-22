@@ -26,7 +26,7 @@ final class KeychainItem {
     cleanupLock.lock()
     defer { cleanupLock.unlock() }
     if leftoversRemoved { return }
-    if !UserDefaults.standard.bool(forKey: installedKey) {
+    if !UserDefaults.standard.bool(forKey: installedKey) && !TrackingDatabase.exists() {
       let status = SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary)
       guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
       UserDefaults.standard.set(true, forKey: installedKey)

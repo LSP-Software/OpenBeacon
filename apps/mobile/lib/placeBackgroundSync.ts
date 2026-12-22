@@ -243,6 +243,7 @@ const readNativeGroups = async (userId: string) => {
     .filter(({ senderDeviceId }) => senderDeviceId === device.deviceId);
   return {
     detected: groupIds ? new Set(groupIds) : null,
+    holdsKeys: keys.length > 0,
     epochOf: (groupId: string) =>
       keys
         .filter((key) => key.groupId === groupId)
@@ -327,14 +328,15 @@ export const applyPlaceUpdates = async ({
   const detectedGroups = nativeGroups?.detected ?? null;
   for (const summary of updates.places ?? []) {
     const revisionKey = storageKey(userId, "revision", summary.groupId);
-    if (
-      storage.getNumber(revisionKey) !== summary.revision ||
-      (detectedGroups !== null && !detectedGroups.has(summary.groupId))
-    ) {
-      const synced = await tryCatch(
-        syncGroupPlaces({ groupId: summary.groupId, groups, quietPlaceIds: [], round, userId }),
-      );
-      if (synced.data) {
+    const revised = storage.getNumber(revisionKey) !== summary.revision;
+    const detects = nativeGroups?.holdsKeys !== false;
+    if (revised || (detects && detectedGroups !== null && !detectedGroups.has(summary.groupId))) {
+      const synced = detects
+        ? await tryCatch(
+            syncGroupPlaces({ groupId: summary.groupId, groups, quietPlaceIds: [], round, userId }),
+          )
+        : null;
+      if (!detects || synced?.data) {
         storage.set(revisionKey, summary.revision);
         await queryClient.invalidateQueries({ queryKey: groupPlacesQueryKey(summary.groupId) });
       }

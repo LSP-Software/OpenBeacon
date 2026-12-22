@@ -2070,6 +2070,51 @@ describe("createMapTrackingSession poll overlap", () => {
 });
 
 describe("paused map devices", () => {
+  test("tells listeners about sharing when it first loads and when it changes, not on every poll", async () => {
+    let paused = false;
+    const latest = point({
+      createdAt: new Date("2026-11-12T10:00:00Z"),
+      id: "phone",
+      senderDeviceId: "phone",
+      senderUserId: "alex",
+    });
+    const sharing = () => [
+      { deviceId: "phone", userId: "alex", paused, revisionPrefix: paused ? "s0.1:" : "" },
+    ];
+    const { session, setNow, settle } = createSession({
+      getLatest: async () => ({ points: [latest], sharing: sharing() }),
+      poll: async () => ({ points: [], sharing: sharing() }),
+    });
+    let notifications = 0;
+    const seen: (boolean | undefined)[] = [];
+    session.subscribe(() => {
+      notifications += 1;
+      seen.push(session.getStatus().sharing?.[0]?.paused);
+    });
+    const tickAt = async (now: number) => {
+      setNow(now);
+      await session.tick();
+    };
+
+    session.setActive(true);
+    await settle();
+    expect(seen).toContain(false);
+    expect(session.getStatus().groups).toEqual({ "group-1": "loaded" });
+
+    notifications = 0;
+    await tickAt(5_000);
+    await tickAt(10_000);
+    await tickAt(6 * 60_000);
+    expect(notifications).toBe(0);
+
+    paused = true;
+    await tickAt(6 * 60_000 + 5_000);
+    expect(notifications).toBe(1);
+    expect(session.getStatus().sharing?.[0]?.paused).toBe(true);
+    expect(session.getLivePositions()).toEqual([]);
+    session.destroy();
+  });
+
   test("removes cached tablet pins on an empty poll and rejects older sharing snapshots", async () => {
     const old = point({
       createdAt: new Date("2026-11-12T10:00:00Z"),

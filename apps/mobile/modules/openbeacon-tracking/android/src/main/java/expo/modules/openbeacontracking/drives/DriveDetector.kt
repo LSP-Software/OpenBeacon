@@ -39,6 +39,7 @@ class DriveDetector {
   private data class Candidate(
     val run: Int,
     val after: Int,
+    val atMillis: Long,
   )
 
   private val stretch = mutableListOf<DriveFix>()
@@ -50,6 +51,7 @@ class DriveDetector {
   private var stop: DriveFix? = null
   private var walkingSince: Long? = null
 
+  @Volatile
   var recording = false
     private set
 
@@ -65,6 +67,7 @@ class DriveDetector {
   fun onFix(fix: DriveFix, replay: Boolean = false): DriveStep {
     val finished =
       if (recording && fix.timeMillis - lastDrivingMillis >= END_AFTER_MILLIS) finish() else null
+    if (candidate?.let { fix.timeMillis - it.atMillis >= CANDIDATE_TIMEOUT_MILLIS } == true) candidate = null
     val accuracy = fix.accuracy
     if (accuracy == null || accuracy > MAX_ROUGH_ACCURACY_METERS || !fix.latitude.isFinite() || !fix.longitude.isFinite()) {
       return DriveStep(started = false, finished = finished)
@@ -137,13 +140,13 @@ class DriveDetector {
     val driving = speed >= DRIVING_SPEED
     candidate =
       when {
-        current == null -> if (driving) Candidate(run = 1, after = 0) else null
+        current == null -> if (driving) Candidate(run = 1, after = 0, atMillis = fix.timeMillis) else null
         else -> {
           val run = if (driving) current.run + 1 else 0
           when {
-            run >= CONFIRM_FIXES -> Candidate(run, current.after + 1)
-            current.after + 1 >= CONFIRM_FIXES -> if (driving) Candidate(run, 0) else null
-            else -> Candidate(run, current.after + 1)
+            run >= CONFIRM_FIXES -> Candidate(run, current.after + 1, fix.timeMillis)
+            current.after + 1 >= CONFIRM_FIXES -> if (driving) Candidate(run, 0, fix.timeMillis) else null
+            else -> Candidate(run, current.after + 1, fix.timeMillis)
           }
         }
       }
@@ -228,6 +231,7 @@ class DriveDetector {
   companion object {
     const val DRIVING_SPEED = 7.0
     const val CONFIRM_FIXES = 3
+    const val CANDIDATE_TIMEOUT_MILLIS = 90_000L
     const val MOVING_SPEED = 0.5
     const val WALKING_SPEED = 2.2
     const val WALK_AWAY_MILLIS = 90_000L

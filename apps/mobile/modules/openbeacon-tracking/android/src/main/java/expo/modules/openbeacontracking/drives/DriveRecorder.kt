@@ -19,13 +19,14 @@ class DriveRecorder(
   private val tellGroup: (String) -> Boolean = { true },
   private val onFinished: (DriveRecord, List<String>) -> Unit = { _, _ -> },
 ) {
+  @Volatile
   private var detector = DriveDetector()
   private var owner: String? = null
   private var startKeys = emptyList<ProvisionedEpochKey>()
   private val events = DrivingEventFinder()
 
   val recording: Boolean
-    @Synchronized get() = detector.recording
+    get() = detector.recording
 
   val wantsFastFixes: Boolean
     @Synchronized get() = detector.wantsFastFixes
@@ -102,6 +103,7 @@ class DriveRecorder(
 
   @Synchronized
   fun clearRecords() {
+    discard()
     records.clear(null)
   }
 

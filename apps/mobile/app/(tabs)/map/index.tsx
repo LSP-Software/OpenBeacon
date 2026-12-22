@@ -390,11 +390,18 @@ const MapScreen = () => {
   const crash = useActiveCrash(selfUserId || undefined, crashUserId ?? selectedUserId);
   const clearFocusCrash = useCallback(() => router.setParams({ crashUserId: undefined }), [router]);
 
+  const selectionMissing = selectedDeviceId !== null && selectedUserId === null;
+  const findingSelectedSelf = selectedDeviceId === selfDeviceId && selfDeviceLocation === null;
   useEffect(() => {
-    if (selectedDeviceId && !markers.some((marker) => marker.deviceId === selectedDeviceId)) {
+    if (!selectionMissing) return;
+    if (!findingSelectedSelf) {
       setSelectedDeviceId(null);
+      return;
     }
-  }, [markers, selectedDeviceId]);
+    if (!isFocused || !appActive) return;
+    const timer = setTimeout(() => setSelectedDeviceId(null), 15_000);
+    return () => clearTimeout(timer);
+  }, [appActive, findingSelectedSelf, isFocused, selectionMissing]);
 
   return (
     <View className="flex-1 bg-background">

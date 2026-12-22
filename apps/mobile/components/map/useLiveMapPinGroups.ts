@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import {
   groupLiveMapPins,
@@ -14,6 +15,11 @@ const LIVE_MAP_PIN_GATHER_MS = 280;
 
 export const useLiveMapPinGroups = (markers: readonly LiveMapMarker[]) => {
   const zoomRef = useRef(INITIAL_MAP_CAMERA.zoomLevel);
+  const shownZoom = useSharedValue(INITIAL_MAP_CAMERA.zoomLevel);
+  const getZoom = useCallback(() => {
+    "worklet";
+    return shownZoom.value;
+  }, [shownZoom]);
   const evaluatedZoomRef = useRef(INITIAL_MAP_CAMERA.zoomLevel);
   const computedRef = useRef<{
     groups: LiveMapPinGroup[];
@@ -78,8 +84,9 @@ export const useLiveMapPinGroups = (markers: readonly LiveMapMarker[]) => {
 
   return {
     ...view,
-    getZoom: () => zoomRef.current,
+    getZoom,
     onZoomChange: (zoom: number) => {
+      if (zoom !== zoomRef.current) shownZoom.value = zoom;
       zoomRef.current = zoom;
       if (Math.abs(zoom - evaluatedZoomRef.current) < 0.05) return;
       evaluatedZoomRef.current = zoom;

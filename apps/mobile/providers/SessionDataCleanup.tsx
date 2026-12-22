@@ -28,6 +28,7 @@ export const SessionDataCleanup = () => {
   const previousUserIdRef = useRef<string | null | undefined>(undefined);
   const lastResumeCheckRef = useRef(Date.now());
   const userId = session?.user.id ?? null;
+  const sessionUnknown = isPending && !session;
   const userIdRef = useRef(userId);
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export const SessionDataCleanup = () => {
   }, [screen]);
 
   useEffect(() => {
-    if (isPending) return;
+    if (sessionUnknown) return;
     void tryCatch(
       Promise.resolve().then(() =>
         claimImageCache(userId ? JSON.stringify([getBaseUrl(), userId]) : null),
@@ -86,7 +87,7 @@ export const SessionDataCleanup = () => {
         clearEventNotices({ keepSecurityAlerts: true }),
       ),
     );
-  }, [isPending, queryClient, userId]);
+  }, [queryClient, sessionUnknown, userId]);
 
   useEffect(() => {
     const checkSession = (error: unknown) => {

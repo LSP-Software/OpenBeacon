@@ -1,6 +1,6 @@
 import type { MapRef } from "@maplibre/maplibre-react-native";
 import { tryCatch } from "@openbeacon/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { LayoutRectangle } from "react-native";
 import {
   type LiveMapPinGlide,
@@ -12,6 +12,37 @@ import { mergeMapEdgePoints } from "../../lib/mergeMapEdgePoints.ts";
 import { spaceMapEdgePoints } from "../../lib/spaceMapEdgePoints.ts";
 
 type MapEdgeCandidate = { angle: number; userId: string; x: number; y: number };
+
+export type MapEdgeMarker = MapEdgeCandidate & { memberIds: string[] };
+
+export type MapEdgeMarkerStore = ReturnType<typeof createEdgeMarkerStore>;
+
+const createEdgeMarkerStore = () => {
+  let edgeMarkers: readonly MapEdgeMarker[] = [];
+  let groupIds: ReadonlySet<string> = new Set();
+  const listeners = new Set<() => void>();
+  return {
+    getEdgeMarkers: () => edgeMarkers,
+    getGroupIds: () => groupIds,
+    setEdgeMarkers: (next: readonly MapEdgeMarker[]) => {
+      edgeMarkers = next;
+      const nextGroupIds = new Set(next.flatMap((chip) => chip.memberIds));
+      if (
+        nextGroupIds.size !== groupIds.size ||
+        [...nextGroupIds].some((groupId) => !groupIds.has(groupId))
+      ) {
+        groupIds = nextGroupIds;
+      }
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+};
 
 export const useLiveMapEdgeMarkers = ({
   markers,
@@ -55,11 +86,8 @@ export const useLiveMapEdgeMarkers = ({
   const edgeSuppressedDeviceIdsRef = useRef<ReadonlySet<string>>(new Set());
   const followedDeviceIdRef = useRef<string | null>(null);
   const edgeSuppressionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [edgeMarkers, setEdgeMarkers] = useState<Array<MapEdgeCandidate & { memberIds: string[] }>>(
-    [],
-  );
-  const edgeMarkersRef = useRef(edgeMarkers);
-  edgeMarkersRef.current = edgeMarkers;
+  const [edgeStore] = useState(createEdgeMarkerStore);
+  const edgeGroupIds = useSyncExternalStore(edgeStore.subscribe, edgeStore.getGroupIds);
   const markersRef = useRef(markers);
   markersRef.current = markers;
 
@@ -84,15 +112,16 @@ export const useLiveMapEdgeMarkers = ({
   ) => {
     const top = topInsetRef.current;
     const controls = edgeControlsRef.current;
+    const current = edgeStore.getEdgeMarkers();
     const next = spaceMapEdgePoints({
-      points: mergeMapEdgePoints({ points: projected, previous: edgeMarkersRef.current }),
+      points: mergeMapEdgePoints({ points: projected, previous: current }),
       occupied: occupied.map((point) => ({ ...point, y: point.y - top })),
-      previous: edgeMarkersRef.current.map((edge) => ({ ...edge, y: edge.y - top })),
+      previous: current.map((edge) => ({ ...edge, y: edge.y - top })),
       controls: controls && { ...controls, y: controls.y - top },
       width: mapSizeRef.current.width,
       height: edgeViewportHeight(),
     }).map((edge) => ({ ...edge, y: edge.y + top }));
-    setEdgeMarkers((current) =>
+    const unchanged =
       current.length === next.length &&
       current.every((edge, index) => {
         const candidate = next[index];
@@ -103,10 +132,8 @@ export const useLiveMapEdgeMarkers = ({
           Math.round(candidate.y) === Math.round(edge.y) &&
           Math.round(candidate.angle) === Math.round(edge.angle)
         );
-      })
-        ? current
-        : next,
-    );
+      });
+    if (!unchanged) edgeStore.setEdgeMarkers(next);
   };
 
   const edgePointBelowStatusBar = (point: [number, number], width: number) => {
@@ -218,12 +245,11 @@ export const useLiveMapEdgeMarkers = ({
     const suppressedSubjectIds = markersRef.current
       .filter((marker) => isSuppressed(marker.memberDeviceIds))
       .map((marker) => marker.userId);
-    setEdgeMarkers((current) => {
-      const next = current.filter(
-        (edge) => !edge.memberIds.some((id) => suppressedSubjectIds.includes(id)),
-      );
-      return next.length === current.length ? current : next;
-    });
+    const current = edgeStore.getEdgeMarkers();
+    const next = current.filter(
+      (edge) => !edge.memberIds.some((id) => suppressedSubjectIds.includes(id)),
+    );
+    if (next.length !== current.length) edgeStore.setEdgeMarkers(next);
   };
 
   const suppress = (deviceIds: readonly string[]) => {
@@ -294,7 +320,8 @@ export const useLiveMapEdgeMarkers = ({
 
   return {
     mapRef,
-    edgeMarkers,
+    edgeGroupIds,
+    edgeStore,
     follow,
     suppress,
     release,
@@ -312,14 +339,16 @@ export const useLiveMapEdgeMarkers = ({
     onControlsLayout: (controls: LayoutRectangle) => {
       edgeControlsRef.current = controls;
       edgeLayoutRevisionRef.current += 1;
-      setEdgeMarkers((current) =>
-        current.filter(
-          (edge) =>
-            edge.x <= controls.x - MAP_CONTROL_CLEARANCE ||
-            edge.x >= controls.x + controls.width + MAP_CONTROL_CLEARANCE ||
-            edge.y <= controls.y - MAP_CONTROL_CLEARANCE ||
-            edge.y >= controls.y + controls.height + MAP_CONTROL_CLEARANCE,
-        ),
+      edgeStore.setEdgeMarkers(
+        edgeStore
+          .getEdgeMarkers()
+          .filter(
+            (edge) =>
+              edge.x <= controls.x - MAP_CONTROL_CLEARANCE ||
+              edge.x >= controls.x + controls.width + MAP_CONTROL_CLEARANCE ||
+              edge.y <= controls.y - MAP_CONTROL_CLEARANCE ||
+              edge.y >= controls.y + controls.height + MAP_CONTROL_CLEARANCE,
+          ),
       );
       updateEdgeMarkers();
     },

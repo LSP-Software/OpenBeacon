@@ -51,10 +51,6 @@ export const LiveMapPointAnnotation = ({
   });
   const isStale = useLocationStale(marker.timestamp);
   const { appTheme } = useTheme();
-  const shownHeadingDegrees =
-    Platform.OS === "android" && headingDegrees !== null
-      ? Math.round(headingDegrees / 5) * 5
-      : headingDegrees;
   const accessibilityLabel = [
     marker.name,
     ...(marker.mergedDeviceIds && marker.mergedDeviceIds.length > 1
@@ -75,14 +71,14 @@ export const LiveMapPointAnnotation = ({
     refreshViewAnnotation(annotationRef);
   }, [
     appTheme,
-    shownHeadingDegrees,
+    headingDegrees,
     marker.deviceIcon,
     marker.devicePlatform,
     marker.mergedDeviceIds?.length,
     marker.image,
     marker.initials,
     marker.ringColor,
-    marker.ringColors,
+    marker.ringColors?.join(),
     marker.unreadableGroup,
   ]);
 
@@ -109,7 +105,7 @@ export const LiveMapPointAnnotation = ({
             deviceIcon={marker.deviceIcon}
             devicePlatform={marker.devicePlatform}
             hasUnreadableUpdate={marker.unreadableGroup !== undefined}
-            headingDegrees={shownHeadingDegrees}
+            headingDegrees={headingDegrees}
             image={marker.image}
             initials={marker.initials}
             name={marker.name}

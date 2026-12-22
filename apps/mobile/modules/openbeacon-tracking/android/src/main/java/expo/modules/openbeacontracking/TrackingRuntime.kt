@@ -367,7 +367,7 @@ object TrackingRuntime {
       if (queueOwner(context) != owner || queueDeviceId(context) != deviceId) return false
       val current = sharingState(context)
       if (!state.canReplace(current, confirmedRevision(context))) return false
-      val changed = current != state
+      val changed = !state.isSameAs(current)
       if (changed) {
         captureCommands.stop()
         setSharingState(context, state)

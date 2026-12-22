@@ -64,7 +64,12 @@ class PackRoadPiece(
   val backward: RoadLimit,
   val lonE5: IntArray,
   val latE5: IntArray,
-)
+) {
+  val minLonE5 = lonE5.min()
+  val maxLonE5 = lonE5.max()
+  val minLatE5 = latE5.min()
+  val maxLatE5 = latE5.max()
+}
 
 data class PackTile(val x: Int, val y: Int, val offset: Long, val length: Int)
 
@@ -104,18 +109,13 @@ private constructor(
     val toY = floor(maxLat / tileSizeE5).toInt()
     val result = ArrayList<PackRoadPiece>()
 
-    for (tile in tiles) {
-      if (tile.x !in fromX..toX || tile.y !in fromY..toY) {
-        continue
-      }
-      for (piece in readTile(tile)) {
-        if (
-          piece.lonE5.min() <= maxLon &&
-            piece.lonE5.max() >= minLon &&
-            piece.latE5.min() <= maxLat &&
-            piece.latE5.max() >= minLat
-        ) {
-          result.add(piece)
+    for (y in fromY..toY) {
+      for (x in fromX..toX) {
+        val tile = tileAt(x, y) ?: continue
+        for (piece in readTile(tile)) {
+          if (piece.minLonE5 <= maxLon && piece.maxLonE5 >= minLon && piece.minLatE5 <= maxLat && piece.maxLatE5 >= minLat) {
+            result.add(piece)
+          }
         }
       }
     }

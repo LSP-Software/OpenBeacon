@@ -57,6 +57,10 @@ final class FlightDetector {
     self.state = state
   }
 
+  func reset() {
+    state = FlightState()
+  }
+
   func isFlying(nowMillis: Int64) -> Bool {
     guard let lastAirborne = state.lastAirborneMillis else { return false }
     if let landed = state.landedMillis, nowMillis - landed >= Self.landedHoldMillis { return false }

@@ -636,7 +636,7 @@ model TrackingPoint {
   payload      Bytes
 
   @@id([streamId, pointId])
-  @@index([streamId, capturedHour])
+  @@index([streamId, capturedHour, receivedHour])
 }
 
 model TrackingLatestPoint {

@@ -103,7 +103,7 @@ export default function HomeScreen() {
   useFocusEffect(
     // biome-ignore lint/correctness/useExhaustiveDependencies: attempt reruns the check when the user taps Try again
     useCallback(() => {
-      if (!rootNavigationState?.key || isPending || !session) {
+      if (!rootNavigationState?.key || !session) {
         return;
       }
 
@@ -154,7 +154,7 @@ export default function HomeScreen() {
         cancelled = true;
         clearTimeout(retry);
       };
-    }, [rootNavigationState?.key, session, isPending, attempt]),
+    }, [rootNavigationState?.key, session, attempt]),
   );
 
   const signOut = async () => {

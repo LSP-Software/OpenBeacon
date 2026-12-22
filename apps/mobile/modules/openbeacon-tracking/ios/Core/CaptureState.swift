@@ -1,6 +1,8 @@
 import Foundation
 
 struct SharingCaptureState: Equatable {
+  static let clockToleranceMs: Int64 = 5_000
+
   var revisionPrefix = ""
   var paused = false
   var pausedUntil: Int64? = nil
@@ -24,6 +26,18 @@ struct SharingCaptureState: Equatable {
     return (0...1).allSatisfy { index in
       (index < revision.count ? revision[index] : 0) >= (index < previous.count ? previous[index] : 0)
     }
+  }
+
+  func isSame(as other: SharingCaptureState) -> Bool {
+    revisionPrefix == other.revisionPrefix
+      && paused == other.paused
+      && Self.isSameTime(pausedUntil, other.pausedUntil)
+      && Self.isSameTime(resumeAfter > 0 ? resumeAfter : nil, other.resumeAfter > 0 ? other.resumeAfter : nil)
+  }
+
+  private static func isSameTime(_ first: Int64?, _ second: Int64?) -> Bool {
+    guard let first, let second else { return first == second }
+    return abs(first - second) < clockToleranceMs
   }
 
   func canReplace(_ current: SharingCaptureState, confirmedRevision: String) -> Bool {
@@ -96,6 +110,20 @@ struct CaptureRefreshState {
   }
 }
 
+struct LocationPrecisionState {
+  static let coarseAfterMs: Int64 = 180_000
+
+  private var neededAt: Int64?
+
+  mutating func isNeeded(_ needed: Bool, now: Int64) -> Bool {
+    guard !needed, let since = neededAt, now >= since else {
+      neededAt = now
+      return true
+    }
+    return now - since < Self.coarseAfterMs
+  }
+}
+
 struct BatterySnapshot {
   let level: Int
   let charging: Bool
@@ -108,6 +136,7 @@ enum CaptureSamplingPolicy {
   static let movingIntervalMs: Int64 = 10_000
   static let batterySaverDefaultIntervalMs: Int64 = 60_000
   static let batterySaverMovingIntervalMs: Int64 = 20_000
+  static let flightIntervalMs: Int64 = 60_000
   static let uploadIntervalMs: Int64 = 60_000
   static let batterySaverUploadIntervalMs: Int64 = 120_000
   static let fastestUploadIntervalMs: Int64 = 10_000
@@ -116,6 +145,7 @@ enum CaptureSamplingPolicy {
   static let movingSpeedMps = 0.5
   static let maxSpeedAccuracyMeters = 20.0
   static let stationaryDistanceMeters = 25.0
+  static let maxCoarseAccuracyMeters = 100.0
   static let maxStationarySkipMs: Int64 = 300_000
   static let lowBatteryLevel = 15
 
@@ -127,8 +157,9 @@ enum CaptureSamplingPolicy {
     timeSinceLastQueuedMs: Int64?,
     forcedRefresh: Bool = false,
     lowPowerMode: Bool = false,
-    confirmingPlace: Bool = false
-  ) -> (shouldQueue: Bool, intervalMs: Int64, forceUpload: Bool, uploadIntervalMs: Int64) {
+    confirmingPlace: Bool = false,
+    flying: Bool = false
+  ) -> (shouldQueue: Bool, intervalMs: Int64, forceUpload: Bool, uploadIntervalMs: Int64, needsPreciseLocation: Bool) {
     let batterySaver = battery.powerSaveMode || (battery.levelKnown && battery.level <= lowBatteryLevel && !battery.charging)
     let trustedSpeed: Double? = (accuracyMeters.map { $0 <= maxSpeedAccuracyMeters } ?? false) ? speedMetersPerSecond : nil
     let coveredMeters: Double? = distanceFromLastQueuedMeters.map { $0 - (accuracyMeters ?? 0) }
@@ -137,10 +168,11 @@ enum CaptureSamplingPolicy {
       guard let covered = coveredMeters, let elapsed = timeSinceLastQueuedMs else { return false }
       return covered >= stationaryDistanceMeters && covered >= movingSpeedMps * Double(elapsed) / 1_000
     }()
-    let intervalMs: Int64 =
-      batterySaver
-        ? (moving || confirmingPlace ? batterySaverMovingIntervalMs : batterySaverDefaultIntervalMs)
-        : (moving || confirmingPlace ? movingIntervalMs : defaultIntervalMs)
+    let intervalMs: Int64 = {
+      if flying { return flightIntervalMs }
+      if batterySaver { return moving || confirmingPlace ? batterySaverMovingIntervalMs : batterySaverDefaultIntervalMs }
+      return moving || confirmingPlace ? movingIntervalMs : defaultIntervalMs
+    }()
 
     let shouldQueue: Bool = {
       if forcedRefresh { return true }
@@ -156,11 +188,18 @@ enum CaptureSamplingPolicy {
       return min(max(untilMaxDistanceMs, fastestUploadIntervalMs), uploadIntervalMs) - nearestFixSlackMs
     }()
 
+    let needsPreciseLocation: Bool = {
+      if forcedRefresh || moving || confirmingPlace || flying { return true }
+      guard let distance = distanceFromLastQueuedMeters, let accuracy = accuracyMeters else { return true }
+      return distance >= stationaryDistanceMeters || accuracy > maxCoarseAccuracyMeters
+    }()
+
     return (
       shouldQueue: shouldQueue,
       intervalMs: intervalMs,
       forceUpload: forcedRefresh,
-      uploadIntervalMs: nextUploadIntervalMs
+      uploadIntervalMs: nextUploadIntervalMs,
+      needsPreciseLocation: needsPreciseLocation
     )
   }
 }

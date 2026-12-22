@@ -24,7 +24,14 @@ const {
 
 const minutes = (count: number) => count * 60_000;
 const record = (generation = getTrackingKeyCheckGeneration()) =>
-  recordTrackingKeyCheck({ generation, membership: "", scope: "scope" });
+  recordTrackingKeyCheck({ complete: true, generation, membership: "", scope: "scope" });
+const recordIncomplete = () =>
+  recordTrackingKeyCheck({
+    complete: false,
+    generation: getTrackingKeyCheckGeneration(),
+    membership: "",
+    scope: "scope",
+  });
 const start = new Date("2026-11-12T10:00:00.000Z").getTime();
 
 beforeEach(() => {
@@ -87,6 +94,22 @@ test("a key check that started before keys went stale doesn't count as fresh", (
   expect(isTrackingKeyCheckDue("scope")).toBe(true);
   record();
   expect(isTrackingKeyCheckDue("scope")).toBe(false);
+});
+
+test("a check that keeps coming back incomplete is retried once straight away, then every 4 minutes", () => {
+  noteTrackingKeyState("state");
+  recordIncomplete();
+  expect(isTrackingKeyCheckDue("scope")).toBe(true);
+  recordIncomplete();
+  expect(isTrackingKeyCheckDue("scope")).toBe(false);
+  expect(isTrackingKeyCheckDue("other")).toBe(true);
+  setSystemTime(start + minutes(4));
+  noteTrackingKeyState("state");
+  expect(isTrackingKeyCheckDue("scope")).toBe(true);
+  recordIncomplete();
+  expect(isTrackingKeyCheckDue("scope")).toBe(false);
+  noteTrackingKeyState("state-2");
+  expect(isTrackingKeyCheckDue("scope")).toBe(true);
 });
 
 test("a different scope is always due", () => {

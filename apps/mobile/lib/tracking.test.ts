@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   createDeviceKeyPair,
@@ -203,7 +203,9 @@ mock.module("./flightAlertSync.ts", () => ({
 mock.module("./crashAlertSync.ts", () => ({
   applyCrashAlerts: async () => {},
   getCrashAlertsCursor: () => null,
-  sendQueuedCrashAlerts: async () => {},
+  sendQueuedCrashAlerts: async () => {
+    crashSends += 1;
+  },
   useActiveCrash: () => null,
 }));
 mock.module("./secretStorage.ts", () => ({
@@ -211,7 +213,17 @@ mock.module("./secretStorage.ts", () => ({
   invalidateSecretWrites: async () => {},
 }));
 let sessionChecks = 0;
-mock.module("./sessionRefresh.ts", () => ({ refreshSessionIfDue: async () => {} }));
+let crashSends = 0;
+let queuedCrashAlerts: unknown[] = [];
+let onNetworkChange = () => {};
+let sessionRefreshes = 0;
+let sessionRefreshResult: "ok" | "unreachable" = "ok";
+mock.module("./sessionRefresh.ts", () => ({
+  refreshSessionIfDue: async () => {
+    sessionRefreshes += 1;
+    return sessionRefreshResult;
+  },
+}));
 mock.module("./sessionCheck.ts", () => ({
   checkSessionAfterUnauthorized: () => {
     sessionChecks += 1;
@@ -224,7 +236,10 @@ mock.module("./trackingUploadTime.ts", () => ({
 }));
 
 mock.module("expo-network", () => ({
-  addNetworkStateListener: () => ({ remove: () => {} }),
+  addNetworkStateListener: (listener: () => void) => {
+    onNetworkChange = listener;
+    return { remove: () => {} };
+  },
   getNetworkStateAsync: async () => ({ isConnected: networkConnected }),
 }));
 
@@ -666,6 +681,8 @@ mock.module("../modules/openbeacon-tracking/index.ts", () => ({
       requeued.push({ ids, error });
     },
     listPlaceGroups: () => placeGroups,
+    listQueuedCrashAlerts: async () => queuedCrashAlerts,
+    listQueuedFlightAlerts: async () => [],
     listPlaceTransitions: async () => queuedTransitions,
     deletePlaceTransitions: async (clientIds: string[]) => {
       deletedTransitions.push(clientIds);
@@ -825,6 +842,10 @@ describe("tracking service", () => {
     pushHeldByServer = false;
     pushConfirms.length = 0;
     sessionChecks = 0;
+    sessionRefreshes = 0;
+    sessionRefreshResult = "ok";
+    crashSends = 0;
+    queuedCrashAlerts = [];
     pushForgets.length = 0;
     accountSyncCalls.length = 0;
     accountSyncResponse = async () => accountSyncResult;
@@ -3775,6 +3796,208 @@ describe("tracking service", () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    describe("when the server can't be reached", () => {
+      const queue = (count: number, groupIds: string[]) => {
+        pendingCiphertexts = Array.from({ length: count }, (_, index) =>
+          createQueueItem({
+            clientPointId: `point-${index}`,
+            groupId: groupIds[index % groupIds.length] ?? "",
+            id: index + 1,
+          }),
+        );
+      };
+      const accept = async ({ points }: { points: unknown[] }) => ({
+        accepted: points.map((point) => (point as { clientPointId: string }).clientPointId),
+        duplicates: [],
+      });
+      const loseServer = () => {
+        uploadGroup = async () => {
+          throw new TRPCClientError("Network request failed");
+        };
+      };
+      const uploads = () =>
+        requests.filter((request) => request === "groupTracking.uploadBatch").length;
+
+      beforeEach(async () => {
+        jest.useFakeTimers();
+        await startTracking();
+        sessionRefreshes = 0;
+      });
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      test("a flush stops after the first page nothing answered", async () => {
+        queue(1_000, ["group-1", "group-2"]);
+        loseServer();
+        await expect(flushPendingTrackingPoints()).rejects.toThrow("Tracking upload failed");
+        expect(uploads()).toBe(2);
+      });
+
+      test("a flush stops once the account's upload limit is reached", async () => {
+        queue(1_000, ["group-1"]);
+        rejectUploads("TOO_MANY_REQUESTS", "Too many requests.", "UPLOAD_LIMIT_REACHED");
+        await expect(flushPendingTrackingPoints()).rejects.toThrow("Tracking upload failed");
+        expect(uploads()).toBe(1);
+      });
+
+      test("a page refused as bad data doesn't hold back later pages", async () => {
+        queue(200, ["group-1"]);
+        pendingCiphertexts = pendingCiphertexts.map((item) =>
+          item.id > 100 ? { ...item, groupId: "group-2", epochId: "epoch-2" } : item,
+        );
+        uploadGroup = async (input) => {
+          if (input.groupId !== "group-1") return accept(input);
+          throw Object.assign(new Error("Bad"), { data: { code: "BAD_REQUEST" } });
+        };
+        await flushPendingTrackingPoints();
+        expect(deleted.flat()).toHaveLength(200);
+      });
+
+      test("uploads, key checks and session refreshes wait together, longer each time up to 2 minutes", async () => {
+        loseServer();
+        failMembershipList = true;
+        const attempts: number[] = [];
+        for (let second = 0; second < 600; second += 5) {
+          queue(1, ["group-1"]);
+          storageValues.delete("tracking.keyCheck");
+          requests.length = 0;
+          const refreshesBefore = sessionRefreshes;
+          await syncBackgroundTracking().catch(() => {});
+          if (uploads() > 0) {
+            attempts.push(second);
+            expect(requests).toContain("groupMembership.list");
+            expect(sessionRefreshes).toBe(refreshesBefore + 1);
+          } else {
+            expect(requests).toEqual([]);
+            expect(sessionRefreshes).toBe(refreshesBefore);
+          }
+          jest.advanceTimersByTime(5_000);
+        }
+        expect(attempts).toEqual([0, 15, 45, 105, 225, 345, 465, 585]);
+      });
+
+      test("an unanswered session refresh starts the wait", async () => {
+        sessionRefreshResult = "unreachable";
+        await syncBackgroundTracking();
+        await syncBackgroundTracking();
+        expect(sessionRefreshes).toBe(1);
+      });
+
+      const failOnce = async () => {
+        queue(1, ["group-1"]);
+        loseServer();
+        await syncBackgroundTracking().catch(() => {});
+        uploadGroup = accept;
+        requests.length = 0;
+        await syncBackgroundTracking();
+        expect(requests).toEqual([]);
+      };
+
+      test("a network change ends the wait", async () => {
+        await failOnce();
+        onNetworkChange();
+        await syncBackgroundTracking();
+        expect(uploads()).toBe(1);
+      });
+
+      test("a forced upload ignores the wait, and its success ends it", async () => {
+        await failOnce();
+        await flushForegroundTrackingPoints(true);
+        expect(uploads()).toBe(1);
+        await syncBackgroundTracking();
+        expect(uploads()).toBe(2);
+      });
+
+      test("the key check made when the app opens ends the wait", async () => {
+        await failOnce();
+        await reconcileTrackingKeys({ startCapture: true, force: true });
+        await syncBackgroundTracking();
+        expect(uploads()).toBe(1);
+      });
+
+      test("a queued crash alert is sent without waiting", async () => {
+        await failOnce();
+        const before = crashSends;
+        queuedCrashAlerts = [{}];
+        await syncBackgroundTracking();
+        expect(crashSends).toBe(before + 1);
+      });
+
+      test("a queued arrival is sent without waiting or checking keys first", async () => {
+        await failOnce();
+        storageValues.delete("tracking.keyCheck");
+        queue(0, ["group-1"]);
+        queuedTransitions = [
+          {
+            clientId: "00000000-0000-4000-8000-000000000001",
+            senderDeviceId: "device-1",
+            groupId: "group-1",
+            placeId: "place-group-1",
+            direction: "ARRIVE",
+            occurredAt: 1_000,
+          },
+        ];
+        await syncBackgroundTracking();
+        expect(requests).toEqual(["groupTracking.uploadBatch"]);
+        expect(uploadCalls.at(-1)?.placeTransitions).toHaveLength(1);
+      });
+
+      test("a pending sharing change is sent without waiting", async () => {
+        await failOnce();
+        storageValues.set(
+          `locationSharing.pending.${JSON.stringify(["https://api.example.test", "user-1", "device"])}`,
+          "{}",
+        );
+        const before = locationSharingCalls;
+        await syncBackgroundTracking();
+        expect(locationSharingCalls).toBe(before + 1);
+      });
+    });
+
+    test("a missing group key is looked for every 4 minutes, not on every upload", async () => {
+      jest.useFakeTimers();
+      try {
+        missingWrappedGroup = "group-1";
+        await startTracking();
+        const checks = async (minutes: number) => {
+          requests.length = 0;
+          for (let index = 0; index < minutes * 6; index += 1) {
+            queueBothGroups();
+            await syncBackgroundTracking();
+            jest.advanceTimersByTime(10_000);
+          }
+          return requests.filter((request) => request === "groupMembership.list").length;
+        };
+        expect(await checks(4)).toBe(1);
+        expect(await checks(8)).toBe(2);
+        expect(await checks(1)).toBe(1);
+
+        missingWrappedGroup = null;
+        uploadGroup = async ({ points }) => ({
+          accepted: points.map((point) => (point as { clientPointId: string }).clientPointId),
+          duplicates: [],
+          keyState: "new-epoch",
+        });
+        expect(await checks(1)).toBe(1);
+        expect(provisionedKeys.map(({ groupId }) => groupId).sort()).toEqual([
+          "group-1",
+          "group-2",
+        ]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    test("a changed key state seen by the open app's account sync makes the key check due", async () => {
+      await startTracking();
+      uploadGroup = async () => ({ accepted: [], duplicates: [], keyState: "new-epoch" });
+      await syncAccountNotices();
+      requests.length = 0;
+      await reconcileTrackingKeys({ startCapture: true });
+      expect(requests).toEqual(expect.arrayContaining(keyCheckRequests));
     });
 
     test("a failed upload that isn't about keys doesn't recheck them", async () => {

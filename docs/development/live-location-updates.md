@@ -34,6 +34,8 @@ The history filter keeps a point when a straight line between kept points would 
 
 Uploads less than 50 seconds apart carry points and place arrivals and departures only. The phone sends the account sync and asks for place alerts and group notices with one upload at most every 50 seconds, as it did when every upload was a minute apart. The server returns the tracking key state (`keyState`) only on an upload that asks for alerts or notices.
 
+A key check that couldn't finish, because a group's key is missing or a rotation or backfill failed, runs again on the next cycle. If it still can't finish, it runs every 4 minutes. A changed `keyState`, from an upload or from the open app's account sync, and opening the app both start a key check without that wait.
+
 The server limits `groupTracking.uploadBatch` to 1,000 requests a minute per account, which covers 10 phones in 16 groups at the fastest rate. Uploads that ask for alerts or notices also count against a limit of 120 a minute per account. Over that limit the server still stores the points and place arrivals and departures, and leaves the alerts, notices and key state out of the response.
 
 ## How the map draws people between updates

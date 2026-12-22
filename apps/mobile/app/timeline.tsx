@@ -99,6 +99,7 @@ import {
   timelineStopJump,
 } from "@openbeacon/client-core/timeline.ts";
 import {
+  createTimelineClockFormat,
   formatTimelineClock,
   formatTimelineDate,
   formatTimelineDayEnd,
@@ -1068,7 +1069,7 @@ const TimelineView = ({
   const minuteLabels = useMemo(
     () =>
       timelineDay
-        ? timelineMinuteLabels(timelineDay, (value) => formatTimelineClock(value, uses24HourClock))
+        ? timelineMinuteLabels(timelineDay, createTimelineClockFormat(uses24HourClock))
         : [],
     [timelineDay, uses24HourClock],
   );

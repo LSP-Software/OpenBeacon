@@ -1,6 +1,7 @@
 import { useIsFocused } from "@react-navigation/native";
 import * as Location from "expo-location";
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { resolveUsableDeviceHeading } from "../lib/resolveUsableDeviceHeading.ts";
 import { runForegroundPermissionedWatch } from "../lib/runForegroundPermissionedWatch.ts";
 import {
@@ -45,7 +46,11 @@ export const useSelfDeviceHeading = (enabled: boolean) => {
       }
 
       publishedRef.current = next.published;
-      setHeadingDegrees(next.published);
+      setHeadingDegrees(
+        Platform.OS === "android" && next.published !== null
+          ? (Math.round(next.published / 5) * 5) % 360
+          : next.published,
+      );
     };
 
     const tick = (now: number) => {

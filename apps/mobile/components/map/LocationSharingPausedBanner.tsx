@@ -42,6 +42,7 @@ export const LocationSharingPausedBanner = ({
   const loadedPaused = sharing.data?.paused;
   const seenPolledState = useRef(polledState);
   const syncedPolledState = useRef<string | undefined>(undefined);
+  const [, setSyncRevision] = useState(0);
   useEffect(() => {
     const previous = seenPolledState.current;
     seenPolledState.current = polledState;
@@ -51,6 +52,7 @@ export const LocationSharingPausedBanner = ({
     if (!changed && !disagrees) return;
     syncedPolledState.current = polledState;
     void tryCatch(syncLocationSharing()).then((synced) => {
+      setSyncRevision((revision) => revision + 1);
       if (!synced.data)
         void queryClient.invalidateQueries({ queryKey: trpc.account.locationSharing.queryKey() });
     });

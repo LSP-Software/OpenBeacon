@@ -96,7 +96,7 @@ export const RouteLayer = ({
   } | null;
 }) => {
   const theme = useResolvedTheme();
-  const [layersMissing, setLayersMissing] = useState(false);
+  const [styleChanges, setStyleChanges] = useState(0);
   const [viewport, setViewport] = useState<{
     bounds: [number, number, number, number];
     zoom: number;
@@ -113,21 +113,24 @@ export const RouteLayer = ({
       );
     };
     const restyled = () => {
-      if (map.isStyleLoaded() && !map.getLayer("route-stops")) setLayersMissing(true);
+      if (!map.getLayer("route-stops")) setStyleChanges((count) => count + 1);
     };
     read();
     map.on("moveend", read);
     map.on("styledata", restyled);
+    map.on("idle", restyled);
     return () => {
       map.off("moveend", read);
       map.off("styledata", restyled);
+      map.off("idle", restyled);
     };
   }, [map]);
 
   const shape = useMemo(() => (route ? timelineRoute(route.segments) : null), [route]);
 
   useEffect(() => {
-    if (!map.isStyleLoaded()) return;
+    void styleChanges;
+    if (!map.getLayer("route-stops") && !map.isStyleLoaded()) return;
     for (const id of SOURCES) {
       if (!map.getSource(id)) {
         map.addSource(id, { type: "geojson", data: EMPTY, lineMetrics: id === "route-line" });
@@ -136,7 +139,6 @@ export const RouteLayer = ({
     for (const layer of LAYERS) {
       if (!map.getLayer(layer.id)) map.addLayer(layer);
     }
-    if (layersMissing) setLayersMissing(false);
     const dark = theme === "dark";
     const casing = dark ? "#191113" : "#22191b";
     const color = route?.color ?? "#000000";
@@ -214,7 +216,7 @@ export const RouteLayer = ({
           }
         : EMPTY,
     );
-  }, [layersMissing, map, route, shape, theme, viewport]);
+  }, [map, route, shape, styleChanges, theme, viewport]);
 
   return null;
 };

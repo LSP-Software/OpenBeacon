@@ -65,6 +65,7 @@ final class TrackingDatabase {
   static let maxPlaceTransitions = 500
   static let maxQueuedDrives = 500
 
+  private static let fileName = "tracking.sqlite"
   private static let instanceLock = NSLock()
   private static var instance: TrackingDatabase?
 
@@ -77,13 +78,31 @@ final class TrackingDatabase {
     return opened
   }
 
+  private static func directory() throws -> URL {
+    try FileManager.default
+      .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      .appendingPathComponent("OpenBeaconTracking", isDirectory: true)
+  }
+
+  static func exists() -> Bool {
+    guard let path = try? directory().appendingPathComponent(fileName).path else { return false }
+    return FileManager.default.fileExists(atPath: path)
+  }
+
+  static func isLocked() -> Bool {
+    instanceLock.lock()
+    defer { instanceLock.unlock() }
+    guard instance == nil, exists(), let path = try? directory().appendingPathComponent(fileName).path else { return false }
+    guard let file = FileHandle(forReadingAtPath: path) else { return true }
+    try? file.close()
+    return false
+  }
+
   private let lock = NSRecursiveLock()
   private var db: OpaquePointer?
 
   private init() throws {
-    let directory = try FileManager.default
-      .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-      .appendingPathComponent("OpenBeaconTracking", isDirectory: true)
+    let directory = try Self.directory()
     try FileManager.default.createDirectory(
       at: directory,
       withIntermediateDirectories: true,
@@ -94,7 +113,7 @@ final class TrackingDatabase {
     var backupExcludedDirectory = directory
     try backupExcludedDirectory.setResourceValues(excluded)
 
-    let path = directory.appendingPathComponent("tracking.sqlite").path
+    let path = directory.appendingPathComponent(Self.fileName).path
     guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
       throw TrackingDatabaseError(message: "Could not open \(path).")
     }

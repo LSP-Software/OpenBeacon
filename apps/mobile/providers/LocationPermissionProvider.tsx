@@ -38,6 +38,7 @@ export const LocationPermissionProvider = ({ children }: { children: React.React
   const { setup } = useGlobalSearchParams<{ setup?: string }>();
   const inSetup =
     pathname.startsWith("/setup") || (pathname.startsWith("/account/recovery-") && Boolean(setup));
+  const sessionUnknown = isPending && !session;
   const readyToCheck = Boolean(session) && thisDeviceActive && !inSetup;
   const [permissionState, setPermissionState] = useState<LocationPermissionState | null>(null);
   const [isPermissionDialogOpen, setIsPermissionDialogOpen] = useState(false);
@@ -60,7 +61,7 @@ export const LocationPermissionProvider = ({ children }: { children: React.React
   }, [readyToCheck]);
 
   useEffect(() => {
-    if (isPending) {
+    if (sessionUnknown) {
       return;
     }
 
@@ -70,7 +71,7 @@ export const LocationPermissionProvider = ({ children }: { children: React.React
     }
 
     void syncLocationPermissions();
-  }, [isPending, readyToCheck, syncLocationPermissions]);
+  }, [readyToCheck, sessionUnknown, syncLocationPermissions]);
 
   useAppForeground(() => void syncLocationPermissions());
 

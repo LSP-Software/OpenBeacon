@@ -28,6 +28,12 @@ import com.google.android.gms.tasks.Tasks
 import expo.modules.openbeacontracking.Notice
 import expo.modules.openbeacontracking.Notices
 import expo.modules.openbeacontracking.TrackingRuntime
+import expo.modules.openbeacontracking.drives.DriveFix
+import expo.modules.openbeacontracking.drives.DriveRecorder
+import expo.modules.openbeacontracking.drives.InMemoryDriveLog
+import expo.modules.openbeacontracking.drives.InMemoryDriveQueue
+import expo.modules.openbeacontracking.drives.InMemoryDriveRecordStore
+import expo.modules.openbeacontracking.drives.SpeedingResult
 import expo.modules.openbeacontracking.keys.EpochKeyHistory
 import expo.modules.openbeacontracking.keys.InMemoryEpochKeyStore
 import expo.modules.openbeacontracking.keys.InMemoryTimedEpochKeyStore
@@ -56,6 +62,8 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.util.Calendar
 import java.lang.reflect.Proxy
 import java.util.Date
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class TrackingCaptureServiceTest {
@@ -64,6 +72,7 @@ class TrackingCaptureServiceTest {
   private val keysField = TrackingRuntime::class.java.getDeclaredField("epochKeyStore").apply { isAccessible = true }
   private val queueField = TrackingRuntime::class.java.getDeclaredField("ciphertextQueue").apply { isAccessible = true }
   private val placeDetectionField = TrackingRuntime::class.java.getDeclaredField("placeDetection").apply { isAccessible = true }
+  private val driveRecorderField = TrackingRuntime::class.java.getDeclaredField("driveRecorder").apply { isAccessible = true }
   private val locateWakesField = TrackingCaptureService::class.java.getDeclaredField("locateWakes").apply { isAccessible = true }
   private var locateClockMs = 0L
 
@@ -90,6 +99,108 @@ class TrackingCaptureServiceTest {
     keysField.set(null, null)
     queueField.set(null, null)
     placeDetectionField.set(null, null)
+    driveRecorderField.set(null, null)
+  }
+
+  @Test
+  fun rereadingAnUnchangedSharingPreferenceWithAnotherClockOffsetLeavesCaptureAlone() {
+    val resumed = SharingCaptureState(revisionPrefix = "s0.2:", resumeAfter = 1_764_000_000_000L)
+    TrackingRuntime.setSharingState(application, resumed)
+    TrackingRuntime.isCaptureRunning = true
+    val generation = TrackingRuntime.captureCommands.current()
+
+    assertTrue(TrackingRuntime.applySharingState(application, "test-owner", "tablet", resumed.copy(resumeAfter = resumed.resumeAfter + 37L)))
+    assertTrue(TrackingRuntime.captureCommands.isCurrent(generation))
+    assertEquals(resumed, TrackingRuntime.sharingState(application))
+    assertTrue(drainStartedServices().isEmpty())
+
+    val paused = resumed.copy(revisionPrefix = "s0.3:", paused = true, pausedUntil = System.currentTimeMillis() + 3_600_000L)
+    assertTrue(TrackingRuntime.applySharingState(application, "test-owner", "tablet", paused))
+    assertFalse(TrackingRuntime.captureCommands.isCurrent(generation))
+    assertEquals(paused, TrackingRuntime.sharingState(application))
+    assertEquals(TrackingCaptureService.ACTION_SHARING_CHANGED, drainStartedServices().single().action)
+  }
+
+  @Test
+  fun onlyClockErrorInTheSameSharingPreferenceIsIgnored() {
+    val state = SharingCaptureState(revisionPrefix = "s1.2:", paused = true, pausedUntil = 9_000_000L, resumeAfter = 9_000_000L)
+    assertTrue(state.isSameAs(state.copy(pausedUntil = 9_004_999L, resumeAfter = 8_995_001L)))
+    assertFalse(state.isSameAs(state.copy(pausedUntil = 9_005_000L)))
+    assertFalse(state.isSameAs(state.copy(resumeAfter = 8_995_000L)))
+    assertFalse(state.isSameAs(state.copy(pausedUntil = null)))
+    assertFalse(state.copy(pausedUntil = null).isSameAs(state))
+    assertFalse(state.copy(resumeAfter = 1_000L).isSameAs(state.copy(resumeAfter = 0L)))
+    assertFalse(state.isSameAs(state.copy(paused = false)))
+    assertFalse(state.isSameAs(state.copy(revisionPrefix = "s1.3:")))
+  }
+
+  @Test
+  fun aPauseFinishesTheDriveOffTheMainThreadEvenAfterTheServiceIsDestroyed() {
+    val records = InMemoryDriveRecordStore()
+    val matching = CountDownLatch(1)
+    val release = CountDownLatch(1)
+    var matchedOn: Thread? = null
+    val recorder = recordDrive(records) {
+      matchedOn = Thread.currentThread()
+      matching.countDown()
+      release.await(10, TimeUnit.SECONDS)
+    }
+    val service = createService()
+    service.onStartCommand(Intent(application, TrackingCaptureService::class.java).apply { action = TrackingCaptureService.ACTION_SHARING_CHANGED }, 0, 1)
+
+    assertTrue(matching.await(10, TimeUnit.SECONDS))
+    assertTrue(matchedOn != Looper.getMainLooper().thread)
+    assertFalse(recorder.recording)
+    controller?.destroy()
+    controller = null
+    release.countDown()
+
+    awaitDrives(records, 1)
+  }
+
+  @Test
+  fun signingOutBeforeAStoppedDriveIsFinishedLeavesNoRecordBehind() {
+    val records = InMemoryDriveRecordStore()
+    val recorder = recordDrive(records) {}
+    recorder.clearRecords()
+
+    assertFalse(recorder.recording)
+    assertEquals(null, recorder.interrupt("test-owner"))
+    assertTrue(records.list("test-owner").isEmpty())
+  }
+
+  private fun recordDrive(
+    records: InMemoryDriveRecordStore,
+    onMatch: () -> Unit,
+  ): DriveRecorder {
+    val recorder =
+      DriveRecorder(
+        log = InMemoryDriveLog(),
+        records = records,
+        queue = InMemoryDriveQueue(),
+        epochKeys = { emptyList() },
+        epochKeysAt = { emptyList() },
+        historyShare = { CaptureHistoryShare() },
+        utcOffsetMinutes = { 0 },
+        findSpeeding = {
+          onMatch()
+          SpeedingResult(checked = false, events = emptyList())
+        },
+      )
+    val start = System.currentTimeMillis() - 200_000L
+    recorder.onFixes("test-owner", (0 until 200).map { DriveFix(start + it * 1_000L, 51.5 + it * 0.00015, -0.1, 16.7, 5.0, false) })
+    assertTrue(recorder.recording)
+    driveRecorderField.set(null, recorder)
+    return recorder
+  }
+
+  private fun awaitDrives(
+    records: InMemoryDriveRecordStore,
+    count: Int,
+  ) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    while (records.list("test-owner").size < count && System.nanoTime() < deadline) Thread.sleep(10)
+    assertEquals(count, records.list("test-owner").size)
   }
 
   @Test

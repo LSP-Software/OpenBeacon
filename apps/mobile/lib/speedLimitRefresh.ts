@@ -82,6 +82,7 @@ type RefreshState = {
   regionAt: number;
   waitingForWifi: boolean;
   attempts: number;
+  checkedRegion: string | null;
 };
 
 export const refreshSpeedLimitPacks = async (deps: {
@@ -132,7 +133,9 @@ export const refreshSpeedLimitPacks = async (deps: {
     ? CHECK_EVERY_MS
     : state.attempts > 0
       ? Math.min(FIRST_RETRY_MS * 2 ** (state.attempts - 1), CHECK_EVERY_MS)
-      : 0;
+      : state.checkedRegion === region
+        ? CHECK_EVERY_MS
+        : 0;
   if (now - state.checkedAt < wait) return;
   if (deps.recording() || !(await deps.onWifi())) {
     deps.writeState({ ...state, regionAt: now, waitingForWifi: true });
@@ -141,13 +144,20 @@ export const refreshSpeedLimitPacks = async (deps: {
 
   const signed = await deps.fetchSignedPacks();
   const checked = () =>
-    deps.writeState({ checkedAt: now, regionAt: now, waitingForWifi: false, attempts: 0 });
+    deps.writeState({
+      checkedAt: now,
+      regionAt: now,
+      waitingForWifi: false,
+      attempts: 0,
+      checkedRegion: region,
+    });
   const attempted = () =>
     deps.writeState({
       checkedAt: now,
       regionAt: now,
       waitingForWifi: false,
       attempts: state.attempts + 1,
+      checkedRegion: region,
     });
   if (!signed) return checked();
 

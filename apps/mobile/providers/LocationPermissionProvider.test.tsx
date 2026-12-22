@@ -378,4 +378,12 @@ describe("LocationPermissionProvider", () => {
     expect(backgroundRequestCalls).toBe(0);
     expect(settingsCalls).toBe(0);
   });
+
+  test("checks permissions for a remembered session before the server confirms it", async () => {
+    sessionState = { ...sessionState, isPending: true };
+    const root = await renderProvider();
+    await flushEffects();
+    expect(refreshCalls).toBe(1);
+    await act(async () => root.unmount());
+  });
 });

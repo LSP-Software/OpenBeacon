@@ -32,6 +32,7 @@ struct DriveStep {
 final class DriveDetector {
   static let drivingSpeed = 7.0
   static let confirmFixes = 3
+  static let candidateTimeoutMillis: Int64 = 90_000
   static let movingSpeed = 0.5
   static let walkingSpeed = 2.2
   static let walkAwayMillis: Int64 = 90_000
@@ -49,6 +50,7 @@ final class DriveDetector {
   private struct Candidate {
     var run: Int
     var after: Int
+    var atMillis: Int64
   }
 
   private var stretch: [DriveFix] = []
@@ -77,6 +79,7 @@ final class DriveDetector {
 
   func onFix(_ fix: DriveFix, replay: Bool = false) -> DriveStep {
     let finished = recording && fix.timeMillis - lastDrivingMillis >= Self.endAfterMillis ? finish() : nil
+    if let current = candidate, fix.timeMillis - current.atMillis >= Self.candidateTimeoutMillis { candidate = nil }
     guard let accuracy = fix.accuracy, accuracy <= Self.maxRoughAccuracyMeters, fix.latitude.isFinite, fix.longitude.isFinite else {
       return DriveStep(started: false, finished: finished)
     }
@@ -141,14 +144,14 @@ final class DriveDetector {
     if let current = candidate {
       let run = driving ? current.run + 1 : 0
       if run >= Self.confirmFixes {
-        candidate = Candidate(run: run, after: current.after + 1)
+        candidate = Candidate(run: run, after: current.after + 1, atMillis: fix.timeMillis)
       } else if current.after + 1 >= Self.confirmFixes {
-        candidate = driving ? Candidate(run: run, after: 0) : nil
+        candidate = driving ? Candidate(run: run, after: 0, atMillis: fix.timeMillis) : nil
       } else {
-        candidate = Candidate(run: run, after: current.after + 1)
+        candidate = Candidate(run: run, after: current.after + 1, atMillis: fix.timeMillis)
       }
     } else {
-      candidate = driving ? Candidate(run: 1, after: 0) : nil
+      candidate = driving ? Candidate(run: 1, after: 0, atMillis: fix.timeMillis) : nil
     }
     guard (candidate?.run ?? 0) >= Self.confirmFixes else { return DriveStep(started: false, finished: finished) }
     candidate = nil

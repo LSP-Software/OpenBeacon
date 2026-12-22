@@ -12,6 +12,7 @@ import { FrameContext, placeKey } from "../frame.tsx";
 import { useMapData } from "../mapData.ts";
 import { updateSettings, useSettings } from "../settings.ts";
 import { fitPadding } from "../mapFit.ts";
+import { usePausedDeviceIds } from "../pausedDevices.ts";
 import { firstLocatedStart, peopleAt, personAt } from "../timelineDay.ts";
 import { useViewer } from "../viewer.tsx";
 import { CrashAlerts } from "./CrashAlerts.tsx";
@@ -47,15 +48,7 @@ export const AppFrame = () => {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [boardHeight, setBoardHeight] = useState(0);
   const [selectedPlace, setSelectedPlace] = useState<{ key: string; onMap: boolean } | null>(null);
-  const pausedDeviceIds = useMemo(
-    () =>
-      new Set(
-        (data.status.sharing ?? [])
-          .filter((device) => device.paused)
-          .map((device) => device.deviceId),
-      ),
-    [data.status.sharing],
-  );
+  const pausedDeviceIds = usePausedDeviceIds(data.status.sharing);
   const placesByGroupId = useMemo(
     () => new Map(data.groups.map((group, index) => [group.id, data.places[index]])),
     [data.groups, data.places],

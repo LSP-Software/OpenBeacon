@@ -2,7 +2,7 @@ import { Alert } from "../../lib/alert.ts";
 import { tryCatch } from "@openbeacon/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { CarIcon, LogOutIcon, MapIcon, Trash2Icon } from "lucide-react-native";
 import { Platform, TextInput, View } from "react-native";
 import { HistoryShareChoices } from "../HistoryShareChoices.tsx";
@@ -224,4 +224,4 @@ const SettingsTab = ({ groupId }: { groupId: string }) => {
   );
 };
 
-export default SettingsTab;
+export default memo(SettingsTab);
