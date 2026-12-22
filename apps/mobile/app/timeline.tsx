@@ -471,7 +471,7 @@ const TimelineView = ({
   const pins = routes.flatMap((route, index) => {
     const at = timelinePositionAt(route.person.device.segments, time);
     const track = tracks[index];
-    return at.position && track ? [{ ...at, route, track }] : [];
+    return at.position && track ? [{ ...at, position: at.position, route, track }] : [];
   });
   const selectedPin = selectedPerson ? (pins[0] ?? null) : null;
   const card = useTimelinePlayerCard({
@@ -1170,7 +1170,13 @@ const TimelineView = ({
                   longitude={pin.position.longitude}
                   name={pin.route.person.name}
                   onFollow={following && pin === selectedPin ? followTo : undefined}
-                  paused={pin.state === "pause"}
+                  status={
+                    pin.state === "pause"
+                      ? "paused"
+                      : pin.state === "noLocation"
+                        ? "cantLocate"
+                        : null
+                  }
                   time={clock.time}
                   track={pin.track}
                 />
@@ -1376,6 +1382,7 @@ const TimelineView = ({
                     from={timeline.from}
                     historyStart={timeline.historyStart}
                     lanes={lanes}
+                    shownTime={time}
                     step={STEP_MS}
                     to={timeline.to}
                     uses24HourClock={uses24HourClock}

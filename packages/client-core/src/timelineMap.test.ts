@@ -30,7 +30,7 @@ describe("timelineRoute", () => {
       moving(0, at(0), at(0.01)),
       { kind: "stay", start: 1, end: 2, position: at(0.01) },
       moving(2, at(0.01), at(0.02)),
-      { kind: "noLocation", start: 3, end: 4 },
+      { kind: "noLocation", start: 3, end: 4, lastSeen: null },
       moving(4, at(0.05), at(0.06)),
     ]);
     expect(route.runs).toEqual([
@@ -68,7 +68,7 @@ describe("timelineRoute", () => {
   test("leaves out a run that never moves", () => {
     const route = timelineRoute([
       { kind: "stay", start: 0, end: 5, position: at(1) },
-      { kind: "noLocation", start: 5, end: 6 },
+      { kind: "noLocation", start: 5, end: 6, lastSeen: null },
     ]);
     expect(route).toEqual({ flights: [], gaps: [], line: [], pauses: [], runs: [] });
   });
@@ -311,7 +311,7 @@ describe("timelineLaneRuns", () => {
         moving(0, at(0), at(1)),
         moving(1, at(1), at(2)),
         { kind: "stay", start: 2, end: 5, position: at(2) },
-        { kind: "noLocation", start: 5, end: 9 },
+        { kind: "noLocation", start: 5, end: 9, lastSeen: null },
       ]),
     ).toEqual([
       { kind: "moving", start: 0, end: 2 },

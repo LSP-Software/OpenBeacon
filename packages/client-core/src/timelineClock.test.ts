@@ -5,6 +5,8 @@ import {
   formatTimelineDayEnd,
   formatTimelineHourTick,
   timelineHourTicks,
+  timelineWindow,
+  timelineWindowTicks,
 } from "./timelineClock.ts";
 import { timelineMinuteLabels } from "./timelineTrack.ts";
 
@@ -48,4 +50,35 @@ test("scrubber keeps every six-hour tick while the labels fit and drops to midni
   expect(timelineHourTicks({ labelWidth: 32, trackWidth: 300 })).toEqual([0, 6, 12, 18, 24]);
   expect(timelineHourTicks({ labelWidth: 75, trackWidth: 300 })).toEqual([0, 6, 12, 18, 24]);
   expect(timelineHourTicks({ labelWidth: 80, trackWidth: 300 })).toEqual([0, 12, 24]);
+});
+
+const hour = 60 * 60_000;
+const zoomDay = { end: midnight, start: new Date(2026, 10, 19).getTime() };
+const atHour = (value: number) => zoomDay.start + value * hour;
+
+test("a zoomed window centres on the time, stays inside the day and holds until its edge", () => {
+  const window = timelineWindow({ current: null, day: zoomDay, time: atHour(12), zoom: 4 });
+  expect(window).toEqual({ end: atHour(15), start: atHour(9) });
+  const next = (time: number) => timelineWindow({ current: window, day: zoomDay, time, zoom: 4 });
+  expect(next(atHour(14))).toBe(window);
+  expect(next(atHour(15))).toEqual({ end: atHour(18), start: atHour(12) });
+  expect(next(atHour(0))).toEqual({ end: atHour(6), start: atHour(0) });
+  expect(next(atHour(24))).toEqual({ end: atHour(24), start: atHour(18) });
+});
+
+test("zooming out shows the whole day again", () => {
+  const current = { end: atHour(15), start: atHour(9) };
+  expect(timelineWindow({ current, day: zoomDay, time: atHour(12), zoom: 1 })).toEqual(zoomDay);
+});
+
+test("zoomed ticks sit on round times and leave room for their labels", () => {
+  const ticks = (from: number, to: number) =>
+    timelineWindowTicks({
+      day: zoomDay,
+      labelWidth: 36,
+      trackWidth: 300,
+      window: { end: atHour(to), start: atHour(from) },
+    }).map((at) => (at - zoomDay.start) / hour);
+  expect(ticks(9, 15)).toEqual([10, 11, 12, 13, 14]);
+  expect(ticks(9, 10).map((at) => Math.round(at * 60) % 10)).toEqual([0, 0, 0, 0, 0]);
 });

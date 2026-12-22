@@ -300,7 +300,7 @@ describe("shared invitation dialog", () => {
     await createInvite(root);
     await shareLink(root);
     expect(shared).toEqual([
-      `Join my OpenBeacon group. Install OpenBeacon, then open this link: openbeacon://join?code=${"1".repeat(32)}&server=https%3A%2F%2Fapi.openbeacon.net`,
+      `Join my OpenBeacon group. Open this link to join: https://openbeacon.net/join#code=${"1".repeat(32)}&server=https%3A%2F%2Fapi.openbeacon.net`,
     ]);
     await act(async () => root.unmount());
   });
@@ -319,7 +319,7 @@ describe("shared invitation dialog", () => {
     await createInvite(root);
     await shareLink(root);
     expect(shared).toEqual([
-      `Join my OpenBeacon group on beacon.example.com. Install OpenBeacon, then open this link: ${link("2")}`,
+      `Join my OpenBeacon group on beacon.example.com. Open this link to join: ${link("2").replace("openbeacon://join?", "https://openbeacon.net/join#")}`,
     ]);
     await act(async () => root.unmount());
   });

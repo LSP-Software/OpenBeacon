@@ -50,6 +50,7 @@ mock.module("react-native", () => ({
   },
   ActivityIndicator: element("activity-indicator"),
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
   KeyboardAvoidingView: element("keyboard-avoiding-view"),
   Platform: { OS: "android" },
   Pressable: element("pressable"),

@@ -138,6 +138,16 @@ class PlaceDwellDetectorTest {
   }
 
   @Test
+  fun aSmallPlaceIgnoresFixesTooRoughToTellInsideFromOutside() {
+    val small = listOf(home.copy(radiusMeters = 50.0))
+    val detector = PlaceDwellDetector()
+    detector.fix(0.0, 0, small)
+    assertTrue((30L..300L step 30).flatMap { detector.fix(120.0, it, small, accuracy = 101.0) }.isEmpty())
+    assertTrue((330L..420L step 30).flatMap { detector.fix(120.0, it, small, accuracy = 100.0) }.isEmpty())
+    assertEquals(1, detector.fix(120.0, 450, small, accuracy = 100.0).size)
+  }
+
+  @Test
   fun aNewPlaceStartsSilently() {
     val detector = PlaceDwellDetector()
     val school = PlaceGeofence("group-1", "school", north(0.0), home.longitude, 100.0)

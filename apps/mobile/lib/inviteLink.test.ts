@@ -4,8 +4,13 @@ mock.module("./storage.ts", () => ({
   storage: { getString: () => undefined },
 }));
 
-const { inviteLink, joinCodeCharacters, joinInviteFromInput, joinInviteFromLink } =
-  await import("./inviteLink.ts");
+const {
+  inviteLink,
+  joinCodeCharacters,
+  joinInviteFromInput,
+  joinInviteFromLink,
+  sharedInviteLink,
+} = await import("./inviteLink.ts");
 
 const code = "0123456789ABCDEF0123456789ABCDEF";
 const server = "https://beacon.example.com/openbeacon";
@@ -104,6 +109,16 @@ describe("invite links", () => {
     expect(joinInviteFromLink(inviteLink({ code, server: awkward }))).toEqual(
       found({ code, server: awkward }),
     );
+  });
+
+  test("a shared web link keeps the invite after the # and reads back as the same invite", () => {
+    const link = sharedInviteLink({ code, server });
+    expect(link.split("#")[0]).toBe("https://openbeacon.net/join");
+    expect(joinInviteFromInput(`Join my group: ${link}`)).toEqual(found({ code, server }));
+  });
+
+  test("another site's # is not read as an invite", () => {
+    expect(joinInviteFromLink(`https://evil.example/join#code=${code}`)).toBeNull();
   });
 
   test("a scanned hosted invite link names the hosted server", () => {

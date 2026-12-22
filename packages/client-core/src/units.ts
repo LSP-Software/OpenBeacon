@@ -115,7 +115,7 @@ export const liveSpeedHidesAt = (timestamp: string) =>
 export const timelineSpeedLabel = (
   pin: {
     position: { speed: number | null };
-    state: "flight" | "moving" | "pause" | "stay";
+    state: "flight" | "moving" | "noLocation" | "pause" | "stay";
   } | null,
   unit: SpeedUnit,
 ) => (pin?.state === "moving" ? movingSpeedLabel(pin.position.speed, unit) : null);

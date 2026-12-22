@@ -33,8 +33,8 @@ describe("validatePlaceGeometryV1", () => {
     expect(read).not.toBe(validGeometry);
   });
 
-  test("accepts every radius from 100 to 1000 metres in steps of 25", () => {
-    for (let radiusMeters = 100; radiusMeters <= 1000; radiusMeters += 25) {
+  test("accepts every radius from 50 to 1000 metres in steps of 25", () => {
+    for (let radiusMeters = 50; radiusMeters <= 1000; radiusMeters += 25) {
       expect(validatePlaceGeometryV1({ ...validGeometry, radiusMeters }).radiusMeters).toBe(
         radiusMeters,
       );
@@ -42,7 +42,20 @@ describe("validatePlaceGeometryV1", () => {
   });
 
   test("rejects radii outside the range or off the 25 metre steps", () => {
-    for (const radiusMeters of [0, 75, 99, 101, 110, 137.5, 1025, 1000.5, -150, Number.NaN]) {
+    for (const radiusMeters of [
+      0,
+      25,
+      49,
+      51,
+      99,
+      101,
+      110,
+      137.5,
+      1025,
+      1000.5,
+      -150,
+      Number.NaN,
+    ]) {
       expect(() => validatePlaceGeometryV1({ ...validGeometry, radiusMeters })).toThrow(
         "Invalid place geometry.",
       );
@@ -111,7 +124,7 @@ describe("encodePlaceGeometryV1", () => {
       0, 90, -90, -89.12345678901234, -0.0000012345678901234567, 1e-7, 5e-324,
     ]) {
       for (const longitude of [0, 180, -180, -179.1234567890123, -1.2345678901234566e-7, -5e-324]) {
-        for (const radiusMeters of [100, 1000]) {
+        for (const radiusMeters of [50, 1000]) {
           const geometry = { v: 1, latitude, longitude, radiusMeters } satisfies PlaceGeometryV1;
           const encoded = encodePlaceGeometryV1(geometry);
 

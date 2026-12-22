@@ -32,7 +32,7 @@ export const validatePlaceGeometryV1 = (value: unknown): PlaceGeometryV1 => {
     longitude > 180 ||
     typeof radiusMeters !== "number" ||
     !Number.isInteger(radiusMeters) ||
-    radiusMeters < 100 ||
+    radiusMeters < 50 ||
     radiusMeters > 1000 ||
     radiusMeters % 25 !== 0
   ) {

@@ -9,6 +9,7 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -179,6 +180,8 @@ const PlaceEditor = ({
   const userId = authClient.useSession().data?.user.id;
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const sheetInset = Platform.OS === "ios" || keyboardOpen ? 0 : insets.bottom;
   const queryClient = useQueryClient();
   const map = useNativeMapStyle();
   const cameraRef = useRef<CameraRef>(null);
@@ -238,6 +241,15 @@ const PlaceEditor = ({
     () => (map.mapStyle ? JSON.stringify(map.mapStyle) : null),
     [map.mapStyle],
   );
+
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => setKeyboardOpen(true));
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
 
   useEffect(
     () =>
@@ -659,7 +671,7 @@ const PlaceEditor = ({
         pointerEvents="box-none"
         className="absolute inset-0 justify-end"
       >
-        <View pointerEvents="box-none" style={{ paddingBottom: insets.bottom }}>
+        <View pointerEvents="box-none">
           <LiveMapBottomSheet
             accessibilityLabel={step === 1 ? "Where is it?" : "Name it"}
             header={
@@ -674,7 +686,7 @@ const PlaceEditor = ({
             }
           >
             {step === 1 ? (
-              <View className="gap-4 pt-2">
+              <View className="gap-4 pt-2" style={{ paddingBottom: sheetInset }}>
                 {search?.kind === "move" ? (
                   <View className="rounded-2xl bg-primary-soft px-4 py-3">
                     <Text accessibilityLiveRegion="polite" className="text-foreground">
@@ -698,7 +710,7 @@ const PlaceEditor = ({
                 </Button>
               </View>
             ) : (
-              <View className="gap-3 pt-2">
+              <View className="gap-3 pt-2" style={{ paddingBottom: sheetInset }}>
                 <Text className="text-foreground font-semibold">Name</Text>
                 <TextInput
                   accessibilityLabel="Name"

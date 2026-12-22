@@ -29,7 +29,7 @@ const segments: TimelineSegment[] = [
   { kind: "pause", start: 12 * MIN, end: 20 * MIN, from: at(51.52, -0.1), to: at(51.6, -0.2) },
   { kind: "moving", start: 20 * MIN, end: 21 * MIN, from: at(51.6, -0.2), to: at(51.61, -0.21) },
   { kind: "stay", start: 21 * MIN, end: 30 * MIN, position: at(51.61, -0.21) },
-  { kind: "noLocation", start: 30 * MIN, end: 50 * MIN },
+  { kind: "noLocation", start: 30 * MIN, end: 50 * MIN, lastSeen: at(51.61, -0.21) },
   { kind: "moving", start: 50 * MIN, end: 51 * MIN, from: at(51.7, -0.3), to: at(51.71, -0.31) },
   { kind: "stay", start: 60 * MIN, end: 70 * MIN, position: at(51.72, -0.32) },
 ];
@@ -75,7 +75,7 @@ test("the state key changes when a pin appears, disappears or pauses, or the pic
   expect(everyone(5 * MIN)).toBe(everyone(10.5 * MIN));
   expect(everyone(15 * MIN)).not.toBe(everyone(11.5 * MIN));
   expect(everyone(40 * MIN)).not.toBe(everyone(25 * MIN));
-  expect(picked(40 * MIN)).toBe("n|-1");
+  expect(picked(40 * MIN)).toBe("g|6");
 });
 
 test("an empty track has no position", () => {

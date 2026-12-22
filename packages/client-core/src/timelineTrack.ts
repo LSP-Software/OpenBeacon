@@ -43,7 +43,7 @@ export const packTimelineTrack = (segments: readonly TimelineSegment[]): Timelin
       segment.kind === "stay"
         ? [segment.position, segment.position]
         : segment.kind === "noLocation"
-          ? [null, null]
+          ? [segment.lastSeen, segment.lastSeen]
           : [segment.from, segment.to];
     track.fromLatitude[index] = from?.latitude ?? Number.NaN;
     track.fromLongitude[index] = from?.longitude ?? Number.NaN;
@@ -75,8 +75,7 @@ export const timelineTrackSegmentAt = (track: TimelineTrack, time: number) => {
     time === track.start[index] &&
     track.end[index - 1] === time &&
     (previousKind === MOVING || previousKind === STAY || previousKind === FLIGHT);
-  const used = leaningBack ? index - 1 : index;
-  return track.kind[used] === NO_LOCATION ? -1 : used;
+  return leaningBack ? index - 1 : index;
 };
 
 export const timelineTrackCoordinateAt = (
@@ -107,7 +106,14 @@ export const timelineTrackStateKey = (
   let key = "";
   for (const track of tracks) {
     const index = timelineTrackSegmentAt(track, time);
-    key += index === -1 ? "n" : track.kind[index] === PAUSE ? "p" : "v";
+    key +=
+      index === -1 || Number.isNaN(track.fromLatitude[index])
+        ? "n"
+        : track.kind[index] === NO_LOCATION
+          ? "g"
+          : track.kind[index] === PAUSE
+            ? "p"
+            : "v";
   }
   if (!selected) return key;
   const index = timelineTrackSegmentAt(selected, time);
