@@ -304,7 +304,7 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     let precise = TrackingRuntime.locked {
       currentIntervalMs = max(decision.intervalMs, Self.minIntervalMs)
       currentUploadIntervalMs = decision.uploadIntervalMs
-      return precision.isNeeded(decision.needsPreciseLocation, now: fixMs)
+      return precision.isNeeded(decision.needsPreciseLocation, accuracyMeters: accuracy, now: fixMs)
     }
     let fix = HistoryFix(
       latitude: location.coordinate.latitude,

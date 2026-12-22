@@ -228,8 +228,10 @@ const showPlaceAlerts = async ({
   }
 };
 
-export const markPlacesUnsynced = ({ groupId, userId }: { groupId: string; userId: string }) =>
+export const markPlacesUnsynced = ({ groupId, userId }: { groupId: string; userId: string }) => {
   storage.remove(storageKey(userId, "revision", groupId));
+  storage.remove(storageKey(userId, "shownRevision", groupId));
+};
 
 const readNativeGroups = async (userId: string) => {
   const [device, trackingModule] = await Promise.all([
@@ -327,9 +329,9 @@ export const applyPlaceUpdates = async ({
   const nativeGroups = await readNativeGroups(userId);
   const detectedGroups = nativeGroups?.detected ?? null;
   for (const summary of updates.places ?? []) {
-    const revisionKey = storageKey(userId, "revision", summary.groupId);
-    const revised = storage.getNumber(revisionKey) !== summary.revision;
     const detects = nativeGroups?.holdsKeys !== false;
+    const revisionKey = storageKey(userId, detects ? "revision" : "shownRevision", summary.groupId);
+    const revised = storage.getNumber(revisionKey) !== summary.revision;
     if (revised || (detects && detectedGroups !== null && !detectedGroups.has(summary.groupId))) {
       const synced = detects
         ? await tryCatch(

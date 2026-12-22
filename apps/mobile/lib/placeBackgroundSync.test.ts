@@ -448,6 +448,17 @@ describe("applyPlaceUpdates", () => {
     expect(nativePlaces.map(({ groupId }) => groupId)).toEqual(["family"]);
   });
 
+  test("updates places changed while the phone held no keys once it shares again", async () => {
+    detectedGroups = ["family"];
+    await applyPlaceUpdates({ updates: summary(1), round: { userId: "user-1", number: 1 } });
+    provisionedKeys = [];
+    await applyPlaceUpdates({ updates: summary(2), round: { userId: "user-1", number: 1 } });
+    nativePlaces.length = 0;
+    provisionedKeys = [{ epochId: "epoch-1", groupId: "family", senderDeviceId: "device-1" }];
+    await applyPlaceUpdates({ updates: summary(2), round: { userId: "user-1", number: 1 } });
+    expect(nativePlaces.map(({ groupId }) => groupId)).toEqual(["family"]);
+  });
+
   test("reloads a group's places after this phone couldn't apply a change to them", async () => {
     await applyPlaceUpdates({ updates: summary(1), round: { userId: "user-1", number: 1 } });
     markPlacesUnsynced({ groupId: "family", userId: "user-1" });

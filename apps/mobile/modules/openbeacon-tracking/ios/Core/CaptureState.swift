@@ -116,14 +116,15 @@ struct LocationPrecisionState {
   private var neededAt: Int64?
   private(set) var isCoarse = false
 
-  mutating func isNeeded(_ needed: Bool, now: Int64) -> Bool {
+  mutating func isNeeded(_ needed: Bool, accuracyMeters: Double?, now: Int64) -> Bool {
+    if let accuracy = accuracyMeters, accuracy <= CaptureSamplingPolicy.maxSpeedAccuracyMeters { isCoarse = false }
     guard !needed, let since = neededAt, now >= since else {
       neededAt = now
-      isCoarse = false
       return true
     }
-    isCoarse = now - since >= Self.coarseAfterMs
-    return !isCoarse
+    if now - since < Self.coarseAfterMs { return true }
+    isCoarse = true
+    return false
   }
 }
 
