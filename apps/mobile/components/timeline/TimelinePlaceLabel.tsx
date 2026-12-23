@@ -31,7 +31,7 @@ export const TimelinePlaceLabel = ({
 
   return (
     <ViewAnnotation
-      key={appTheme}
+      key={`${appTheme}:${stopLabel}`}
       ref={annotationRef}
       id={`timeline-place:${id}`}
       lngLat={[longitude, latitude]}

@@ -22,14 +22,25 @@ mock.module("react-native-worklets", () => ({
 const { useTimelineClock } = await import("../hooks/useTimelineClock.ts");
 
 type Clock = ReturnType<typeof useTimelineClock>;
-type Props = Omit<Parameters<typeof useTimelineClock>[0], "selectedTrack" | "tracks">;
+type Props = Pick<
+  Parameters<typeof useTimelineClock>[0],
+  "dayKey" | "from" | "startTime" | "to"
+> & { stillSpans?: ReadonlyArray<{ end: number; start: number }> };
 
 const HOUR = 60 * 60_000;
 
+const NEVER_STILL: ReadonlyArray<{ end: number; start: number }> = [];
+
 const renderClock = async (props: Props) => {
   const current: { clock: Clock | null } = { clock: null };
-  const Harness = (harness: Props) => {
-    current.clock = useTimelineClock({ ...harness, selectedTrack: null, tracks: [] });
+  const Harness = ({ stillSpans = NEVER_STILL, ...harness }: Props) => {
+    current.clock = useTimelineClock({
+      ...harness,
+      rate: 300,
+      selectedTrack: null,
+      stillSpans,
+      tracks: [],
+    });
     return null;
   };
   const root = createRoot();
@@ -82,9 +93,8 @@ test("seeking stays inside the shown hours and stops playback", async () => {
   await view.unmount();
 });
 
-test("playback advances by the speed and stops at the end of the shown hours", async () => {
+test("playback advances at the given rate and stops at the end of the shown hours", async () => {
   const view = await renderClock({ dayKey: "mon", from: 0, startTime: 0, to: 2 * HOUR });
-  await view.run((clock) => clock.setSpeed(300));
   await view.run((clock) => clock.play(HOUR));
   await act(async () => frame?.({ timeSincePreviousFrame: 6_000 }));
   expect(view.clock().time.value).toBe(HOUR + 6_000 * 300);
@@ -104,5 +114,22 @@ test("dragging the scrubber stops playback and remembers where it was let go", a
   await act(async () => view.clock().scrubber.onEnd(4 * HOUR));
   expect(view.clock().shownTime).toBe(4 * HOUR);
   expect(view.clock().scrubbed).toBe(true);
+  await view.unmount();
+});
+
+test("playback hurries through a still span and stops at its edge", async () => {
+  const view = await renderClock({
+    dayKey: "mon",
+    from: 0,
+    startTime: 0,
+    stillSpans: [{ end: 8 * HOUR, start: 0 }],
+    to: 10 * HOUR,
+  });
+  await view.run((clock) => clock.play(0));
+  await act(async () => frame?.({ timeSincePreviousFrame: 100 }));
+  expect(view.clock().time.value).toBeGreaterThan(HOUR / 2);
+  await act(async () => frame?.({ timeSincePreviousFrame: 60_000 }));
+  expect(view.clock().time.value).toBe(8 * HOUR);
+  expect(view.clock().playing).toBe(true);
   await view.unmount();
 });

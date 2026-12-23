@@ -4,8 +4,7 @@ import {
   formatTimelineClock,
   formatTimelineDayEnd,
   formatTimelineHourTick,
-  timelineHourTicks,
-  timelineWindow,
+  formatTimelineTick,
   timelineWindowTicks,
 } from "./timelineClock.ts";
 import { timelineMinuteLabels } from "./timelineTrack.ts";
@@ -46,30 +45,23 @@ test("scrubber ticks follow the phone's clock", () => {
   ).toEqual(["12 AM", "6 AM", "12 PM", "6 PM", "12 AM"]);
 });
 
-test("scrubber keeps every six-hour tick while the labels fit and drops to midnight and noon when they don't", () => {
-  expect(timelineHourTicks({ labelWidth: 32, trackWidth: 300 })).toEqual([0, 6, 12, 18, 24]);
-  expect(timelineHourTicks({ labelWidth: 75, trackWidth: 300 })).toEqual([0, 6, 12, 18, 24]);
-  expect(timelineHourTicks({ labelWidth: 80, trackWidth: 300 })).toEqual([0, 12, 24]);
+test("ticks between hours drop AM and PM on a 12-hour phone", () => {
+  const at = (hour: number, minute: number) => new Date(2026, 10, 19, hour, minute).getTime();
+  expect([at(8, 0), at(19, 30), at(0, 5)].map((time) => formatTimelineTick(time, true))).toEqual([
+    "08:00",
+    "19:30",
+    "00:05",
+  ]);
+  expect(
+    [at(8, 0), at(19, 30), at(0, 5)].map((time) =>
+      formatTimelineTick(time, false).replace(/\s/g, " "),
+    ),
+  ).toEqual(["8 AM", "7:30", "12:05"]);
 });
 
 const hour = 60 * 60_000;
 const zoomDay = { end: midnight, start: new Date(2026, 10, 19).getTime() };
 const atHour = (value: number) => zoomDay.start + value * hour;
-
-test("a zoomed window centres on the time, stays inside the day and holds until its edge", () => {
-  const window = timelineWindow({ current: null, day: zoomDay, time: atHour(12), zoom: 4 });
-  expect(window).toEqual({ end: atHour(15), start: atHour(9) });
-  const next = (time: number) => timelineWindow({ current: window, day: zoomDay, time, zoom: 4 });
-  expect(next(atHour(14))).toBe(window);
-  expect(next(atHour(15))).toEqual({ end: atHour(18), start: atHour(12) });
-  expect(next(atHour(0))).toEqual({ end: atHour(6), start: atHour(0) });
-  expect(next(atHour(24))).toEqual({ end: atHour(24), start: atHour(18) });
-});
-
-test("zooming out shows the whole day again", () => {
-  const current = { end: atHour(15), start: atHour(9) };
-  expect(timelineWindow({ current, day: zoomDay, time: atHour(12), zoom: 1 })).toEqual(zoomDay);
-});
 
 test("zoomed ticks sit on round times and leave room for their labels", () => {
   const ticks = (from: number, to: number) =>

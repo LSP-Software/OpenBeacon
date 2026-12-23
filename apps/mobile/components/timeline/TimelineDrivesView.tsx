@@ -19,11 +19,9 @@ export const TimelineDrivesView = ({
   name,
   onOpen,
   onSwitchDevice,
-  personId,
   placeName,
   query,
   rowOf,
-  top,
 }: {
   days: ReturnType<typeof driveListDays<LoadedDrive>>;
   deviceName: (deviceId: string) => string;
@@ -31,10 +29,9 @@ export const TimelineDrivesView = ({
   groupName: string;
   header: ReactNode;
   historyQuery: ReturnType<typeof useTimelineDays>["query"];
-  name: string | undefined;
+  name: string;
   onOpen: (drive: LoadedDrive & { record: DriveRecord }) => void;
   onSwitchDevice: (deviceId: string) => void;
-  personId: string | null;
   placeName: (placeId: string | null) => string | null;
   query: ReturnType<typeof useGroupDrives>["query"];
   rowOf: (drive: { record: DriveRecord }) => {
@@ -43,17 +40,12 @@ export const TimelineDrivesView = ({
     score: number | null;
     title: string;
   };
-  top: number;
 }) => {
   const historyFailed = historyQuery.isError && query.isPending;
   return (
     <DrivesList
       days={days}
-      emptyText={
-        personId
-          ? `No drives from ${name ?? "this person"} in the history shared with ${groupName}.`
-          : "Choose someone above to see their drives."
-      }
+      emptyText={`No drives from ${name} in the history shared with ${groupName}.`}
       footer={
         query.isError || historyFailed ? (
           <ProblemNote
@@ -65,7 +57,7 @@ export const TimelineDrivesView = ({
       }
       formatClock={formatClock}
       header={header}
-      loading={personId !== null && query.isPending && !historyFailed}
+      loading={query.isPending && !historyFailed}
       onOpen={onOpen}
       otherDeviceNote={(day, other) => {
         const otherName = deviceName(other.deviceId);
@@ -78,7 +70,6 @@ export const TimelineDrivesView = ({
       }}
       placeName={placeName}
       rowOf={rowOf}
-      top={top}
     />
   );
 };

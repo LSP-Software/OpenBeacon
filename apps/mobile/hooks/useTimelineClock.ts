@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAnimatedReaction, useFrameCallback, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { timelinePlayStep } from "@openbeacon/client-core/timelineChapters.ts";
 import {
   type TimelineTrack,
   timelineTrackStateKey,
@@ -11,27 +12,30 @@ const SHOWN_TIME_EVERY_MS = 250;
 export const useTimelineClock = ({
   dayKey,
   from,
+  rate,
   selectedTrack,
   startTime,
+  stillSpans,
   to,
   tracks,
 }: {
   dayKey: string | undefined;
   from: number;
+  rate: number;
   selectedTrack: TimelineTrack | null;
   startTime: number;
+  stillSpans: ReadonlyArray<{ end: number; start: number }>;
   to: number;
   tracks: readonly TimelineTrack[];
 }) => {
   const time = useSharedValue(startTime);
   const bounds = useSharedValue({ from, to });
   const playingValue = useSharedValue(false);
-  const speedValue = useSharedValue(60);
+  const pace = useSharedValue({ rate, stillSpans });
   const synced = useSharedValue({ at: 0, time: Number.NaN });
   const [shownTime, setShownTime] = useState(startTime);
   const [settled, setSettled] = useState<{ key: string; time: number } | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<60 | 300 | 900>(60);
   const shownDay = useRef<string | undefined>(undefined);
 
   const clamp = (value: number) => Math.min(Math.max(value, from), to);
@@ -50,8 +54,8 @@ export const useTimelineClock = ({
   }, [bounds, dayKey, from, settled, startTime, time, to]);
 
   useEffect(() => {
-    speedValue.value = speed;
-  }, [speed, speedValue]);
+    pace.value = { rate, stillSpans };
+  }, [pace, rate, stillSpans]);
 
   const settle = useCallback(
     (value: number) => {
@@ -69,7 +73,13 @@ export const useTimelineClock = ({
   const frame = useFrameCallback((info) => {
     if (!playingValue.value) return;
     const end = bounds.value.to;
-    const next = Math.min(time.value + (info.timeSincePreviousFrame ?? 0) * speedValue.value, end);
+    const next = timelinePlayStep({
+      elapsed: info.timeSincePreviousFrame ?? 0,
+      end,
+      rate: pace.value.rate,
+      stillSpans: pace.value.stillSpans,
+      time: time.value,
+    });
     time.value = next;
     if (next < end) return;
     playingValue.value = false;
@@ -114,6 +124,7 @@ export const useTimelineClock = ({
     playing,
     scrubbed: dayKey !== undefined && settled?.key === dayKey,
     scrubber: {
+      bounds,
       onBegin: () => {
         "worklet";
         if (!playingValue.value) return;
@@ -128,9 +139,7 @@ export const useTimelineClock = ({
     },
     seek,
     setPlaying,
-    setSpeed,
     shownTime: clamp(shownTime),
-    speed,
     time,
   };
 };

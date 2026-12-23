@@ -26,6 +26,7 @@ const gestureBuilder = () => {
     "failOffsetX",
     "failOffsetY",
     "hitSlop",
+    "maxDistance",
     "maxPointers",
     "minDistance",
     "runOnJS",
@@ -38,9 +39,11 @@ const gestureBuilder = () => {
 
 export const createGestureHandlerTestModule = () => ({
   Gesture: {
+    Exclusive: (...gestures: unknown[]) => ({ gestures }),
     Pan: gestureBuilder,
     Pinch: gestureBuilder,
-    Simultaneous: (first: unknown) => first,
+    Simultaneous: (first: unknown, ...others: unknown[]) =>
+      Object.assign(first as object, { others }),
     Tap: gestureBuilder,
   },
   GestureDetector: ({ children, gesture }: { children?: ReactNode; gesture: unknown }) =>

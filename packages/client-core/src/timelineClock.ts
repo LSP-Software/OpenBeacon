@@ -21,13 +21,13 @@ export const formatTimelineHourTick = (hour: number, uses24HourClock: boolean) =
         hourCycle: "h12",
       });
 
-export const timelineHourTicks = ({
-  labelWidth,
-  trackWidth,
-}: {
-  labelWidth: number;
-  trackWidth: number;
-}) => (trackWidth / 4 >= labelWidth ? [0, 6, 12, 18, 24] : [0, 12, 24]);
+export const formatTimelineTick = (time: number, uses24HourClock: boolean) => {
+  const date = new Date(time);
+  if (uses24HourClock) return formatTimelineClock(time, true);
+  return date.getMinutes() === 0
+    ? formatTimelineHourTick(date.getHours(), false)
+    : `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")}`;
+};
 
 export const localeUses24HourClock = () => {
   const { hourCycle } = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions();
@@ -41,38 +41,7 @@ export const formatTimelineDate = (time: number) =>
     month: "short",
   });
 
-export const TIMELINE_ZOOMS = [1, 2, 4, 8, 24] as const;
-
-export type TimelineWindow = { end: number; start: number };
-
-export const timelineWindow = ({
-  current,
-  day,
-  time,
-  zoom,
-}: {
-  current: TimelineWindow | null;
-  day: TimelineWindow;
-  time: number;
-  zoom: number;
-}): TimelineWindow => {
-  const span = Math.round((day.end - day.start) / zoom);
-  const edge = span / 20;
-  if (
-    current &&
-    current.end - current.start === span &&
-    current.start >= day.start &&
-    current.end <= day.end &&
-    (current.start === day.start || time >= current.start + edge) &&
-    (current.end === day.end || time <= current.end - edge)
-  ) {
-    return current;
-  }
-  const start = Math.min(Math.max(Math.round(time - span / 2), day.start), day.end - span);
-  return { end: start + span, start };
-};
-
-const ZOOMED_TICK_MINUTES = [10, 15, 30, 60, 120, 180, 360];
+const TICK_MINUTES = [5, 10, 15, 30, 60, 120, 180, 360];
 
 export const timelineWindowTicks = ({
   day,
@@ -80,16 +49,15 @@ export const timelineWindowTicks = ({
   trackWidth,
   window,
 }: {
-  day: TimelineWindow;
+  day: { end: number; start: number };
   labelWidth: number;
   trackWidth: number;
-  window: TimelineWindow;
+  window: { end: number; start: number };
 }) => {
   const span = window.end - window.start;
   const step =
-    ZOOMED_TICK_MINUTES.find(
-      (minutes) => ((minutes * 60_000) / span) * trackWidth >= labelWidth * 1.25,
-    ) ?? 360;
+    TICK_MINUTES.find((minutes) => ((minutes * 60_000) / span) * trackWidth >= labelWidth * 1.25) ??
+    360;
   const ticks: number[] = [];
   for (let at = day.start; at <= day.end; at += 5 * 60_000) {
     const date = new Date(at);

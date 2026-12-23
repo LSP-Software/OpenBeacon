@@ -15,6 +15,7 @@ import { AccessibilityInfo, ActivityIndicator, BackHandler, Platform, View } fro
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLiveSpeedLabel } from "../../hooks/useLiveSpeedLabel.ts";
 import { useReducedMotion } from "../../hooks/useReducedMotion.ts";
+import { useScreenReader } from "../../hooks/useScreenReader.ts";
 import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import {
   type LiveMapPinGroup,
@@ -175,7 +176,7 @@ export const NativeMap = ({
   const [chipsBottom, setChipsBottom] = useState<number | null>(null);
   const [groupMenuOpen, setGroupMenuOpen] = useState(false);
   const [toastGroups, setToastGroups] = useState<readonly { id: string; name: string }[]>([]);
-  const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
+  const screenReaderEnabled = useScreenReader();
   const canHideGroups = groupOptions !== null && groupOptions.length > 1;
   const hiddenGroupCount = groupOptions?.filter((group) => group.hidden).length ?? 0;
   const setGroupHidden = (groupId: string, hidden: boolean) => {
@@ -299,15 +300,6 @@ export const NativeMap = ({
         Number(first.isSelf) - Number(second.isSelf) ||
         first.name.localeCompare(second.name),
     );
-
-  useEffect(() => {
-    void AccessibilityInfo.isScreenReaderEnabled().then(setScreenReaderEnabled);
-    const subscription = AccessibilityInfo.addEventListener(
-      "screenReaderChanged",
-      setScreenReaderEnabled,
-    );
-    return () => subscription.remove();
-  }, []);
 
   useEffect(() => {
     if (toastGroups.length === 0 || screenReaderEnabled) return;
