@@ -354,6 +354,7 @@ mock.module("./LiveMapPersonSheet.tsx", () => ({
     }),
 }));
 
+mock.module("./MapTour.tsx", () => ({ MapTour: () => null }));
 mock.module("./LiveMapPeopleTray.tsx", () => ({
   LiveMapPeopleTray: ({ onSelectPerson }: { onSelectPerson: (userId: string) => void }) =>
     React.createElement("live-map-people-tray", { onSelectPerson }),

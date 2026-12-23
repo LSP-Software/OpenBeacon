@@ -5,7 +5,13 @@ import { cleanupTempFile, uploadImageFromUri } from "../../lib/image-upload.ts";
 import { confirmProfileImage } from "../../lib/imageKeys.ts";
 import { EditableImage } from "./EditableImage.tsx";
 
-export const ProfileImage = ({ imageUrl }: { imageUrl?: string | null }) => {
+export const ProfileImage = ({
+  imageUrl,
+  size = "sm",
+}: {
+  imageUrl?: string | null;
+  size?: "sm" | "lg";
+}) => {
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const { data: session, refetch } = authClient.useSession();
   const userId = session?.user?.id;
@@ -36,7 +42,7 @@ export const ProfileImage = ({ imageUrl }: { imageUrl?: string | null }) => {
       alt="Profile avatar"
       imageUrl={uploadedImageUrl ?? session?.user?.image ?? imageUrl ?? null}
       onImageUploaded={handleProfileImageUploaded}
-      size="sm"
+      size={size}
       uploadImage={uploadProfileImage}
     />
   );
