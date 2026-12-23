@@ -14,18 +14,21 @@ import { Text } from "../ui/Text.tsx";
 import { LiveMapMarkerPin } from "./LiveMapMarkerPin.tsx";
 import { MapSurface, useMapBottomInset } from "./MapSurface.tsx";
 import { useSwipeDownToDismiss } from "./useSwipeDownToDismiss.ts";
+import { Button } from "../ui/Button.tsx";
 
 const ios = Platform.OS === "ios";
 
 const countPeople = (count: number) => `${count} ${count === 1 ? "person" : "people"}`;
 
 export const LiveMapPeopleTray = ({
+  emptyGroup = null,
   now,
   onDismiss,
   onHeightChange,
   onSelectPerson,
   people,
 }: {
+  emptyGroup?: { name: string; onInvite: () => void } | null;
   now: number;
   onDismiss: () => void;
   onHeightChange: (height: number) => void;
@@ -216,6 +219,19 @@ export const LiveMapPeopleTray = ({
           </View>
         ))}
       </ScrollView>
+      {emptyGroup ? (
+        <View className="mx-5 mt-3 flex-row items-center gap-3 rounded-2xl bg-card p-3">
+          <View className="min-w-0 flex-1">
+            <Text className="text-foreground text-sm font-semibold">
+              Nobody else in {emptyGroup.name} yet
+            </Text>
+            <Text className="text-secondary text-xs">They’ll show here once they join</Text>
+          </View>
+          <Button size="sm" variant="secondary" onPress={emptyGroup.onInvite}>
+            <Text>Invite</Text>
+          </Button>
+        </View>
+      ) : null}
     </>
   );
 

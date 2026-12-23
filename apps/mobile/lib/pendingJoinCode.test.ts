@@ -31,6 +31,7 @@ mock.module("expo-router", () => ({
 const {
   clearInviteForSignIn,
   clearPendingJoinCodes,
+  hasPendingInvite,
   openAppAfterSetup,
   saveJoinLinkForAfterSetup,
   saveInviteForSignIn,
@@ -64,6 +65,17 @@ describe("saved join codes", () => {
     expect(takePendingInvite("user-1")).toEqual(invite);
     expect(takePendingInvite("user-1")).toBeNull();
     expect(storageValues.size).toBe(0);
+  });
+
+  test("checking for a saved code leaves it to be used, until it is too old", () => {
+    savePendingJoinCode({ code, userId: "user-1" });
+
+    expect(hasPendingInvite("user-1")).toBe(true);
+    expect(hasPendingInvite("user-2")).toBe(false);
+    expect(takePendingInvite("user-1")).toEqual(invite);
+    savePendingJoinCode({ code, userId: "user-1" });
+    now += 24 * 60 * 60 * 1000;
+    expect(hasPendingInvite("user-1")).toBe(false);
   });
 
   test("a code saved for one account isn't handed to another, and is forgotten", () => {

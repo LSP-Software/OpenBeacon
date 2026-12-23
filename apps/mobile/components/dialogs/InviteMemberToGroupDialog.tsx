@@ -25,6 +25,7 @@ interface InviteMemberToGroupDialogProps {
   setOpen: (open: boolean) => void;
   groupId: string;
   canInviteAdmins: boolean;
+  initialTab?: "email" | "link" | "qr";
 }
 
 export const InviteMemberToGroupDialog = ({
@@ -32,8 +33,9 @@ export const InviteMemberToGroupDialog = ({
   setOpen,
   groupId,
   canInviteAdmins,
+  initialTab = "email",
 }: InviteMemberToGroupDialogProps) => {
-  const [value, setValue] = useState("email");
+  const [value, setValue] = useState<string>(initialTab);
   const { height } = useWindowDimensions();
 
   return (

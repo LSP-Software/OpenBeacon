@@ -61,6 +61,7 @@ export const LiveMapPersonSheet = ({
   onHeightChange,
   onRequestUpdate,
   onSelectDevice,
+  onUpdateNowTipSeen,
   otherSharedGroupNames,
   speed,
   timeline,
@@ -81,6 +82,7 @@ export const LiveMapPersonSheet = ({
   onHeightChange?: (height: number) => void;
   onRequestUpdate?: (() => Promise<void>) | undefined;
   onSelectDevice?: (deviceId: string) => void;
+  onUpdateNowTipSeen?: (() => void) | undefined;
   otherSharedGroupNames: readonly string[];
   speed: number | null;
   timeline?: { groupId: string; userId: string } | undefined;
@@ -220,6 +222,21 @@ export const LiveMapPersonSheet = ({
           {canRequestUpdate && update.message ? (
             <View className="mt-2">
               <RequestUpdateMessage update={update} />
+            </View>
+          ) : null}
+          {canRequestUpdate && onUpdateNowTipSeen ? (
+            <View className="mt-3 flex-row items-center gap-3 rounded-2xl bg-primary-soft p-3">
+              <View className="min-w-0 flex-1 gap-0.5">
+                <Text className="text-primary-soft-foreground text-sm font-semibold">
+                  Need a fresher location?
+                </Text>
+                <Text className="text-primary-soft-foreground text-sm">
+                  Update now asks {name}’s phone to send where it is right now.
+                </Text>
+              </View>
+              <Button size="sm" variant="secondary" onPress={onUpdateNowTipSeen}>
+                <Text>Got it</Text>
+              </Button>
             </View>
           ) : null}
           {crash && !isSelf && !crash.ok ? (

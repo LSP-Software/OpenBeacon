@@ -40,9 +40,8 @@ export const savePendingJoinCode = ({
   );
 };
 
-export const takePendingInvite = (userId: string): JoinInvite | null => {
+const readPendingInvite = (userId: string): JoinInvite | null => {
   const stored = storage.getString(`${STORAGE_PREFIX}${userId}`);
-  clearPendingJoinCodes();
   if (!stored) return null;
   const saved = savedInviteSchema.safeParse(parseJson(stored));
   if (!saved.success) return null;
@@ -50,6 +49,14 @@ export const takePendingInvite = (userId: string): JoinInvite | null => {
   return age >= 0 && age < 24 * 60 * 60 * 1000
     ? { code: saved.data.code, server: saved.data.server }
     : null;
+};
+
+export const hasPendingInvite = (userId: string) => readPendingInvite(userId) !== null;
+
+export const takePendingInvite = (userId: string) => {
+  const invite = readPendingInvite(userId);
+  clearPendingJoinCodes();
+  return invite;
 };
 
 const INVITE_FOR_SIGN_IN_KEY = "inviteForSignIn";

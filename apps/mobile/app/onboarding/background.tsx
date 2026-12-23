@@ -141,7 +141,7 @@ const BackgroundLocationStepScreen = () => {
       }}
     >
       <OnboardingNote
-        text={`OpenBeacon uses your location even when the app is closed or not in use, to share it with the groups you join. Your ${noun} shows a notice whenever it’s sharing.`}
+        text={`OpenBeacon uses your location even when the app is closed or not in use, to share it with the groups you join. Your ${noun} shows a notice whenever it’s sharing, and you can pause any time in Account.`}
       />
       {!asksForLocationFirst && (
         <>

@@ -1,13 +1,17 @@
 import { tryCatch } from "@openbeacon/shared";
 import { TRPCClientError } from "@trpc/client";
 import { Link, router, useFocusEffect, useRootNavigationState } from "expo-router";
+import { BellRingIcon, HandIcon, LockIcon } from "lucide-react-native";
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Dimensions, Easing, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AnnouncementBanner } from "../components/AnnouncementBanner.tsx";
 import { BeaconIcon } from "../components/BeaconIcon.tsx";
+import { MapBackdrop } from "../components/onboarding/MapBackdrop.tsx";
+import { screenTitleClass } from "../components/onboarding/screenTitleClass.ts";
 import { Button } from "../components/ui/Button.tsx";
+import { Icon } from "../components/ui/Icon.tsx";
 import { Text } from "../components/ui/Text.tsx";
 import { authClient } from "../lib/auth-client.ts";
 import { getBaseUrl, hasCustomServerUrl } from "../lib/currentServer.ts";
@@ -20,6 +24,7 @@ import { readSavedDeviceLink } from "../lib/savedDeviceLink.ts";
 import { SERVER_UNREACHABLE_MESSAGE } from "../lib/serverUnreachable.ts";
 import { signOutOfThisPhone } from "../lib/signOut.ts";
 import { useColors } from "../lib/theme.ts";
+import { thisDeviceNoun } from "../lib/thisDeviceNoun.ts";
 import { userMessage } from "../lib/userMessage.ts";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -203,66 +208,97 @@ export default function HomeScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background">
+    <SafeAreaView className="flex-1 bg-background">
       <ScrollView
-        contentContainerClassName={"flex-grow"}
-        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="flex-grow gap-6 px-5 pb-4 pt-2"
         showsVerticalScrollIndicator={false}
       >
-        <SafeAreaView className="min-h-[600] flex-1 justify-between px-6 py-6">
-          <View
-            className="absolute inset-0 items-center justify-center top-[-15%]"
-            pointerEvents="none"
-          >
-            {RING_DIAMETERS.map((d, i) => (
-              <View
-                key={d}
-                style={{
-                  position: "absolute",
-                  width: d,
-                  height: d,
-                  borderRadius: d / 2,
-                  opacity: RING_OPACITIES[i],
-                }}
-                className="border-primary border"
-              />
-            ))}
-          </View>
-
-          <AnnouncementBanner />
-          <View className="flex-1 items-center justify-center gap-10 pt-10">
-            <BeaconIcon size={96} color={colors.primary} />
-            <View className="items-center gap-4">
-              <Text className="text-4xl font-bold">OpenBeacon</Text>
-              <Text className="text-xl text-secondary text-center">
-                Your family.{"\n"}Your data.
-              </Text>
-            </View>
-          </View>
-
-          <View className="gap-6 pb-8">
-            <View className="gap-3">
-              <Button onPress={() => router.push("/signIn")}>
-                <Text>Sign in</Text>
-              </Button>
-              <Button variant="secondary" onPress={() => router.push("/signUp")}>
-                <Text>Create account</Text>
-              </Button>
-            </View>
-
-            <Pressable
-              className="items-center py-2"
-              onPress={() => router.push("/serverUrl")}
-              accessibilityRole="button"
-              accessibilityLabel="Configure custom server"
+        <View className="flex-row items-center gap-2">
+          <BeaconIcon size={40} color={colors.primary} />
+          <Text className="text-lg font-bold">OpenBeacon</Text>
+        </View>
+        <AnnouncementBanner />
+        <View
+          className="h-52 overflow-hidden rounded-3xl"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
+          <MapBackdrop />
+          {[
+            { name: "Mum", color: "#F4A3BD", position: "left-[16%] top-[30%]" },
+            { name: "Sam", color: "#B9D7F7", position: "left-[56%] top-[48%]" },
+          ].map(({ name, color, position }) => (
+            <View
+              key={name}
+              className={`absolute flex-row items-center gap-1.5 rounded-full bg-card p-1 pr-2.5 ${position}`}
             >
-              <Text className="text-primary-text text-sm font-medium">
-                Using a self-hosted server?
-              </Text>
-            </Pressable>
+              <View
+                className="size-7 items-center justify-center rounded-full"
+                style={{ backgroundColor: color }}
+              >
+                <Text className="text-xs font-bold" style={{ color: "#22191B" }}>
+                  {name.slice(0, 1)}
+                </Text>
+              </View>
+              <Icon as={LockIcon} className="text-primary-text size-4" />
+            </View>
+          ))}
+          <View className="absolute bottom-3 left-3 right-3 rounded-2xl bg-foreground px-3 py-2">
+            <Text className="text-background text-xs" numberOfLines={1}>
+              Locations the server sees:{" "}
+              <Text className="text-background font-mono text-xs">7f3a…c91e</Text>
+            </Text>
           </View>
-        </SafeAreaView>
+        </View>
+        <View className="gap-3">
+          <Text accessibilityRole="header" className={screenTitleClass}>
+            Share where you are with the people you choose
+          </Text>
+          <Text className="text-secondary text-base">
+            Locations are encrypted on your {thisDeviceNoun()} before they leave it. The server
+            passes them on but can’t read them.
+          </Text>
+        </View>
+        <View className="gap-2">
+          {[
+            {
+              icon: BellRingIcon,
+              text: `Your ${thisDeviceNoun()} always says when it’s sharing`,
+            },
+            {
+              icon: HandIcon,
+              text: "Pause or leave any time. Nobody can stop you",
+            },
+          ].map(({ icon, text }) => (
+            <View key={text} className="flex-row items-center gap-4 rounded-3xl bg-card p-4">
+              <View className="size-10 items-center justify-center rounded-full bg-primary-soft">
+                <Icon as={icon} className="text-primary-soft-foreground size-5" />
+              </View>
+              <Text className="flex-1 text-base font-semibold">{text}</Text>
+            </View>
+          ))}
+        </View>
       </ScrollView>
-    </View>
+      <View className="gap-2 px-5 pb-4 pt-2">
+        <Link href="/signUp" asChild>
+          <Button>
+            <Text>Create account</Text>
+          </Button>
+        </Link>
+        <Link href="/signIn" asChild>
+          <Button variant="ghost">
+            <Text>I have an account</Text>
+          </Button>
+        </Link>
+        <Link href="/serverUrl" asChild>
+          <Pressable className="items-center py-2" accessibilityRole="link">
+            <Text className="text-secondary text-sm">
+              Using your own server?{" "}
+              <Text className="text-primary-text text-sm font-medium">Change server</Text>
+            </Text>
+          </Pressable>
+        </Link>
+      </View>
+    </SafeAreaView>
   );
 }

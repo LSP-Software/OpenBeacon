@@ -1,5 +1,6 @@
 export type OnboardingStep =
   | "restore"
+  | "profile"
   | "name"
   | "notifications"
   | "location"
@@ -7,7 +8,8 @@ export type OnboardingStep =
   | "drives"
   | "history"
   | "recovery"
-  | "appLock";
+  | "appLock"
+  | "group";
 
 export type OnboardingKind = "newAccount" | "newDevice" | "returning";
 

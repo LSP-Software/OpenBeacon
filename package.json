@@ -37,10 +37,11 @@
     "test:integration:migrate": "bun --no-env-file scripts/migrate-integration-database.ts",
     "map-tiles": "bun apps/map-tiles/src/index.ts",
     "ci": "bun run audit && bun run check && bun run typecheck && bun run test && bun test scripts && python3 -B -m unittest discover -s scripts && bun scripts/warn-skipped-integration-tests.ts",
-    "audit": "bun audit --audit-level=high --ignore=GHSA-qr28-fpjm-wq7f --ignore=GHSA-5p2g-fcmc-qvqq --ignore=GHSA-w3rx-r6r6-pgpr --ignore=GHSA-mrhx-c7xc-m3w5 --ignore=GHSA-fc5q-39xc-vjpf --ignore=GHSA-rwwr-mcmf-whxp --ignore=GHSA-42h4-gpjh-8xhf --ignore=GHSA-67qx-9g9r-35qr"
+    "audit": "bun audit --audit-level=high --ignore=GHSA-qr28-fpjm-wq7f --ignore=GHSA-5p2g-fcmc-qvqq --ignore=GHSA-w3rx-r6r6-pgpr --ignore=GHSA-mrhx-c7xc-m3w5 --ignore=GHSA-fc5q-39xc-vjpf --ignore=GHSA-rwwr-mcmf-whxp"
   },
   "overrides": {
     "cross-spawn": "^7.1.2",
+    "domutils": "^4.1.0",
     "effect": "^3.22.5",
     "mysql2": "^3.27.0",
     "postcss": "^8.5.23"

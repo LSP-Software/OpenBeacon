@@ -21,6 +21,7 @@ import {
   LockIcon,
   LogOutIcon,
   MailIcon,
+  MapIcon,
   MapPinIcon,
   PencilIcon,
   ScanFaceIcon,
@@ -568,6 +569,12 @@ const AccountScreen = () => {
                   icon: BookOpenIcon,
                   color: "blue",
                   href: "https://docs.openbeacon.net",
+                },
+                {
+                  label: "Show me around the map",
+                  icon: MapIcon,
+                  color: "pink",
+                  href: { pathname: "/(tabs)/map", params: { tour: "1" } },
                 },
                 {
                   label: "Contact us",

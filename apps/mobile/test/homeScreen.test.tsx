@@ -34,11 +34,20 @@ mock.module("react-native", () => ({
   },
   Dimensions: { get: () => ({ width: 400 }) },
   Easing: { inOut: () => {}, sin: () => {} },
+  Platform: { OS: "android" },
   Pressable: View,
   ScrollView: View,
   View,
 }));
 mock.module("react-native-safe-area-context", () => ({ SafeAreaView: View }));
+mock.module("../components/onboarding/MapBackdrop.tsx", () => ({ MapBackdrop: () => null }));
+mock.module("../components/ui/Icon.tsx", () => ({ Icon: () => null }));
+mock.module("lucide-react-native", () => ({
+  BellRingIcon: () => null,
+  HandIcon: () => null,
+  LockIcon: () => null,
+}));
+mock.module("../lib/thisDeviceNoun.ts", () => ({ thisDeviceNoun: () => "phone" }));
 mock.module("../components/BeaconIcon.tsx", () => ({ BeaconIcon: View }));
 mock.module("../components/ui/Button.tsx", () => ({
   Button: ({ children, onPress }: { children?: React.ReactNode; onPress?: () => void }) =>

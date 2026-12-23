@@ -12,6 +12,7 @@ const nothingAllowed = {
   hasRecoveryPhrase: false,
   appLockEnabled: false,
   drivesAvailable: true,
+  hasPendingInvite: false,
 };
 const everythingAllowed = {
   notificationsEnabled: true,
@@ -19,11 +20,13 @@ const everythingAllowed = {
   hasRecoveryPhrase: true,
   appLockEnabled: true,
   drivesAvailable: true,
+  hasPendingInvite: false,
 };
 
 describe("planOnboarding", () => {
   test("a new account goes through every step except restoring", () => {
     expect(planOnboarding({ kind: "newAccount", ...nothingAllowed })).toEqual([
+      "profile",
       "name",
       "notifications",
       "location",
@@ -32,6 +35,7 @@ describe("planOnboarding", () => {
       "history",
       "recovery",
       "appLock",
+      "group",
     ]);
   });
 
@@ -61,9 +65,11 @@ describe("planOnboarding", () => {
 
   test("permissions already granted are skipped", () => {
     expect(planOnboarding({ kind: "newAccount", ...everythingAllowed })).toEqual([
+      "profile",
       "name",
       "drives",
       "history",
+      "group",
     ]);
   });
 
@@ -90,7 +96,13 @@ describe("planOnboarding", () => {
   test("a phone without Drive detection skips the drives step but still chooses history", () => {
     expect(
       planOnboarding({ kind: "newAccount", ...everythingAllowed, drivesAvailable: false }),
-    ).toEqual(["name", "history"]);
+    ).toEqual(["profile", "name", "history", "group"]);
+  });
+
+  test("someone who signed up from an invite isn't asked for a first group", () => {
+    expect(
+      planOnboarding({ kind: "newAccount", ...nothingAllowed, hasPendingInvite: true }),
+    ).not.toContain("group");
   });
 
   test("a new account that already has a phrase skips the recovery step", () => {

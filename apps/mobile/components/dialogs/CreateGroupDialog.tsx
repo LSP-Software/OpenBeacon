@@ -1,21 +1,13 @@
-import { Alert } from "../../lib/alert.ts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createGroupSchema } from "@openbeacon/schemas";
-import { tryCatch } from "@openbeacon/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CameraIcon, XIcon } from "lucide-react-native";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { ActivityIndicator, Image, Pressable, View } from "react-native";
 import type z from "zod";
-import { trpc } from "../../lib/api.ts";
-import { buildCreateGroupInput, submitEpochChange } from "../../lib/groupEncryption.ts";
 import { uploadNewGroupImage } from "../../lib/groupImageUpload.ts";
-import { groupLimitAlert } from "../../lib/groupLimitAlert.ts";
 import { cleanupTempFile } from "../../lib/image-upload.ts";
-import { storeOwnImageKeyInGroup } from "../../lib/imageKeys.ts";
 import { pickImage, processImage } from "../../lib/pickImage.ts";
-import { requestTrackingSync } from "../../lib/trackingEvents.ts";
 import { useSingleFlight } from "../../lib/useSingleFlight.ts";
 import { Button } from "../ui/Button.tsx";
 import {
@@ -28,7 +20,7 @@ import {
 import { Icon } from "../ui/Icon.tsx";
 import { Input } from "../ui/Input.tsx";
 import { Text } from "../ui/Text.tsx";
-import { userMessage } from "../../lib/userMessage.ts";
+import { useCreateGroup } from "../../hooks/useCreateGroup.ts";
 
 export const CreateGroupDialog = ({
   open,
@@ -37,9 +29,7 @@ export const CreateGroupDialog = ({
   open: boolean;
   setOpen: (open: boolean) => void;
 }) => {
-  const queryClient = useQueryClient();
-  const createGroupMutation = useMutation(trpc.groupLifecycle.create.mutationOptions());
-  const createGroupSubmission = useSingleFlight<"create-group">();
+  const { createGroup, creating } = useCreateGroup();
   const picturePicker = useSingleFlight<"pick-picture">();
   const [pictureUri, setPictureUri] = useState<string | null>(null);
 
@@ -52,42 +42,13 @@ export const CreateGroupDialog = ({
     shouldFocusError: true,
   });
 
-  const onSubmit = async (data: z.infer<typeof createGroupSchema>) => {
-    await createGroupSubmission.run("create-group", async () => {
-      const result = await tryCatch(
-        (async () => {
-          const createdGroup = await submitEpochChange({
-            build: () => buildCreateGroupInput({ name: data.name }),
-            submit: createGroupMutation.mutateAsync,
-          });
-
-          queryClient.setQueryData(trpc.groupMembership.list.queryKey(), (previous) => {
-            if (!previous) {
-              return [createdGroup.newGroup];
-            }
-            return [createdGroup.newGroup, ...previous];
-          });
-          void tryCatch(storeOwnImageKeyInGroup(createdGroup.newGroup.id));
-          requestTrackingSync();
-          setOpen(false);
-          form.reset();
-          setPictureUri(null);
-          if (pictureUri) {
-            void uploadNewGroupImage({ groupId: createdGroup.newGroup.id, uri: pictureUri });
-          }
-        })(),
-      );
-
-      const limit = groupLimitAlert(result.error);
-      if (limit) {
-        Alert.alert(limit.title, limit.message);
-        return;
-      }
-      if (result.error) {
-        Alert.alert("Couldn’t create group", userMessage(result.error));
-      }
+  const onSubmit = (data: z.infer<typeof createGroupSchema>) =>
+    createGroup(data, (groupId) => {
+      setOpen(false);
+      form.reset();
+      setPictureUri(null);
+      if (pictureUri) void uploadNewGroupImage({ groupId, uri: pictureUri });
     });
-  };
 
   const removePicture = () => {
     if (pictureUri) cleanupTempFile(pictureUri);
@@ -105,7 +66,7 @@ export const CreateGroupDialog = ({
     });
 
   const closeForm = () => {
-    if (createGroupSubmission.isPending) return;
+    if (creating) return;
     setOpen(false);
     form.reset();
     removePicture();
@@ -132,7 +93,7 @@ export const CreateGroupDialog = ({
           <View className="relative size-20 shrink-0">
             <Pressable
               onPress={choosePicture}
-              disabled={picturePicker.isPending || createGroupSubmission.isPending}
+              disabled={picturePicker.isPending || creating}
               accessibilityRole="button"
               accessibilityLabel={pictureUri ? "Change group picture" : "Choose group picture"}
               className={`size-20 items-center justify-center overflow-hidden rounded-full ${pictureUri ? "" : "border-border border-2 border-dashed"}`}
@@ -148,7 +109,7 @@ export const CreateGroupDialog = ({
             {pictureUri && (
               <Pressable
                 onPress={removePicture}
-                disabled={createGroupSubmission.isPending}
+                disabled={creating}
                 accessibilityRole="button"
                 accessibilityLabel="Remove group picture"
                 hitSlop={8}
@@ -171,7 +132,7 @@ export const CreateGroupDialog = ({
           <Button
             className="flex-1"
             onPress={closeForm}
-            disabled={picturePicker.isPending || createGroupSubmission.isPending}
+            disabled={picturePicker.isPending || creating}
             variant={"secondary"}
           >
             <Text>Cancel</Text>
@@ -179,7 +140,7 @@ export const CreateGroupDialog = ({
           <Button
             className="flex-1"
             onPress={form.handleSubmit(onSubmit)}
-            loading={createGroupSubmission.isPending || createGroupMutation.isPending}
+            loading={creating}
             disabled={picturePicker.isPending}
           >
             <Text>Create group</Text>

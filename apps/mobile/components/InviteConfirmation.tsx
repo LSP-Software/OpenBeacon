@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
 import { Link, router, useNavigation } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, View } from "react-native";
 import { Alert } from "../lib/alert.ts";
 import { queryClient, trpc, trpcClient } from "../lib/api.ts";
 import {
@@ -12,7 +12,7 @@ import {
   submitEpochChange,
 } from "../lib/groupEncryption.ts";
 import { groupLimitAlert } from "../lib/groupLimitAlert.ts";
-import { historyShareAmount } from "@openbeacon/client-core/historyShare.ts";
+import { historyShareLabel } from "@openbeacon/client-core/historyShare.ts";
 import { useHistoryShare } from "../hooks/useHistoryShare.ts";
 import { storeOwnImageKeyInGroup } from "../lib/imageKeys.ts";
 import { initials } from "../lib/initials.ts";
@@ -25,12 +25,20 @@ import { Button } from "./ui/Button.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/Dialog.tsx";
 import { Text } from "./ui/Text.tsx";
 import { userMessage } from "../lib/userMessage.ts";
+import { EyeIcon, HandIcon, HistoryIcon, type LucideIcon } from "lucide-react-native";
+import { thisDeviceNoun } from "../lib/thisDeviceNoun.ts";
+import { screenTitleClass } from "./onboarding/screenTitleClass.ts";
+import { Icon } from "./ui/Icon.tsx";
 
 export const InviteConfirmation = ({
   invite,
+  onJoined,
+  onLeave = () => router.dismissTo("/(tabs)/groups/list"),
   onTryAnotherCode,
 }: {
   invite: InviteToConfirm;
+  onJoined?: () => void;
+  onLeave?: () => void;
   onTryAnotherCode: () => void;
 }) => {
   const navigation = useNavigation();
@@ -39,6 +47,7 @@ export const InviteConfirmation = ({
   const historyShare = useHistoryShare();
   const [joinShare, setJoinShare] = useState<HistoryShare | null>(null);
   const [choosingShare, setChoosingShare] = useState(false);
+  const noun = thisDeviceNoun();
   const preview = useQuery({
     queryKey: ["invitePreview", invite],
     queryFn: () =>
@@ -50,10 +59,6 @@ export const InviteConfirmation = ({
     retry: false,
   });
 
-  const backToGroups = () => router.dismissTo("/(tabs)/groups/list");
-  const leaveIfStillHere = () => {
-    if (navigation.isFocused()) backToGroups();
-  };
   const refreshInvites = () =>
     queryClient.invalidateQueries({ queryKey: trpc.groupInvites.list.queryKey() });
 
@@ -96,7 +101,7 @@ export const InviteConfirmation = ({
         predicate: (query) => query.queryKey[0] !== "invitePreview",
       });
       requestTrackingSync();
-      leaveIfStillHere();
+      if (navigation.isFocused()) (onJoined ?? onLeave)();
     });
 
   const decline = () =>
@@ -111,7 +116,7 @@ export const InviteConfirmation = ({
         }
         await refreshInvites();
       }
-      leaveIfStillHere();
+      if (navigation.isFocused()) onLeave();
     });
 
   if (unavailable || isNotFound(preview.error)) {
@@ -139,8 +144,8 @@ export const InviteConfirmation = ({
               <Text>Try another code</Text>
             </Button>
           ) : null}
-          <Button variant="secondary" onPress={backToGroups}>
-            <Text>Back to groups</Text>
+          <Button variant="secondary" onPress={onLeave}>
+            <Text>Back</Text>
           </Button>
         </View>
       </View>
@@ -172,7 +177,7 @@ export const InviteConfirmation = ({
           <Button onPress={() => preview.refetch()} loading={preview.isFetching}>
             <Text>Try again</Text>
           </Button>
-          <Button variant="secondary" onPress={backToGroups}>
+          <Button variant="secondary" onPress={onLeave}>
             <Text>Back</Text>
           </Button>
         </View>
@@ -181,82 +186,101 @@ export const InviteConfirmation = ({
   }
 
   const { group, inviter, alreadyMember, joinBlockedBy } = preview.data;
+  const members = `${group.memberCount} ${group.memberCount === 1 ? "member" : "members"}`;
   const backButton = (
-    <Button variant="secondary" onPress={backToGroups}>
+    <Button variant="secondary" onPress={onLeave}>
       <Text>Back</Text>
     </Button>
   );
 
   return (
-    <ScrollView className="flex-1" contentContainerClassName="flex-grow">
-      <View className="flex-1 items-center justify-center py-6">
-        <View className="relative">
-          <Avatar alt={`${group.name}'s image`} className="size-28">
-            <AvatarFallback>
-              <Text className="text-4xl font-bold">{initials(group.name)}</Text>
-            </AvatarFallback>
-          </Avatar>
-          <View className="absolute -bottom-1 -right-1 rounded-full border-4 border-background">
-            <Avatar alt={`${inviter.name}'s profile picture`} className="size-11">
-              <AvatarFallback>
-                <Text className="text-sm font-bold">{initials(inviter.name)}</Text>
-              </AvatarFallback>
-            </Avatar>
-          </View>
+    <ScrollView className="flex-1" contentContainerClassName="flex-grow gap-6">
+      <View className="flex-1 gap-6 pt-2">
+        <View className="gap-2">
+          <Text accessibilityRole="header" className={screenTitleClass}>
+            Join {group.name}?
+          </Text>
+          {alreadyMember || joinBlockedBy ? null : (
+            <Text className="text-secondary text-base">
+              Check what changes on this {noun} before you join.
+            </Text>
+          )}
         </View>
         <View
           accessible
-          accessibilityLabel={`${inviter.name} invited you to join ${group.name}`}
-          className="mt-6 items-center"
+          accessibilityLabel={`${inviter.name} invited you to join ${group.name}, ${members}`}
+          className="flex-row items-center gap-4 rounded-3xl bg-card p-4"
         >
-          <Text className="text-center text-secondary">
-            <Text className="font-semibold">{inviter.name}</Text> invited you to join
-          </Text>
-          <Text
-            role="heading"
-            numberOfLines={3}
-            className="mt-1 text-center text-3xl font-extrabold"
-          >
-            {group.name}
-          </Text>
-        </View>
-        <View className="mt-2 rounded-full bg-secondary px-3 py-1">
-          <Text className="text-sm text-secondary-foreground">
-            {group.memberCount} {group.memberCount === 1 ? "member" : "members"}
-          </Text>
+          <Avatar alt={`${group.name}'s image`} className="size-14">
+            <AvatarFallback>
+              <Text className="text-xl font-bold">{initials(group.name)}</Text>
+            </AvatarFallback>
+          </Avatar>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-foreground text-lg font-semibold" numberOfLines={2}>
+              {group.name}
+            </Text>
+            <Text className="text-secondary text-sm">
+              {members} · Invited by {inviter.name}
+            </Text>
+          </View>
         </View>
         {alreadyMember ? (
-          <Text className="mt-8 text-center text-secondary">You’re already in this group.</Text>
+          <Text className="text-secondary">You’re already in this group.</Text>
         ) : joinBlockedBy ? (
-          <Text className="mt-8 text-center text-secondary">
+          <Text className="text-secondary">
             {joinBlockedBy === "GROUP_LIMIT"
               ? "You’re already in as many groups as your account allows. Leave a group before joining another."
               : "Your account is scheduled for deletion, so it can’t join groups."}
           </Text>
         ) : (
-          <>
-            <Text className="mt-8 text-center text-lg font-semibold">
-              Do you want to join this group?
-            </Text>
-            <Text className="mt-1 text-center text-sm text-secondary">
-              Members will be able to see your location.
-            </Text>
+          <View className="gap-5">
+            <InvitePoint
+              icon={EyeIcon}
+              title={`${group.memberCount} ${group.memberCount === 1 ? "person" : "people"} will see your location`}
+              description={`And your battery level${Platform.OS === "android" ? ", and drives if Drive detection is on" : ""}. It’s encrypted, so the server can’t read it.`}
+            />
             {historyShare.setting ? (
-              <View className="mt-3 flex-row flex-wrap items-center justify-center">
-                <Text className="text-center text-sm text-secondary">
-                  You’ll share: {historyShareAmount(joinShare ?? historyShare.setting.account)} (
-                  {joinShare ? "this group only" : "your account setting"}) ·{" "}
-                </Text>
+              <InvitePoint
+                icon={HistoryIcon}
+                title="How much history they can see"
+                description={`${historyShareLabel(joinShare ?? historyShare.setting.account)}, ${joinShare ? "for this group only" : "your account setting"}. You can change this later.`}
+              >
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Change how much history you share with this group"
                   hitSlop={12}
                   onPress={() => setChoosingShare(true)}
+                  className="self-start pt-1"
                 >
                   <Text className="text-sm font-semibold text-primary-text">Change</Text>
                 </Pressable>
-              </View>
+              </InvitePoint>
+            ) : historyShare.query.isError ? (
+              <InvitePoint
+                icon={HistoryIcon}
+                title="How much history they can see"
+                description="We couldn’t load your history setting. Check your connection and try again before you join."
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Try loading your history setting again"
+                  disabled={historyShare.query.isFetching}
+                  hitSlop={12}
+                  onPress={() => void historyShare.query.refetch()}
+                  className="self-start pt-1"
+                >
+                  <Text className="text-sm font-semibold text-primary-text">
+                    {historyShare.query.isFetching ? "Trying again…" : "Try again"}
+                  </Text>
+                </Pressable>
+              </InvitePoint>
             ) : null}
+            <InvitePoint
+              icon={HandIcon}
+              title="You stay in control"
+              description={`Pause sharing or leave ${group.name} whenever you like. Nobody in the group can stop you.`}
+            />
             <Dialog open={choosingShare} onOpenChange={setChoosingShare}>
               <DialogContent>
                 <DialogHeader>
@@ -274,11 +298,15 @@ export const InviteConfirmation = ({
                 ) : null}
               </DialogContent>
             </Dialog>
-          </>
+          </View>
         )}
       </View>
       <View className="gap-3">
-        {alreadyMember ? (
+        {alreadyMember && onJoined ? (
+          <Button onPress={onJoined}>
+            <Text>Continue</Text>
+          </Button>
+        ) : alreadyMember ? (
           <>
             <Link href={`/groups/${group.id}`} dismissTo asChild>
               <Button>
@@ -305,9 +333,9 @@ export const InviteConfirmation = ({
             <Button
               onPress={join}
               loading={action.pendingKey === "join"}
-              disabled={action.pendingKey === "decline" || historyShare.query.isPending}
+              disabled={action.pendingKey === "decline" || !historyShare.setting}
             >
-              <Text>Join group</Text>
+              <Text>Join {group.name}</Text>
             </Button>
             <Button
               variant="secondary"
@@ -315,7 +343,7 @@ export const InviteConfirmation = ({
               loading={action.pendingKey === "decline"}
               disabled={action.pendingKey === "join"}
             >
-              <Text>No</Text>
+              <Text>Don’t join</Text>
             </Button>
           </>
         )}
@@ -323,6 +351,29 @@ export const InviteConfirmation = ({
     </ScrollView>
   );
 };
+
+const InvitePoint = ({
+  children,
+  description,
+  icon,
+  title,
+}: {
+  children?: React.ReactNode;
+  description: string;
+  icon: LucideIcon;
+  title: string;
+}) => (
+  <View className="flex-row gap-4">
+    <View className="size-10 items-center justify-center rounded-full bg-primary-soft">
+      <Icon as={icon} className="text-primary-soft-foreground size-5" />
+    </View>
+    <View className="flex-1 gap-1">
+      <Text className="text-foreground text-base font-semibold">{title}</Text>
+      <Text className="text-secondary text-sm">{description}</Text>
+      {children}
+    </View>
+  </View>
+);
 
 const isNotFound = (error: unknown) =>
   error instanceof TRPCClientError && error.data?.code === "NOT_FOUND";

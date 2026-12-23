@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { CarIcon, LockIcon, ShieldCheckIcon } from "lucide-react-native";
+import { ListChecksIcon, ShieldCheckIcon } from "lucide-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Platform, View } from "react-native";
 import { BeaconIcon } from "../../components/BeaconIcon.tsx";
@@ -20,6 +20,7 @@ import {
   readCurrentOnboarding,
 } from "../../lib/onboarding.ts";
 import type { OnboardingProgress } from "../../lib/onboardingTypes.ts";
+import { hasPendingInvite } from "../../lib/pendingJoinCode.ts";
 import { useColors } from "../../lib/theme.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 
@@ -86,48 +87,85 @@ const WelcomeScreen = () => {
     );
   }
 
+  const hasInvite = session ? hasPendingInvite(session.user.id) : false;
+  const steps = [
+    {
+      title: "Your profile",
+      description: `Your name, a photo and a name for this ${noun}`,
+    },
+    {
+      title: "Notifications",
+      description: `Shows when this ${noun} is sharing`,
+    },
+    { title: "Location", description: "Precise, and all the time" },
+    Platform.OS === "android"
+      ? {
+          title: "Drives and history",
+          description:
+            "Your drives are recorded and shared with your groups. Choose what they can look back on",
+        }
+      : {
+          title: "Location history",
+          description: "Choose what your groups can look back on",
+        },
+    {
+      title: "Recovery phrase",
+      description: `Gets your history back on a new ${noun}`,
+      optional: true,
+    },
+    {
+      title: "App lock",
+      description:
+        Platform.OS === "ios"
+          ? "Face ID, Touch ID or passcode to open OpenBeacon"
+          : "Fingerprint, face or PIN to open OpenBeacon",
+      optional: true,
+    },
+    hasInvite
+      ? {
+          title: "Your invite",
+          description: "Check who’s in the group before you join",
+        }
+      : {
+          title: "Your first group",
+          description: "Create one or join with a code",
+        },
+  ];
+
   return (
     <OnboardingScreen
       illustration={
-        <View className="items-center py-10">
-          <BeaconIcon size={112} color={colors.primary} />
+        <View className="mt-4 size-14 items-center justify-center rounded-2xl bg-primary-soft">
+          <Icon as={ListChecksIcon} className="text-primary-soft-foreground size-7" />
         </View>
       }
-      title="Welcome to OpenBeacon"
-      description={`Let’s get this ${noun} ready to share with the people you choose. It takes about two minutes.`}
+      title={`Let’s set up this ${noun}`}
+      description="About 2 minutes. You can skip the optional steps and finish them later in Account."
       primary={{ label: "Get started", onPress: start, loading: starting }}
     >
-      <View className="rounded-3xl bg-card px-4">
-        {[`Name this ${noun}`, "Allow location and notifications", "Create recovery phrase"].map(
-          (item, index) => (
-            <View
-              key={item}
-              className={cn(
-                "flex-row items-center gap-4 py-3",
-                (index < 2 || Platform.OS === "android") && "border-b border-border/50",
-              )}
-            >
-              <View className="size-8 items-center justify-center rounded-full bg-primary-soft">
-                <Text className="text-primary-text text-sm font-bold">{index + 1}</Text>
+      <View>
+        {steps.map((item, index) => (
+          <View
+            key={item.title}
+            className={cn(
+              "flex-row items-center gap-4 py-3",
+              index < steps.length - 1 && "border-b border-border",
+            )}
+          >
+            <View className="size-8 items-center justify-center rounded-full bg-container">
+              <Text className="text-foreground text-sm font-semibold">{index + 1}</Text>
+            </View>
+            <View className="flex-1">
+              <Text className="text-foreground text-base font-semibold">{item.title}</Text>
+              <Text className="text-secondary text-sm">{item.description}</Text>
+            </View>
+            {item.optional ? (
+              <View className="rounded-full bg-container px-2.5 py-1">
+                <Text className="text-secondary text-xs font-semibold">Optional</Text>
               </View>
-              <Text className="text-foreground text-base font-medium">{item}</Text>
-            </View>
-          ),
-        )}
-        {Platform.OS === "android" ? (
-          <View className="flex-row items-center gap-4 py-3">
-            <View className="size-8 items-center justify-center rounded-full bg-primary-soft">
-              <Icon as={CarIcon} className="text-primary-text size-4" />
-            </View>
-            <Text className="text-foreground flex-1 text-base">
-              Your drives are recorded and shared with your groups.
-            </Text>
+            ) : null}
           </View>
-        ) : null}
-      </View>
-      <View className="flex-row items-center justify-center gap-2">
-        <Icon as={LockIcon} className="text-tertiary size-4" />
-        <Text className="text-tertiary text-sm">Your location is end-to-end encrypted.</Text>
+        ))}
       </View>
     </OnboardingScreen>
   );

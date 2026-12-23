@@ -164,6 +164,12 @@ mock.module("../components/ui/Avatar.tsx", () => ({
   AvatarFallback: PassThrough,
   AvatarImage: () => null,
 }));
+mock.module("../components/ui/Icon.tsx", () => ({ Icon: () => null }));
+mock.module("lucide-react-native", () => ({
+  EyeIcon: () => null,
+  HandIcon: () => null,
+  HistoryIcon: () => null,
+}));
 mock.module("../components/ui/Text.tsx", () => ({
   Text: ({ children }: { children: React.ReactNode }) =>
     React.createElement("text", null, children),
@@ -172,12 +178,13 @@ mock.module("../components/ui/Text.tsx", () => ({
 const { InviteConfirmation } = await import("../components/InviteConfirmation.tsx");
 
 let triedAnotherCode = false;
-const render = async (invite: InviteToConfirm) => {
+const render = async (invite: InviteToConfirm, onJoined?: () => void) => {
   const root = createRoot();
   await act(async () =>
     root.render(
       <InviteConfirmation
         invite={invite}
+        {...(onJoined ? { onJoined } : {})}
         onTryAnotherCode={() => {
           triedAnotherCode = true;
         }}
@@ -238,57 +245,58 @@ test("shows who invited you, the group and its size before asking", async () => 
   const root = await render(code);
   const text = output(root);
   for (const expected of [
-    "Alex Smith",
-    "invited you to join",
-    "Smith Family",
-    '"4"," ","members"',
-    "Do you want to join this group?",
+    '"Join ","Smith Family","?"',
+    '"4 members"," · Invited by ","Alex Smith"',
+    "4 people will see your location",
   ])
     expect(text).toContain(expected);
-  expect(labels(root)).toEqual(["Change", "Join group", "No"]);
-  expect(text).toContain('"accessibilityLabel":"Alex Smith invited you to join Smith Family"');
+  expect(labels(root)).toEqual(["Change", "Join Smith Family", "Don’t join"]);
+  expect(text).toContain(
+    '"accessibilityLabel":"Alex Smith invited you to join Smith Family, 4 members"',
+  );
 });
 
 test("says how much history you'll share, from your account setting unless you change it for this group", async () => {
   const root = await render(code);
-  expect(output(root)).toContain('"1 week of history"," (","your account setting",") ·"');
+  expect(output(root)).toContain("1 week, your account setting");
   await press(root, "Change");
   await press(root, "choose DAY_1");
-  expect(output(root)).toContain('"1 day of history"," (","this group only",") ·"');
-  await press(root, "Join group");
+  expect(output(root)).toContain("1 day, for this group only");
+  await press(root, "Join Smith Family");
   expect(acceptInputs).toEqual([{ historyShare: "DAY_1" }]);
 });
 
 test("joining without changing it follows the account setting", async () => {
   const root = await render(email);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(acceptInputs).toEqual([{ historyShare: null }]);
 });
 
 test("a group of one says member, not members", async () => {
   showPreview({ group: { ...preview.group, memberCount: 1 } });
   const text = output(await render(code));
-  expect(text).toContain('"1"," ","member"');
-  expect(text).not.toContain('"members"');
+  expect(text).toContain("1 member");
+  expect(text).toContain("1 person will see your location");
+  expect(text).not.toContain("1 members");
 });
 
 test("Join group accepts a code and returns to the groups list", async () => {
   const root = await render(code);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(calls).toEqual(["acceptShared", "storeImageKey:group-1", "invalidate:all", "sync"]);
   expect(dismissals).toEqual(["/(tabs)/groups/list"]);
 });
 
 test("Join group accepts an email invite, refreshes groups, syncs and leaves", async () => {
   const root = await render(email);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(calls).toEqual(["accept", "storeImageKey:group-1", "invalidate:all", "sync"]);
   expect(dismissals).toEqual(["/(tabs)/groups/list"]);
 });
 
 test("joining refreshes everything except the used invite's preview", async () => {
   const root = await render(code);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   const [predicate] = invalidatePredicates;
   expect(predicate?.({ queryKey: ["invitePreview", code] })).toBe(false);
   expect(predicate?.({ queryKey: [["groupMembership", "list"]] })).toBe(true);
@@ -303,20 +311,20 @@ test("while joining, both buttons are locked", async () => {
   const root = await render(email);
   let joining: unknown;
   await act(async () => {
-    joining = button(root, "Join group").props["onPress"]();
+    joining = button(root, "Join Smith Family").props["onPress"]();
   });
-  expect(button(root, "No").props["disabled"]).toBe(true);
+  expect(button(root, "Don’t join").props["disabled"]).toBe(true);
   await act(async () => {
     finish();
     await joining;
   });
-  expect(button(root, "No").props["disabled"]).toBe(false);
+  expect(button(root, "Don’t join").props["disabled"]).toBe(false);
 });
 
 test("a join that finishes after the user left doesn't pull them back", async () => {
   const root = await render(code);
   focused = false;
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(calls).toEqual(["acceptShared", "storeImageKey:group-1", "invalidate:all", "sync"]);
   expect(dismissals).toEqual([]);
 });
@@ -324,7 +332,7 @@ test("a join that finishes after the user left doesn't pull them back", async ()
 test("a picture key that can't be stored doesn't stop the join", async () => {
   imageKeyError = new Error("offline");
   const root = await render(code);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(alerts).toEqual([]);
   expect(dismissals).toEqual(["/(tabs)/groups/list"]);
 });
@@ -332,7 +340,7 @@ test("a picture key that can't be stored doesn't stop the join", async () => {
 test("a failed join stores no picture key", async () => {
   acceptError = refusal("INTERNAL_SERVER_ERROR", "Something broke");
   const root = await render(email);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(calls.some((call) => call.startsWith("storeImageKey"))).toBe(false);
 });
 
@@ -340,7 +348,7 @@ test("hitting the group limit explains it and stays", async () => {
   limitReached = true;
   acceptError = new Error("limit");
   const root = await render(email);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(alerts).toEqual(["Too many groups"]);
   expect(dismissals).toEqual([]);
 });
@@ -348,26 +356,26 @@ test("hitting the group limit explains it and stays", async () => {
 test("any other join failure says it couldn't join", async () => {
   acceptError = refusal("INTERNAL_SERVER_ERROR", "Something broke");
   const root = await render(email);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(alerts).toEqual(["Couldn’t join"]);
   expect(dismissals).toEqual([]);
 });
 
 test("No on a code leaves without telling the server", async () => {
-  await press(await render(code), "No");
+  await press(await render(code), "Don’t join");
   expect(calls).toEqual([]);
   expect(dismissals).toEqual(["/(tabs)/groups/list"]);
 });
 
 test("No on an email invite declines it", async () => {
-  await press(await render(email), "No");
+  await press(await render(email), "Don’t join");
   expect(calls).toEqual(["decline", "invalidate:invites"]);
   expect(dismissals).toEqual(["/(tabs)/groups/list"]);
 });
 
 test("a failed decline stays on the invite", async () => {
   declineError = new Error("offline");
-  await press(await render(email), "No");
+  await press(await render(email), "Don’t join");
   expect(alerts).toEqual(["Couldn’t decline invite"]);
   expect(dismissals).toEqual([]);
 });
@@ -375,7 +383,7 @@ test("a failed decline stays on the invite", async () => {
 test("an invite that expires while deciding shows it is unavailable", async () => {
   acceptError = refusal("NOT_FOUND");
   const root = await render(email);
-  await press(root, "Join group");
+  await press(root, "Join Smith Family");
   expect(output(root)).toContain("Invite unavailable");
   expect(calls).toEqual(["accept", "invalidate:invites"]);
   expect(dismissals).toEqual([]);
@@ -386,7 +394,7 @@ test("a code the server can't find offers another try", async () => {
   const root = await render(code);
   expect(output(root)).toContain("This code is wrong, has expired or was already used.");
   expect(output(root)).toContain("If the group is on a different server, ask for an invite link");
-  expect(labels(root)).toEqual(["Try another code", "Back to groups"]);
+  expect(labels(root)).toEqual(["Try another code", "Back"]);
   await press(root, "Try another code");
   expect(triedAnotherCode).toBe(true);
 });
@@ -396,7 +404,7 @@ test("an email invite the server can't find only goes back", async () => {
   const root = await render(email);
   expect(output(root)).toContain("This invite has expired");
   expect(output(root)).not.toContain("different server");
-  expect(labels(root)).toEqual(["Back to groups"]);
+  expect(labels(root)).toEqual(["Back"]);
 });
 
 test.each([
@@ -427,4 +435,18 @@ test("an existing member is offered the group instead of joining again", async (
   const root = await render(code);
   expect(output(root)).toContain("already in this group");
   expect(labels(root)).toEqual(["Open group", "Back"]);
+});
+
+test("during setup, joining or already being a member carries on with setup", async () => {
+  let joined = 0;
+  const onJoined = () => {
+    joined += 1;
+  };
+  await press(await render(code, onJoined), "Join Smith Family");
+  showPreview({ alreadyMember: true });
+  const root = await render(code, onJoined);
+  expect(labels(root)).toEqual(["Continue"]);
+  await press(root, "Continue");
+  expect(joined).toBe(2);
+  expect(dismissals).toEqual([]);
 });

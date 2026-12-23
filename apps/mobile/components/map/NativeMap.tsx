@@ -58,12 +58,14 @@ import { useLiveMapPinGroups } from "./useLiveMapPinGroups.ts";
 import { useLiveMapPinGlides } from "./useLiveMapPinGlides.ts";
 import { useNativeMapStyle } from "./useNativeMapStyle.ts";
 import { type CrashIncident, crashFocusSpot } from "@openbeacon/client-core/crashAlertInbox.ts";
+import { MapTour } from "./MapTour.tsx";
 
 export const NativeMap = ({
   awaitingLiveSelfFix = false,
   bottomInset = 0,
   crash = null,
   devices = [],
+  emptyGroup = null,
   focusCrashUserId = null,
   focusPlaceId = null,
   groupOptions = null,
@@ -74,9 +76,11 @@ export const NativeMap = ({
   onFocusPlaceHandled,
   onPeopleTrayOpenChange,
   onDeletePlace,
+  onEndTour,
   onRequestUpdate,
   onSetGroupHidden,
   onSelectDeviceId,
+  onUpdateNowTipSeen,
   people = null,
   peopleTrayOpen = false,
   places = [],
@@ -87,6 +91,7 @@ export const NativeMap = ({
   bottomInset?: number;
   crash?: CrashIncident | null;
   devices?: readonly (MapMemberDevice & { paused: boolean; unreadable: boolean })[];
+  emptyGroup?: { name: string; onInvite: () => void } | null;
   focusCrashUserId?: string | null;
   focusPlaceId?: string | null;
   groupOptions?: readonly MapGroupOption[] | null;
@@ -96,6 +101,8 @@ export const NativeMap = ({
   onFocusCrashHandled?: () => void;
   onFocusPlaceHandled?: () => void;
   onPeopleTrayOpenChange?: (open: boolean) => void;
+  onEndTour?: (() => void) | undefined;
+  onUpdateNowTipSeen?: (() => void) | undefined;
   onDeletePlace?: (place: MapPlace, onDeleted: () => void) => void;
   onRequestUpdate?: ((userId: string) => Promise<void>) | undefined;
   onSetGroupHidden?: (groupId: string, hidden: boolean) => void;
@@ -173,6 +180,7 @@ export const NativeMap = ({
   const trayPeople = isTrayOpen ? people : null;
   const [trayHeight, setTrayHeight] = useState(0);
   const [mapHeight, setMapHeight] = useState(0);
+  const [controlsBottom, setControlsBottom] = useState(0);
   const [chipsBottom, setChipsBottom] = useState<number | null>(null);
   const [groupMenuOpen, setGroupMenuOpen] = useState(false);
   const [toastGroups, setToastGroups] = useState<readonly { id: string; name: string }[]>([]);
@@ -238,6 +246,11 @@ export const NativeMap = ({
     setGroupMenuOpen(false);
     clearSelection();
   };
+  const touring = onEndTour !== undefined;
+  const closeSheetsForTour = useEffectEvent(closeSheets);
+  useEffect(() => {
+    if (touring) closeSheetsForTour();
+  }, [touring]);
   const openGroupMenu = () => {
     closeSheets();
     setGroupMenuOpen(true);
@@ -275,8 +288,9 @@ export const NativeMap = ({
     maybeSuspendFollowFromRegionChange,
     zoomIntoStack,
   } = camera;
-  const closeTopLayer =
-    canHideGroups && groupMenuOpen
+  const closeTopLayer = onEndTour
+    ? onEndTour
+    : canHideGroups && groupMenuOpen
       ? () => setGroupMenuOpen(false)
       : selectedPlace
         ? () => setSelectedPlaceKey(null)
@@ -710,6 +724,7 @@ export const NativeMap = ({
           style={{ top: insets.top + 8 }}
           onLayout={(event) => {
             edge.onControlsLayout(event.nativeEvent.layout);
+            setControlsBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height);
           }}
         >
           <MapButtonGroup>
@@ -947,6 +962,7 @@ export const NativeMap = ({
                 ? () => onRequestUpdate(selectedMarker.userId)
                 : undefined
             }
+            onUpdateNowTipSeen={onUpdateNowTipSeen}
             onSelectDevice={(deviceId) => {
               if (markers.some((marker) => marker.deviceId === deviceId)) {
                 goToDevice(deviceId);
@@ -1000,6 +1016,7 @@ export const NativeMap = ({
           />
         ) : trayPeople ? (
           <LiveMapPeopleTray
+            emptyGroup={emptyGroup}
             now={now}
             people={trayPeople}
             onDismiss={() => {
@@ -1018,6 +1035,15 @@ export const NativeMap = ({
               }
               setMissingUserId(userId);
             }}
+          />
+        ) : null}
+        {onEndTour ? (
+          <MapTour
+            controls={{ top: insets.top + 8, bottom: controlsBottom }}
+            hasTimeline={timelineGroupId !== null}
+            onEnd={onEndTour}
+            tabBarTop={mapHeight - bottomInset}
+            trayTop={trayPeople ? mapHeight - trayHeight : null}
           />
         ) : null}
       </View>

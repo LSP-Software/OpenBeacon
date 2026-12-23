@@ -41,6 +41,18 @@ mock.module("./LocationSharingPausedBanner.tsx", () => ({
 }));
 mock.module("../ui/Button.tsx", () => ({ Button: passThrough }));
 mock.module("../ui/Text.tsx", () => ({ Text: passThrough }));
+mock.module("./MapIntroCards.tsx", () => ({
+  SetupChecklistCard: () => null,
+  TourOfferCard: () => null,
+}));
+mock.module("../dialogs/InviteMemberToGroupDialog.tsx", () => ({
+  InviteMemberToGroupDialog: () => null,
+}));
+mock.module("../../lib/mapIntro.ts", () => ({
+  finishMapIntro: () => {},
+  peopleTrayOpenKey: () => "tray",
+  useMapIntro: () => null,
+}));
 mock.module("./NativeMap.tsx", () => ({
   NativeMap: (props: NonNullable<typeof mapProps>) => {
     mapProps = props;
