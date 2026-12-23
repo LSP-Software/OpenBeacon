@@ -45,7 +45,9 @@ const GroupStepScreen = () => {
     resolver: zodResolver(createGroupSchema),
     defaultValues: { name: "Family" },
   });
-  const group = groups.data?.[0];
+  const [groupId, setGroupId] = useState<string | null>(null);
+  const group = groups.data?.find(({ id }) => id === groupId) ?? groups.data?.[0];
+  if (group && group.id !== groupId) setGroupId(group.id);
 
   const openInvite = ({ invite }: ReadInvite) => {
     if (!invite) {
@@ -71,6 +73,7 @@ const GroupStepScreen = () => {
         <OnboardingProgress step="group" />
         <View className="flex-1 px-5 pb-6 pt-4">
           <InviteConfirmation
+            key={inviteCode}
             invite={{ kind: "code", code: inviteCode }}
             onJoined={() => advance("group")}
             onLeave={() => setInviteCode(null)}
@@ -92,7 +95,7 @@ const GroupStepScreen = () => {
         description="Only people in your groups can see where you are."
         primary={{ label: "Continue", onPress: () => advance("group") }}
       >
-        <InvitePeople group={group} userId={session.user.id} />
+        <InvitePeople key={group.id} group={group} userId={session.user.id} />
       </OnboardingScreen>
     );
   }

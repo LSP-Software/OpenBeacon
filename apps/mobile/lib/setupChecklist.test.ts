@@ -34,6 +34,12 @@ describe("setupChecklist", () => {
     });
   });
 
+  test("someone joining another group doesn't finish inviting to the group being asked about", () => {
+    expect(
+      setupChecklist({ ...ready, groups: [{ members: [me] }, { members: [sam, me] }] }),
+    ).toContainEqual({ id: "invite", done: false });
+  });
+
   test("a plain member can't invite or add places, so isn't asked to", () => {
     expect(
       setupChecklist({

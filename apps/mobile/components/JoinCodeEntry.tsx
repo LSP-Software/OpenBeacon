@@ -28,6 +28,7 @@ export const JoinCodeEntry = ({
   const [codeFocused, setCodeFocused] = useState(false);
   const [scanning, setScanning] = useState(false);
   const scanned = useRef(false);
+  const mounted = useRef(true);
   const [permission, requestPermission] = useCameraPermissions();
   const openCamera = async () => {
     const granted = permission?.granted || (await withOwnScreen(requestPermission)).granted;
@@ -50,6 +51,7 @@ export const JoinCodeEntry = ({
       );
       return;
     }
+    setScanning(false);
     setCode(read.invite.code);
     onInvite(read);
   };
@@ -64,6 +66,7 @@ export const JoinCodeEntry = ({
   };
   const paste = async () => {
     const pasted = await tryCatch(Clipboard.getStringAsync());
+    if (!mounted.current) return;
     const text = pasted.data?.trim();
     if (pasted.error || !text) {
       Alert.alert("Nothing to paste", "Copy the join code or invite link first.");
@@ -75,6 +78,12 @@ export const JoinCodeEntry = ({
     }
     Alert.alert("Invalid code", "That isn’t a join code or invite link.");
   };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (scanOnOpen) void openCameraEvent();
   }, [scanOnOpen]);

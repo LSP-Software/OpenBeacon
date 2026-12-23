@@ -7,7 +7,11 @@ import { type RouterOutputs, trpc } from "../../lib/api.ts";
 import { cn } from "../../lib/cn.ts";
 import { finishMapIntro } from "../../lib/mapIntro.ts";
 import { useNotificationSettings } from "../../lib/notifications.ts";
-import { type SetupChecklistItem, setupChecklist } from "../../lib/setupChecklist.ts";
+import {
+  findManagedGroup,
+  type SetupChecklistItem,
+  setupChecklist,
+} from "../../lib/setupChecklist.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -65,9 +69,7 @@ export const SetupChecklistCard = ({
   }, [finished, userId]);
   if (!items || finished) return null;
 
-  const managedGroup = groups?.find((group) =>
-    group.members.some((member) => member.userId === userId && member.role !== "MEMBER"),
-  );
+  const managedGroup = findManagedGroup(groups, userId);
   const rows: Record<
     SetupChecklistItem["id"],
     { title: string; description: string; action: React.ReactNode }

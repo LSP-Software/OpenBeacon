@@ -436,7 +436,10 @@ const MapScreen = () => {
   }, [appActive, findingSelectedSelf, isFocused, selectionMissing]);
 
   return (
-    <View className="flex-1 bg-background">
+    <View
+      className="flex-1 bg-background"
+      importantForAccessibility={touring && isFocused ? "no-hide-descendants" : "auto"}
+    >
       <NativeMap
         bottomInset={Platform.OS === "ios" ? insets.bottom + 56 : 0}
         awaitingLiveSelfFix={selfDeviceLocation?.cached !== false}

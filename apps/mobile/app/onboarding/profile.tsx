@@ -50,10 +50,6 @@ const ProfileStepScreen = () => {
   );
 
   const save = async ({ name }: z.infer<typeof schema>) => {
-    if (name === savedName) {
-      advance("profile");
-      return;
-    }
     const result = await tryCatch(updateName.mutateAsync({ name }));
     if (result.error) {
       Alert.alert("Couldn’t save your name", userMessage(result.error));
@@ -78,7 +74,7 @@ const ProfileStepScreen = () => {
       primary={{
         label: "Continue",
         onPress: form.handleSubmit(save),
-        loading: updateName.isPending,
+        loading: form.formState.isSubmitting,
       }}
     >
       <View className="items-center gap-3">

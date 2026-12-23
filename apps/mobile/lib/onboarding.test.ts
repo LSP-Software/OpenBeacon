@@ -126,6 +126,15 @@ describe("advancing onboarding", () => {
     expect(events).toEqual(["/onboarding/notifications"]);
   });
 
+  test("an invite opened part-way through setup replaces the group step", () => {
+    store({ kind: "newAccount", steps: ["appLock", "group"], done: [] });
+    pendingInvite = true;
+
+    advanceOnboarding("appLock");
+
+    expect(events).toEqual(["/onboarding/done"]);
+  });
+
   test("a new phone shows the done screen after the last step", () => {
     store({ kind: "newDevice", steps: ["restore", "name"], done: ["restore"] });
 

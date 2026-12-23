@@ -256,6 +256,25 @@ export const InviteConfirmation = ({
                   <Text className="text-sm font-semibold text-primary-text">Change</Text>
                 </Pressable>
               </InvitePoint>
+            ) : historyShare.query.isError ? (
+              <InvitePoint
+                icon={HistoryIcon}
+                title="How much history they can see"
+                description="We couldn’t load your history setting. Check your connection and try again before you join."
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Try loading your history setting again"
+                  disabled={historyShare.query.isFetching}
+                  hitSlop={12}
+                  onPress={() => void historyShare.query.refetch()}
+                  className="self-start pt-1"
+                >
+                  <Text className="text-sm font-semibold text-primary-text">
+                    {historyShare.query.isFetching ? "Trying again…" : "Try again"}
+                  </Text>
+                </Pressable>
+              </InvitePoint>
             ) : null}
             <InvitePoint
               icon={HandIcon}
@@ -314,7 +333,7 @@ export const InviteConfirmation = ({
             <Button
               onPress={join}
               loading={action.pendingKey === "join"}
-              disabled={action.pendingKey === "decline" || historyShare.query.isPending}
+              disabled={action.pendingKey === "decline" || !historyShare.setting}
             >
               <Text>Join {group.name}</Text>
             </Button>

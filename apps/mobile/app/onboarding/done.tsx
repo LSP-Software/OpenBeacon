@@ -157,7 +157,7 @@ const OnboardingDoneScreen = () => {
       {groups.data && permissionState ? (
         <View className="gap-1 rounded-3xl bg-primary-soft p-4">
           <Text className="text-primary-soft-foreground text-sm font-semibold">
-            Who can see you now
+            Who can see you
           </Text>
           <Text className="text-primary-soft-foreground text-lg font-semibold">
             {whoCanSeeYou({

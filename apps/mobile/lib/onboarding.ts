@@ -124,7 +124,8 @@ export const goToOnboardingStep = (step: OnboardingStep) => {
 };
 
 const goToStepOrEnd = (kind: OnboardingKind, next: OnboardingStep | null) => {
-  if (next) {
+  const userId = currentUserId();
+  if (next && !(next === "group" && userId && hasPendingInvite(userId))) {
     goToOnboardingStep(next);
     return;
   }
