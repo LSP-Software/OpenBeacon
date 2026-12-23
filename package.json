@@ -41,6 +41,7 @@
   },
   "overrides": {
     "cross-spawn": "^7.1.2",
+    "domutils": "^4.1.0",
     "effect": "^3.22.5",
     "mysql2": "^3.27.0",
     "postcss": "^8.5.23"
