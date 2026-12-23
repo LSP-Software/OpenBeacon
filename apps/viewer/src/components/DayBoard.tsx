@@ -4,14 +4,18 @@ import {
   formatTimelineClock,
   formatTimelineDayEnd,
   formatTimelineHourTick,
+  formatTimelineTick,
   localeUses24HourClock,
+  timelineWindowTicks,
 } from "@openbeacon/client-core/timelineClock.ts";
 import { useCallback, useRef, useState } from "react";
 import type { BoardBlock } from "../boardBlocks.ts";
+import { BOARD_SCALES, useBoardWindow } from "../boardWindow.ts";
 import type { DayRows } from "../dayBoard.ts";
 import { type DayClock, hourTicks, PLAYBACK_SPEEDS, STEP_MS } from "../dayClock.ts";
 import type { MapData } from "../mapData.ts";
 import { Avatar } from "./Avatar.tsx";
+import { BoardOverview } from "./BoardOverview.tsx";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -24,6 +28,8 @@ import {
 } from "./icons.tsx";
 
 const KEY_SWATCH = "relative h-4 w-[18px] flex-none";
+const TICK_WIDTH = 48;
+const WHEEL_STEP = 40;
 
 let measureContext: CanvasRenderingContext2D | null = null;
 
@@ -50,18 +56,20 @@ const hourLabel = (hour: number, uses24HourClock: boolean) =>
 const Block = ({
   block,
   color,
-  day,
   trackWidth,
+  window,
 }: {
   block: BoardBlock;
   color: string;
-  day: { end: number; start: number };
   trackWidth: number;
+  window: { end: number; start: number };
 }) => {
-  const length = day.end - day.start;
-  const left = `${((block.start - day.start) / length) * 100}%`;
-  const width = `${((block.end - block.start) / length) * 100}%`;
-  const pixels = ((block.end - block.start) / length) * trackWidth;
+  const length = window.end - window.start;
+  const start = Math.max(block.start, window.start);
+  const shown = (Math.min(block.end, window.end) - start) / length;
+  const left = `${((start - window.start) / length) * 100}%`;
+  const width = `${shown * 100}%`;
+  const pixels = shown * trackWidth;
   if (block.kind === "moving") {
     return (
       <i className="absolute inset-y-0 rounded" style={{ left, width, backgroundColor: color }} />
@@ -106,7 +114,7 @@ const Block = ({
     : null;
   return (
     <i
-      data-stop-start={block.start}
+      data-stop-start={start === block.start ? start : undefined}
       title={block.place?.name}
       className="absolute inset-y-0 overflow-hidden rounded px-2 text-[13px] leading-[26px] font-semibold whitespace-nowrap not-italic text-foreground"
       style={{
@@ -158,9 +166,11 @@ export const DayBoard = ({
   const trackRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const sliderRef = useRef<HTMLDivElement>(null);
+  const view = useBoardWindow({ day, live: clock.live, playing: clock.playing, time });
+  const { window } = view;
   const dragRef = useRef<{ moved: boolean; x: number } | null>(null);
   const [trackWidth, setTrackWidth] = useState(0);
-  const [hover, setHover] = useState<{ time: number; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<{ fraction: number; y: number } | null>(null);
   const onHeightRef = useRef(onHeight);
   onHeightRef.current = onHeight;
   const plateRef = useCallback((plate: HTMLElement | null) => {
@@ -182,19 +192,50 @@ export const DayBoard = ({
     const rect = surfaceRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return null;
     const fraction = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    return day.start + fraction * (day.end - day.start);
+    return window.start + fraction * (window.end - window.start);
+  };
+
+  const wheelRef = useRef<(event: WheelEvent) => void>(() => {});
+  const wheeledRef = useRef(0);
+  wheelRef.current = (event) => {
+    if (event.ctrlKey) {
+      event.preventDefault();
+      wheeledRef.current += event.deltaY;
+      if (Math.abs(wheeledRef.current) < WHEEL_STEP) return;
+      view.zoomBy(wheeledRef.current < 0 ? 1 : -1, timeAtX(event.clientX) ?? undefined);
+      wheeledRef.current = 0;
+      return;
+    }
+    if (!view.zoomed || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    view.panTo(window.start + (event.deltaX / trackWidth) * (window.end - window.start));
+  };
+  const tracksRef = useCallback((tracks: HTMLElement | null) => {
+    if (!tracks) return;
+    const onWheel = (event: WheelEvent) => wheelRef.current(event);
+    tracks.addEventListener("wheel", onWheel, { passive: false });
+    return () => tracks.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const goTo = (at: number) => {
+    clock.place(at);
+    view.show(at);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target instanceof HTMLSelectElement) return;
     const step = event.shiftKey ? STEP_MS : 60_000;
     const actions: Record<string, () => void> = {
-      ArrowLeft: () => clock.place(time - step),
-      ArrowRight: () => clock.place(time + step),
-      ",": () => previousStop !== null && clock.place(previousStop),
-      ".": () => nextStop !== null && clock.place(nextStop),
+      ArrowLeft: () => goTo(time - step),
+      ArrowRight: () => goTo(time + step),
+      ",": () => previousStop !== null && goTo(previousStop),
+      ".": () => nextStop !== null && goTo(nextStop),
+      "+": () => view.zoomBy(1),
+      "=": () => view.zoomBy(1),
+      "-": () => view.zoomBy(-1),
       " ": onPlay,
-      Home: () => clock.place(day.start),
+      Home: () => goTo(day.start),
       End: clock.backToNow,
     };
     const action = actions[event.key];
@@ -231,7 +272,10 @@ export const DayBoard = ({
     const surface = surfaceRef.current?.getBoundingClientRect();
     const row = event.currentTarget.getBoundingClientRect();
     if (at === null || !surface || event.pointerType !== "mouse") return;
-    setHover({ time: at, x: event.clientX - surface.left, y: row.top - surface.top });
+    setHover({
+      fraction: (at - window.start) / (window.end - window.start),
+      y: row.top - surface.top,
+    });
   };
 
   const endDrag = () => {
@@ -258,7 +302,21 @@ export const DayBoard = ({
     );
   }
 
-  const at = Math.min(1, Math.max(0, (time - day.start) / (day.end - day.start)));
+  const at = (time - window.start) / (window.end - window.start);
+  const inView = at >= 0 && at <= 1;
+  const ticks = view.zoomed
+    ? timelineWindowTicks({ day, labelWidth: TICK_WIDTH, trackWidth, window }).map((tick) => ({
+        fraction: (tick - window.start) / (window.end - window.start),
+        key: tick,
+        label: formatTimelineTick(tick, uses24HourClock),
+        place: "-translate-x-1/2",
+      }))
+    : hourTicks(day).map(({ fraction, hour }) => ({
+        fraction,
+        key: hour,
+        label: hourLabel(hour, uses24HourClock),
+        place: hour === 0 ? "" : hour === 24 ? "-translate-x-full" : "-translate-x-1/2",
+      }));
   const minutes = Math.round((Math.min(time, day.end) - day.start) / 60_000);
   const notAvailable = [...board.rows.values()].some((row) =>
     row.blocks.some((block) => block.kind === "notAvailable"),
@@ -266,9 +324,28 @@ export const DayBoard = ({
   const flights = [...board.rows.values()].some((row) =>
     row.blocks.some((block) => block.kind === "flight"),
   );
+  const scaleMenu = (
+    <span className="relative flex-none text-foreground">
+      <select
+        aria-label="Time shown"
+        value={view.scale}
+        onChange={(event) => view.zoomTo(Number(event.target.value))}
+        className="h-8 cursor-pointer appearance-none rounded-lg border border-border bg-card pr-7 pl-2.5 font-display text-base font-semibold wide:text-sm"
+      >
+        {BOARD_SCALES.map(({ label, value }) => (
+          <option key={label} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-secondary-text">
+        <ChevronDownIcon size={14} />
+      </span>
+    </span>
+  );
   const iconButton = "flex size-9 flex-none items-center justify-center rounded-lg text-foreground";
   const key = (
-    <ul className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-secondary-text wide:ml-auto wide:gap-4 wide:text-[13px]">
+    <>
       <li className="flex items-center gap-1.5">
         <i className={`${KEY_SWATCH} bg-foreground`} />
         Moving
@@ -299,7 +376,7 @@ export const DayBoard = ({
           Not available
         </li>
       ) : null}
-    </ul>
+    </>
   );
 
   return (
@@ -316,7 +393,7 @@ export const DayBoard = ({
             type="button"
             aria-label="Previous stop"
             disabled={previousStop === null}
-            onClick={() => previousStop !== null && clock.place(previousStop)}
+            onClick={() => previousStop !== null && goTo(previousStop)}
             className={`${iconButton} disabled:text-tertiary-text`}
           >
             <SkipBackIcon />
@@ -325,7 +402,7 @@ export const DayBoard = ({
             <button
               type="button"
               aria-label="Back 15 minutes"
-              onClick={() => clock.place(time - STEP_MS)}
+              onClick={() => goTo(time - STEP_MS)}
               className={iconButton}
             >
               <RewindIcon />
@@ -343,7 +420,7 @@ export const DayBoard = ({
             <button
               type="button"
               aria-label="Forward 15 minutes"
-              onClick={() => clock.place(time + STEP_MS)}
+              onClick={() => goTo(time + STEP_MS)}
               className={iconButton}
             >
               <FastForwardIcon />
@@ -353,7 +430,7 @@ export const DayBoard = ({
             type="button"
             aria-label="Next stop"
             disabled={nextStop === null}
-            onClick={() => nextStop !== null && clock.place(nextStop)}
+            onClick={() => nextStop !== null && goTo(nextStop)}
             className={`${iconButton} disabled:text-tertiary-text`}
           >
             <SkipForwardIcon />
@@ -371,17 +448,32 @@ export const DayBoard = ({
         >
           {clock.speed}×
         </button>
-        <div className="ml-4 hidden flex-1 wide:flex">{key}</div>
+        {phone ? null : <span className="ml-2">{scaleMenu}</span>}
+        <ul className="ml-4 hidden flex-1 items-center justify-end gap-4 text-[13px] text-secondary-text min-[1160px]:flex">
+          {key}
+        </ul>
         <button
           type="button"
           aria-label="Fold the day board"
           onClick={() => onFold(true)}
-          className="ml-auto flex size-9 flex-none items-center justify-center rounded-lg text-secondary-text wide:ml-3"
+          className="ml-auto flex size-9 flex-none items-center justify-center rounded-lg text-secondary-text min-[1160px]:ml-3"
         >
           <ChevronDownIcon />
         </button>
       </div>
-      <div className="relative">
+      {view.zoomed ? (
+        <BoardOverview
+          day={day}
+          rows={data.rows.map(({ color, userId }) => ({
+            blocks: board.rows.get(userId)?.blocks ?? [],
+            color,
+            userId,
+          }))}
+          time={time}
+          view={view}
+        />
+      ) : null}
+      <div ref={tracksRef} className="relative">
         <ul className="max-h-[calc(44px*6)] overflow-y-auto">
           {data.rows.map((person, index) => {
             const row = board.rows.get(person.userId);
@@ -449,15 +541,17 @@ export const DayBoard = ({
                   onPointerLeave={() => setHover(null)}
                   className="relative mr-(--end) h-[26px] flex-1 cursor-pointer touch-none"
                 >
-                  {row?.blocks.map((block) => (
-                    <Block
-                      key={`${block.kind}:${block.start}`}
-                      block={block}
-                      color={person.color}
-                      day={day}
-                      trackWidth={trackWidth}
-                    />
-                  ))}
+                  {row?.blocks
+                    .filter((block) => block.end > window.start && block.start < window.end)
+                    .map((block) => (
+                      <Block
+                        key={`${block.kind}:${block.start}`}
+                        block={block}
+                        color={person.color}
+                        trackWidth={trackWidth}
+                        window={window}
+                      />
+                    ))}
                   {failed ? (
                     <span className="text-[13px] leading-[26px] text-tertiary-text">
                       Couldn’t load this day
@@ -475,15 +569,13 @@ export const DayBoard = ({
         </ul>
         <div className="pt-1 pr-(--end) pb-2.5 pl-(--lead) text-xs text-tertiary-text tabular-nums">
           <div className="relative h-4">
-            {hourTicks(day).map(({ fraction, hour }) => (
+            {ticks.map(({ fraction, key: tick, label, place }) => (
               <span
-                key={hour}
-                className={`absolute top-0 whitespace-nowrap ${
-                  hour === 0 ? "" : hour === 24 ? "-translate-x-full" : "-translate-x-1/2"
-                }`}
+                key={tick}
+                className={`absolute top-0 whitespace-nowrap ${place}`}
                 style={{ left: `${fraction * 100}%` }}
               >
-                {hourLabel(hour, uses24HourClock)}
+                {label}
               </span>
             ))}
           </div>
@@ -492,11 +584,13 @@ export const DayBoard = ({
           ref={surfaceRef}
           className="pointer-events-none absolute top-0 right-(--end) bottom-[34px] left-(--lead)"
         >
-          <span
-            aria-hidden="true"
-            className="absolute inset-y-0 -ml-px w-0.5 bg-foreground"
-            style={{ left: `${at * 100}%` }}
-          />
+          {inView ? (
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-0 -ml-px w-0.5 bg-foreground"
+              style={{ left: `${at * 100}%` }}
+            />
+          ) : null}
           <div
             ref={sliderRef}
             role="slider"
@@ -510,8 +604,10 @@ export const DayBoard = ({
             onPointerMove={onPointerMove}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            className="pointer-events-auto absolute -top-[18px] -ml-4 flex size-8 cursor-grab touch-none items-center justify-center rounded-full outline-offset-0 focus-visible:outline-2 focus-visible:outline-action"
-            style={{ left: `${at * 100}%` }}
+            className={`absolute -top-[18px] -ml-4 flex size-8 cursor-grab touch-none items-center justify-center rounded-full outline-offset-0 focus-visible:outline-2 focus-visible:outline-action ${
+              inView ? "pointer-events-auto" : "opacity-0"
+            }`}
+            style={{ left: `${Math.min(1, Math.max(0, at)) * 100}%` }}
           >
             <span className="size-4 rounded-full border-2 border-card bg-foreground" />
           </div>
@@ -519,14 +615,20 @@ export const DayBoard = ({
             <span
               aria-hidden="true"
               className="absolute -translate-x-1/2 -translate-y-full rounded-md bg-foreground px-1.5 py-0.5 text-xs font-semibold text-card tabular-nums"
-              style={{ left: hover.x, top: hover.y - 2 }}
+              style={{ left: `${hover.fraction * 100}%`, top: hover.y - 2 }}
             >
-              {formatTimelineClock(hover.time, uses24HourClock)}
+              {formatTimelineClock(
+                window.start + hover.fraction * (window.end - window.start),
+                uses24HourClock,
+              )}
             </span>
           ) : null}
         </div>
       </div>
-      <div className="px-3 pb-2.5 wide:hidden">{key}</div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-2.5 text-xs text-secondary-text min-[1160px]:hidden wide:gap-x-4 wide:pl-(--lead) wide:text-[13px]">
+        <ul className="contents">{key}</ul>
+        {phone ? <span className="ml-auto">{scaleMenu}</span> : null}
+      </div>
     </section>
   );
 };

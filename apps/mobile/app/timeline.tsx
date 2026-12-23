@@ -87,6 +87,7 @@ import {
   formatTimelineClock,
   formatTimelineDate,
   formatTimelineDayEnd,
+  TIMELINE_SCALES,
 } from "@openbeacon/client-core/timelineClock.ts";
 import { pickTimelinePeople } from "@openbeacon/client-core/timelineBudget.ts";
 import { rememberTimelineGroup } from "../lib/timelineGroup.ts";
@@ -96,7 +97,6 @@ import {
   formatChapterLength,
   laneChapters,
   personStatus,
-  TIMELINE_SCALES,
 } from "../lib/timelineLane.ts";
 import {
   timelineArrowViewport,

@@ -5,6 +5,7 @@ import {
   timelineChapters,
 } from "@openbeacon/client-core/timelineChapters.ts";
 import { timelinePauseDetail } from "@openbeacon/client-core/timeline.ts";
+import { TIMELINE_SCALES } from "@openbeacon/client-core/timelineClock.ts";
 import type { TimelineDay, TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
 
 type ReadableDrive = LoadedDrive & { record: DriveRecord };
@@ -24,16 +25,6 @@ export type TimelineLane = {
   name: string;
   userId: string;
 };
-
-const HOUR = 60 * 60_000;
-
-export const TIMELINE_SCALES = [
-  { label: "12 hours", value: 12 * HOUR },
-  { label: "6 hours", value: 6 * HOUR },
-  { label: "3 hours", value: 3 * HOUR },
-  { label: "1 hour", value: HOUR },
-  { label: "15 min", value: HOUR / 4 },
-] as const;
 
 export const nearestTimelineScale = (span: number) =>
   TIMELINE_SCALES.reduce<number>(

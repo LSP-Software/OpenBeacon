@@ -41,6 +41,16 @@ export const formatTimelineDate = (time: number) =>
     month: "short",
   });
 
+const HOUR = 60 * 60_000;
+
+export const TIMELINE_SCALES = [
+  { label: "12 hours", value: 12 * HOUR },
+  { label: "6 hours", value: 6 * HOUR },
+  { label: "3 hours", value: 3 * HOUR },
+  { label: "1 hour", value: HOUR },
+  { label: "15 min", value: HOUR / 4 },
+] as const;
+
 const TICK_MINUTES = [5, 10, 15, 30, 60, 120, 180, 360];
 
 export const timelineWindowTicks = ({

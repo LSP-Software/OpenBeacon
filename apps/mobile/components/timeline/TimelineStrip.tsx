@@ -15,13 +15,16 @@ import Svg, { Defs, Line, Pattern, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { timelineStopJump } from "@openbeacon/client-core/timeline.ts";
 import { timelineChapterAt } from "@openbeacon/client-core/timelineChapters.ts";
-import { formatTimelineTick, timelineWindowTicks } from "@openbeacon/client-core/timelineClock.ts";
+import {
+  formatTimelineTick,
+  TIMELINE_SCALES,
+  timelineWindowTicks,
+} from "@openbeacon/client-core/timelineClock.ts";
 import type { useTimelineClock } from "../../hooks/useTimelineClock.ts";
 import { useColors } from "../../lib/theme.ts";
 import {
   type LaneChapter,
   nearestTimelineScale,
-  TIMELINE_SCALES,
   type TimelineLane,
 } from "../../lib/timelineLane.ts";
 import { Icon } from "../ui/Icon.tsx";
