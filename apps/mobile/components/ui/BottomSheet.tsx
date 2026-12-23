@@ -14,10 +14,12 @@ import { AndroidHost, IosHost } from "./NativeHost.tsx";
 export const BottomSheet = ({
   visible,
   onClose,
+  scrolls = false,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
+  scrolls?: boolean;
   children: React.ReactNode;
 }) => {
   const insets = useSafeAreaInsets();
@@ -47,8 +49,8 @@ export const BottomSheet = ({
       accessibilityViewIsModal
       className="gap-4 bg-background px-5"
       style={{
-        width,
-        paddingTop: Platform.OS === "ios" ? 24 : 0,
+        width: Platform.OS === "ios" ? width : Math.min(width, 640),
+        paddingTop: Platform.OS === "ios" ? 24 : scrolls ? 16 : 0,
         paddingBottom: Math.max(insets.bottom, 20),
       }}
     >
@@ -81,7 +83,9 @@ export const BottomSheet = ({
           ref={sheet}
           onDismissRequest={onClose}
           containerColor={palette.background}
-          showDragHandle
+          // @expo/ui 55 on Android drags the sheet instead of scrolling a list inside it.
+          sheetGesturesEnabled={!scrolls}
+          showDragHandle={!scrolls}
           skipPartiallyExpanded
         >
           <ComposeRNHostView matchContents>{content}</ComposeRNHostView>

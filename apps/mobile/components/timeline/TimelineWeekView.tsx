@@ -1,11 +1,9 @@
 import type { DriveRecord } from "@openbeacon/encryption";
 import type { ReactNode } from "react";
-import { View } from "react-native";
 import type { useGroupDrives } from "../../hooks/useGroupDrives.ts";
 import type { LoadedDrive } from "@openbeacon/client-core/driveLoad.ts";
 import type { DistanceUnit, SpeedUnit } from "@openbeacon/client-core/units.ts";
 import { driverWeekOf, weeklyDrivingReport } from "../../lib/weeklyDrivingReport.ts";
-import { Text } from "../ui/Text.tsx";
 import { ProblemNote } from "./ProblemNote.tsx";
 import { WeeklyDrivingReport } from "./WeeklyDrivingReport.tsx";
 
@@ -22,7 +20,6 @@ export const TimelineWeekView = ({
   personId,
   query,
   rowOf,
-  top,
   units,
   visibleFrom,
   weekStep,
@@ -36,7 +33,7 @@ export const TimelineWeekView = ({
   onOpen: (drive: LoadedDrive & { record: DriveRecord }) => void;
   onSeeAll: () => void;
   onStep: (weeks: number) => void;
-  personId: string | null;
+  personId: string;
   query: ReturnType<typeof useGroupDrives>["query"];
   rowOf: (drive: { record: DriveRecord }) => {
     figures: string;
@@ -44,23 +41,10 @@ export const TimelineWeekView = ({
     score: number | null;
     title: string;
   };
-  top: number;
   units: { distance: DistanceUnit; speed: SpeedUnit };
   visibleFrom: number | null;
   weekStep: number;
 }) => {
-  if (personId === null) {
-    return (
-      <View
-        className="absolute inset-x-0 bottom-0 items-center bg-background px-6 pt-10"
-        style={{ top }}
-      >
-        <Text className="text-center text-tertiary">
-          Choose someone above to see their week of driving.
-        </Text>
-      </View>
-    );
-  }
   const weekDrives = (query.data?.drives ?? []).filter(
     (drive) => drive.senderUserId === personId && drive.senderDeviceId === deviceId,
   );
@@ -103,7 +87,6 @@ export const TimelineWeekView = ({
       report={report}
       rowOf={rowOf}
       thisMonday={thisMonday}
-      top={top}
       units={units}
     />
   );

@@ -31,3 +31,4 @@ The root `package.json` `overrides` raise these packages past a dependent's rang
 
 - `postcss` to `^8.5.23`. @expo/metro-config 55.0.11 asks for `~8.4.32`, and 8.4 has GHSA-6g55-p6wh-862q, GHSA-r28c-9q8g-f849, GHSA-fxqj-rqcc-2cmp and GHSA-qx2v-qp2m-jg93. Later @expo/metro-config 55 releases ask for `^8.5.14`, so 8.5 works with this SDK.
 - `mysql2` to `^3.27.0`. Prisma 7.10.1 pins 3.24.4, which has GHSA-f763-mv98-7rv9. OpenBeacon only uses PostgreSQL, so nothing here connects with it.
+- `domutils` to `^4.1.0`. css-select 5 and htmlparser2 ask for `^3`, which has GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr. domutils 4 no longer exports `isTag`, so css-select 5 only works when it is given its own adapter. react-native-svg, the only package that uses it here, gives it one.

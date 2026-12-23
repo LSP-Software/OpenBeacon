@@ -7,29 +7,16 @@ import {
 import type { DriveRecord } from "@openbeacon/encryption";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import {
-  BellOffIcon,
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  FastForwardIcon,
-  LocateFixedIcon,
-  PauseIcon,
-  PlayIcon,
-  RewindIcon,
-  SkipBackIcon,
-  SirenIcon,
-  SkipForwardIcon,
-} from "lucide-react-native";
+import { BellOffIcon, SirenIcon } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
-  Pressable,
   ScrollView,
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated from "react-native-reanimated";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MapStyleLayers } from "../components/map/MapStyleLayers.tsx";
 import { DriveSheet } from "../components/timeline/DriveSheet.tsx";
@@ -39,36 +26,35 @@ import { ProblemNote } from "../components/timeline/ProblemNote.tsx";
 import { TimelineDrivesView } from "../components/timeline/TimelineDrivesView.tsx";
 import { TimelineWeekView } from "../components/timeline/TimelineWeekView.tsx";
 import { TimelineDriveLayers } from "../components/timeline/TimelineDriveLayers.tsx";
-import { TimelineDriveRow } from "../components/timeline/TimelineDriveRow.tsx";
 import { useNativeMapStyle } from "../components/map/useNativeMapStyle.ts";
 import { TimelineClockText } from "../components/timeline/TimelineClockText.tsx";
+import { TimelineDayLog } from "../components/timeline/TimelineDayLog.tsx";
+import { TimelineDayPicker } from "../components/timeline/TimelineDayPicker.tsx";
 import { TimelineDecryptCard } from "../components/timeline/TimelineDecryptCard.tsx";
+import {
+  TimelineDetailsSheet,
+  type TimelineDetailsTab,
+} from "../components/timeline/TimelineDetailsSheet.tsx";
+import { TimelineDock } from "../components/timeline/TimelineDock.tsx";
 import { TimelineMapLayers } from "../components/timeline/TimelineMapLayers.tsx";
+import { TimelineOverview } from "../components/timeline/TimelineOverview.tsx";
 import { TimelinePeopleChooser } from "../components/timeline/TimelinePeopleChooser.tsx";
+import { TimelinePeopleList } from "../components/timeline/TimelinePeopleList.tsx";
+import { TimelinePeopleSheet } from "../components/timeline/TimelinePeopleSheet.tsx";
 import { TimelinePin } from "../components/timeline/TimelinePin.tsx";
 import { TimelinePlaceLabel } from "../components/timeline/TimelinePlaceLabel.tsx";
-import {
-  TimelineCardShared,
-  TimelinePlayerCard,
-} from "../components/timeline/TimelinePlayerCard.tsx";
-import {
-  TimelineKey,
-  TimelineMiniScrubber,
-  TimelineScrubber,
-} from "../components/timeline/TimelineScrubber.tsx";
-import { DecryptedAvatarImage } from "../components/image/DecryptedAvatarImage.tsx";
-import { Avatar, AvatarFallback } from "../components/ui/Avatar.tsx";
+import { TimelineStrip } from "../components/timeline/TimelineStrip.tsx";
+import { TimelineBackButton, TimelineTopBar } from "../components/timeline/TimelineTopBar.tsx";
 import { Button } from "../components/ui/Button.tsx";
-import { Icon } from "../components/ui/Icon.tsx";
-import { SegmentedControl } from "../components/ui/SegmentedControl.tsx";
+import { ChoiceMenu } from "../components/ui/ChoiceMenu.tsx";
 import { Text } from "../components/ui/Text.tsx";
 import { useCachedGroup } from "../hooks/useCachedGroup.ts";
 import { useDriveLink } from "../hooks/useDriveLink.ts";
 import { useGroupDrives } from "../hooks/useGroupDrives.ts";
 import { useReducedMotion } from "../hooks/useReducedMotion.ts";
+import { useTimelineChrome } from "../hooks/useTimelineChrome.ts";
 import { useTimelineClock } from "../hooks/useTimelineClock.ts";
 import { useUnits } from "../hooks/useUnits.ts";
-import { useTimelinePlayerCard } from "../hooks/useTimelinePlayerCard.ts";
 import { useUses24HourClock } from "../hooks/useUses24HourClock.ts";
 import { useTimelineDay, useTimelineDays } from "../hooks/useTimeline.ts";
 import { trpc } from "../lib/api.ts";
@@ -76,15 +62,14 @@ import { authClient } from "../lib/auth-client.ts";
 import { initialsFromName } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
 import { mapFitBounds } from "../lib/fitLiveMapMarkers.ts";
 import { driveFigures, driveTitle, unscoredDriveNote } from "../lib/driveFormat.ts";
-import { driveAt, driveListDays, drivePlaceId } from "../lib/driveList.ts";
+import { driveListDays, drivePlaceId } from "../lib/driveList.ts";
 import { driveKey, type LoadedDrive } from "@openbeacon/client-core/driveLoad.ts";
 import { drivingScore } from "../lib/drivingScore.ts";
 import { localDayOf } from "@openbeacon/client-core/timelineDays.ts";
 import { historyShareNote, timelineEmptyLines } from "@openbeacon/client-core/historyShare.ts";
-import { cn } from "../lib/cn.ts";
 import { GROUP_COLOR_PALETTE } from "@openbeacon/client-core/groupColor.ts";
-import { getGroupColor } from "../lib/groupColor.ts";
 import { loadPersonalNicknames } from "../lib/personalNicknames.ts";
+import type { GroupPlace } from "@openbeacon/client-core/places.ts";
 import { groupPlacesQueryOptions } from "../lib/placeSync.ts";
 import { formatDistance, timelineSpeedLabel } from "@openbeacon/client-core/units.ts";
 import { flightRouteLabel } from "@openbeacon/client-core/airports.ts";
@@ -92,34 +77,40 @@ import {
   pickPersonDevices,
   timelineDayStats,
   timelineFlightAround,
-  timelinePauseDetail,
   timelinePlayStart,
   timelinePositionAt,
   timelineSegmentAt,
-  timelineStopJump,
 } from "@openbeacon/client-core/timeline.ts";
+import { timelineChapterAt, timelineStillSpans } from "@openbeacon/client-core/timelineChapters.ts";
 import {
   createTimelineClockFormat,
   formatTimelineClock,
   formatTimelineDate,
   formatTimelineDayEnd,
+  TIMELINE_SCALES,
 } from "@openbeacon/client-core/timelineClock.ts";
 import { pickTimelinePeople } from "@openbeacon/client-core/timelineBudget.ts";
 import { rememberTimelineGroup } from "../lib/timelineGroup.ts";
 import {
+  chapterStatus,
+  everyoneStatus,
+  formatChapterLength,
+  laneChapters,
+  personStatus,
+} from "../lib/timelineLane.ts";
+import {
   timelineArrowViewport,
   timelineFitKeys,
-  timelineLaneRuns,
   timelineRoute,
 } from "@openbeacon/client-core/timelineMap.ts";
 import { packTimelineTrack, timelineMinuteLabels } from "@openbeacon/client-core/timelineTrack.ts";
 import type { Coordinate, TimelineSender } from "@openbeacon/client-core/timelineTypes.ts";
 import { thisDeviceNoun } from "../lib/thisDeviceNoun.ts";
 
-const SPEEDS = [60, 300, 900] as const;
-const STEP_MS = 15 * 60_000;
+const PLAYS_DP_PER_MS = 0.034;
 const NO_SENDERS: readonly TimelineSender[] = [];
 const NO_DRIVES: readonly LoadedDrive[] = [];
+const NO_PLACES: readonly GroupPlace[] = [];
 const NO_ROUTES: [] = [];
 
 const TimelineScreen = () => {
@@ -242,6 +233,7 @@ const TimelineView = ({
   selfUserId: string;
 }) => {
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const uses24HourClock = useUses24HourClock();
   const formatClock = (time: number) => formatTimelineClock(time, uses24HourClock);
   const map = useNativeMapStyle();
@@ -253,7 +245,6 @@ const TimelineView = ({
   } | null>(null);
   const [styleLoaded, setStyleLoaded] = useState(false);
   const [topHeight, setTopHeight] = useState(0);
-  const [groupMenuOpen, setGroupMenuOpen] = useState(false);
   const [personId, setPersonId] = useState(initialPersonId);
   const [deviceChoice, setDeviceChoice] = useState<Record<string, string>>({});
   const [pickedDayKey, setPickedDayKey] = useState<string | null>(null);
@@ -261,8 +252,12 @@ const TimelineView = ({
   const fittedView = useRef({ moved: false, view: "" });
   const [chosenPeople, setChosenPeople] = useState<string[] | null>(null);
   const [chooserOpen, setChooserOpen] = useState(false);
-  const [view, setView] = useState<"day" | "drives" | "week">("day");
-  const [driveOpenedFrom, setDriveOpenedFrom] = useState<"day" | "drives" | "week">("day");
+  const [open, setOpen] = useState<"days" | "details" | "people" | null>(null);
+  const [tab, setTab] = useState<TimelineDetailsTab>("day");
+  const [scale, setScale] = useState<number>(TIMELINE_SCALES[2].value);
+  const [stripWidth, setStripWidth] = useState(window.width);
+  const [dock, setDock] = useState({ height: 0, loading: true });
+  const [driveFromDetails, setDriveFromDetails] = useState(false);
   const [weekStep, setWeekStep] = useState(0);
   const [weekPersonId, setWeekPersonId] = useState(initialPersonId);
   if (weekPersonId !== personId) {
@@ -273,7 +268,6 @@ const TimelineView = ({
   const [sheetHeight, setSheetHeight] = useState(0);
   const reduceMotion = useReducedMotion();
   const units = useUnits();
-  const dayStripRef = useRef<ScrollView>(null);
 
   const { data: groups } = useQuery({
     ...trpc.groupMembership.list.queryOptions(),
@@ -297,7 +291,7 @@ const TimelineView = ({
     fittedView.current = { moved: false, view: "" };
     setOpenDriveKey(null);
     setSheetHeight(0);
-    setView(driveOpenedFrom);
+    if (driveFromDetails) setOpen("details");
   }
   const day =
     days?.find((item) => item.key === pickedDayKey && item.selectable) ??
@@ -406,32 +400,49 @@ const TimelineView = ({
         );
       });
   }, [deviceChoice, memberLook, members, timeline]);
+  const placeList = places.data ?? NO_PLACES;
+  const peopleDays = useMemo(
+    () =>
+      timeline
+        ? people.map((person) => {
+            const { deviceId, historyStart, segments } = person.device;
+            const stats = timelineDayStats({ places: placeList, segments });
+            return {
+              ...person,
+              chapters: laneChapters({
+                day: timeline.day,
+                drives: drives.filter((drive) => drive.senderDeviceId === deviceId),
+                historyStart,
+                places: placeList,
+                segments,
+                stops: stats.stops,
+              }),
+              deviceId,
+              stats,
+            };
+          })
+        : [],
+    [drives, people, placeList, timeline],
+  );
   const shownPeople = useMemo(
-    () => (personId ? people.filter((person) => person.userId === personId) : people),
-    [people, personId],
+    () => (personId ? peopleDays.filter((person) => person.userId === personId) : peopleDays),
+    [peopleDays, personId],
   );
   const selectedPerson = personId ? (shownPeople[0] ?? null) : null;
-  const selectedName =
-    members.find((member) => member.userId === personId)?.name ?? selectedPerson?.name;
+  const selectedMember = members.find((member) => member.userId === personId) ?? selectedPerson;
+  const selectedName = selectedMember?.name;
 
-  const routes = useMemo(() => {
-    const placeList = places.data ?? [];
-    return shownPeople.map((person) => {
-      const stats = timelineDayStats({
-        places: placeList,
-        segments: person.device.segments,
-      });
-      return {
+  const routes = useMemo(
+    () =>
+      shownPeople.map((person) => ({
         ...timelineRoute(person.device.segments),
         color: person.color,
-        deviceId: person.device.deviceId,
-        lanes: timelineLaneRuns(person.device.segments),
+        deviceId: person.deviceId,
         person,
-        stats,
-        stops: stats.stops.map((stop) => stop.position),
-      };
-    });
-  }, [places.data, shownPeople]);
+        stops: person.stats.stops.map((stop) => stop.position),
+      })),
+    [shownPeople],
+  );
   const tracks = useMemo(
     () => shownPeople.map((person) => packTimelineTrack(person.device.segments)),
     [shownPeople],
@@ -439,17 +450,22 @@ const TimelineView = ({
   const selectedTrack = selectedPerson ? (tracks[0] ?? null) : null;
   const visitedPlaces = useMemo(
     () =>
-      (places.data ?? []).filter(
+      placeList.filter(
         (place) =>
           place.geometry !== null &&
-          routes.some((route) => route.stats.stops.some((stop) => stop.placeId === place.id)),
+          shownPeople.some((person) =>
+            person.stats.stops.some((stop) => stop.placeId === place.id),
+          ),
       ),
-    [places.data, routes],
+    [placeList, shownPeople],
   );
 
   const showingToday = timeline !== null && timeline.to < timeline.day.end;
   const located = shownPeople.flatMap((person) =>
     person.device.segments.filter((segment) => segment.kind !== "noLocation"),
+  );
+  const trips = shownPeople.flatMap((person) =>
+    person.chapters.filter((chapter) => chapter.kind === "moving" || chapter.kind === "flight"),
   );
   const startTime = !timeline
     ? 0
@@ -457,13 +473,28 @@ const TimelineView = ({
       ? located.length > 0
         ? Math.max(...located.map((segment) => segment.end))
         : timeline.to
-      : Math.min(timeline.to, ...located.map((segment) => segment.start));
+      : trips.length > 0
+        ? Math.min(...trips.map((trip) => trip.start)) - 60_000
+        : Math.min(timeline.to, ...located.map((segment) => segment.start));
+  const from = timeline?.from ?? 0;
+  const to = timeline?.to ?? 0;
+  const stillSpans = useMemo(
+    () =>
+      timelineStillSpans({
+        chapters: shownPeople.flatMap((person) => person.chapters),
+        from,
+        to,
+      }),
+    [from, shownPeople, to],
+  );
   const clock = useTimelineClock({
     dayKey: timeline?.day.key,
-    from: timeline?.from ?? 0,
+    from,
+    rate: (PLAYS_DP_PER_MS * scale) / stripWidth,
     selectedTrack,
     startTime,
-    to: timeline?.to ?? 0,
+    stillSpans,
+    to,
     tracks,
   });
   const time = timeline ? clock.shownTime : 0;
@@ -474,48 +505,39 @@ const TimelineView = ({
     return at.position && track ? [{ ...at, position: at.position, route, track }] : [];
   });
   const selectedPin = selectedPerson ? (pins[0] ?? null) : null;
-  const card = useTimelinePlayerCard({
-    canCollapse: timeline !== null && routes.length > 0,
-    loading: days
-      ? day !== null && (timeline === null || dayQuery.isPending) && !dayQuery.isError
-      : !daysQuery.isError,
-    reduceMotion,
+  const loading = days
+    ? day !== null && (timeline === null || dayQuery.isPending) && !dayQuery.isError
+    : !daysQuery.isError;
+  const chrome = useTimelineChrome({
+    canHide: timeline !== null && routes.length > 0 && !openRecord,
+    finished: timeline !== null && time >= timeline.to,
+    playing: clock.playing,
   });
-  const panelHeight = openRecord
-    ? sheetHeight
-    : card.height === 0
-      ? 0
-      : card.height + insets.bottom + 8;
+  const panelHeight = openRecord ? sheetHeight : dock.loading === loading ? dock.height : 0;
   const cameraPadding = {
-    top: topHeight + 24,
-    bottom: panelHeight + 24,
-    left: 40,
-    right: 40,
+    top: topHeight + 52,
+    bottom: panelHeight + 28,
+    left: 72,
+    right: 72,
   };
 
+  const closeDrive = () => {
+    fittedView.current = { moved: false, view: "" };
+    setOpenDriveKey(null);
+    setSheetHeight(0);
+    if (driveFromDetails) setOpen("details");
+  };
+  const closeDriveRef = useRef(closeDrive);
+  closeDriveRef.current = closeDrive;
+  const driveOpen = openRecord !== null;
   useEffect(() => {
-    if (!openRecord && view === "day") return;
+    if (!driveOpen) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (openRecord) {
-        fittedView.current = { moved: false, view: "" };
-        setOpenDriveKey(null);
-        setView(driveOpenedFrom);
-      } else {
-        setView("day");
-      }
+      closeDriveRef.current();
       return true;
     });
     return () => subscription.remove();
-  }, [driveOpenedFrom, openRecord, view]);
-
-  useEffect(() => {
-    if (!groupMenuOpen) return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      setGroupMenuOpen(false);
-      return true;
-    });
-    return () => subscription.remove();
-  }, [groupMenuOpen]);
+  }, [driveOpen]);
 
   const fit = timelineFitKeys({
     dayKey: timeline?.day.key ?? "",
@@ -526,8 +548,6 @@ const TimelineView = ({
     shownUserIds: budget?.shown ?? [],
   });
 
-  const followLongitude = selectedPin?.position.longitude;
-  const followLatitude = selectedPin?.position.latitude;
   const followView = useRef({ padding: cameraPadding, view: fit.view });
   followView.current = { padding: cameraPadding, view: fit.view };
   const followTo = useCallback((longitude: number, latitude: number) => {
@@ -538,21 +558,8 @@ const TimelineView = ({
     });
   }, []);
 
-  const followedOpen = useRef(card.open);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only the card opening or closing re-centres the followed pin, with the padding for its new size
-  useEffect(() => {
-    if (followedOpen.current === card.open) return;
-    followedOpen.current = card.open;
-    if (!following || followLongitude === undefined || followLatitude === undefined) return;
-    cameraRef.current?.easeTo({
-      center: [followLongitude, followLatitude],
-      duration: 300,
-      padding: cameraPadding,
-    });
-  }, [card.open]);
-
   const lastFitKey = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change, or once the header is back after a drive closes, not on every frame
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera moves only when the day, people or layout change, or after a drive closes, not on every frame
   useEffect(() => {
     if (!styleLoaded || topHeight === 0 || panelHeight === 0 || openDriveKey) return;
     const keyChanged = lastFitKey.current !== fit.key;
@@ -578,22 +585,19 @@ const TimelineView = ({
       duration: 600,
       padding: cameraPadding,
     });
-  }, [fit.key, topHeight]);
+  }, [fit.key, openDriveKey, topHeight]);
 
-  const selectedRoute = selectedPerson ? routes[0] : undefined;
   const selectedSegment = selectedPerson
     ? timelineSegmentAt(selectedPerson.device.segments, time)
     : null;
-  const selectedStop = selectedRoute?.stats.stops.find(
-    (stop) => stop.start <= time && time <= stop.end,
-  );
+  const selectedChapter = selectedPerson ? timelineChapterAt(selectedPerson.chapters, time) : null;
   const placeName = (placeId: string | null) =>
     places.data?.find((place) => place.id === placeId)?.name ?? null;
   const placeStopLabel = (placeId: string) => {
-    if (!selectedRoute || !timeline) return null;
+    if (!selectedPerson || !timeline) return null;
     const distance = (stop: { end: number; start: number }) =>
       time < stop.start ? stop.start - time : time > stop.end ? time - stop.end : 0;
-    const stop = selectedRoute.stats.stops
+    const stop = selectedPerson.stats.stops
       .filter((item) => item.placeId === placeId)
       .reduce<{ end: number; start: number } | null>(
         (closest, item) => (!closest || distance(item) < distance(closest) ? item : closest),
@@ -611,12 +615,6 @@ const TimelineView = ({
     placeName(drivePlaceId(places.data ?? [], position));
   const driveLabel = (record: DriveRecord) =>
     driveTitle(drivePlaceName(record.start), drivePlaceName(record.end));
-  const driveUnderDeviceId =
-    selectedPerson && !openRecord && view === "day" ? selectedPerson.device.deviceId : null;
-  const driveUnder = useMemo(
-    () => (driveUnderDeviceId ? driveAt(drives, driveUnderDeviceId, time) : null),
-    [driveUnderDeviceId, drives, time],
-  );
   const deviceName = (deviceId: string) =>
     memberDevices.data?.find((device) => device.deviceId === deviceId)?.name ?? "Another device";
   const latestPoint = dayQuery.data?.devices
@@ -704,8 +702,8 @@ const TimelineView = ({
 
   const openDriveFrom = (drive: LoadedDrive & { record: DriveRecord }) => {
     clock.setPlaying(false);
-    setDriveOpenedFrom(view);
-    setView("day");
+    setDriveFromDetails(open === "details");
+    setOpen(null);
     setPickedDayKey(localDayOf(drive.record.start.time).key);
     setPersonId(drive.senderUserId);
     setDeviceChoice((current) => ({
@@ -716,13 +714,6 @@ const TimelineView = ({
     fittedDrive.current = "";
     setOpenDriveKey(driveKey(drive));
   };
-  const closeDrive = () => {
-    fittedView.current = { moved: false, view: "" };
-    setOpenDriveKey(null);
-    setSheetHeight(0);
-    setView(driveOpenedFrom);
-  };
-
   const askPassengerFor = useDriveLink({
     drives,
     isFetching: groupDrives.query.isFetching,
@@ -749,14 +740,14 @@ const TimelineView = ({
     null;
   const drivesListDays = useMemo(
     () =>
-      view === "drives" && personId && listDeviceId
+      tab === "drives" && personId && listDeviceId
         ? driveListDays({
             deviceId: listDeviceId,
             drives: personGroupDrives,
             places: places.data ?? [],
           })
         : [],
-    [listDeviceId, personGroupDrives, personId, places.data, view],
+    [listDeviceId, personGroupDrives, personId, places.data, tab],
   );
 
   const driveRow = (drive: { record: DriveRecord }) => ({
@@ -785,59 +776,31 @@ const TimelineView = ({
     (total, person) => total + person.device.undecryptable,
     0,
   );
+  const formatLength = (meters: number) => formatDistance(meters, units.distance);
+  const dayLabel = !day ? null : day === days?.at(-1) ? "Today" : formatTimelineDate(day.start);
   const status = (() => {
-    if (!timeline) return null;
-    const date = formatTimelineDate(timeline.day.start);
-    if (!selectedPerson || !selectedSegment) {
-      return {
-        title: date,
-        detail:
-          timeline.historyStart > timeline.day.start
-            ? `from ${formatClock(timeline.historyStart)}`
-            : null,
-      };
+    if (!selectedPerson) {
+      return everyoneStatus(
+        shownPeople.map(({ chapters, isSelf, name }) => ({
+          chapter: timelineChapterAt(chapters, time),
+          isSelf,
+          name,
+        })),
+      );
     }
-    switch (selectedSegment.kind) {
-      case "moving": {
-        const speedLabel = timelineSpeedLabel(selectedPin, units.speed);
-        return {
-          title: driveUnder && !driveUnder.record.passenger ? "Driving" : "Moving",
-          detail: speedLabel ? `${speedLabel} · ${date}` : date,
-          speed: speedLabel,
-        };
-      }
-      case "stay": {
-        const stop = selectedStop ?? selectedSegment;
-        const name = selectedStop ? placeName(selectedStop.placeId) : null;
-        return {
-          title: name ? `At ${name}` : "Stopped",
-          detail: `${formatClock(stop.start)}–${formatClock(stop.end)}`,
-        };
-      }
-      case "pause":
-        return {
-          title: "Sharing paused",
-          detail: timelinePauseDetail({
-            clock: formatClock,
-            from: Math.max(timeline.from, selectedPerson.device.historyStart),
-            name: selectedPerson.name,
-            segment: selectedSegment,
-            to: timeline.to,
-          }),
-        };
-      case "flight": {
-        const flight =
-          timelineFlightAround(selectedPerson.device.segments, time) ?? selectedSegment;
-        const route = flightRouteLabel(flight.from, flight.to);
-        const span = `${formatClock(flight.start)}–${formatClock(flight.end)}`;
-        return { title: "Flying", detail: route ? `${route} · ${span}` : span };
-      }
-      case "noLocation":
-        return {
-          title: "No location",
-          detail: `${formatClock(selectedSegment.start)}–${formatClock(selectedSegment.end)}`,
-        };
-    }
+    if (!selectedChapter) return { detail: dayLabel ?? "", title: "No location" };
+    const flight = timelineFlightAround(selectedPerson.device.segments, time);
+    return personStatus({
+      chapter: selectedChapter,
+      flightRoute: flight ? flightRouteLabel(flight.from, flight.to) : null,
+      formatClock,
+      formatLength,
+      from: Math.max(from, selectedPerson.device.historyStart),
+      name: selectedPerson.name,
+      pauseOngoing: selectedSegment?.kind === "pause" && selectedSegment.ongoing === true,
+      speed: timelineSpeedLabel(selectedPin, units.speed),
+      to,
+    });
   })();
 
   const mapStyleJson = useMemo(
@@ -846,223 +809,10 @@ const TimelineView = ({
   );
   const firstCoordinate = routes[0]?.line[0];
 
-  const { setPlaying } = clock;
-  const topOverlay = useMemo(
-    () => (
-      <View
-        className="absolute left-3 right-3 gap-2"
-        style={{ top: insets.top + 8 }}
-        onLayout={(event) => setTopHeight(event.nativeEvent.layout.height + insets.top + 8)}
-      >
-        <View className="flex-row items-center gap-2 rounded-3xl bg-card px-2 py-2 shadow-md shadow-black/15">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={onClose}
-            className="size-10 items-center justify-center rounded-full bg-container"
-          >
-            <Icon as={ChevronLeftIcon} size={22} className="text-foreground" />
-          </Pressable>
-          <Text className="flex-1 text-lg font-bold text-foreground">Timeline</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Group: ${group.name}`}
-            accessibilityState={{ expanded: groupMenuOpen }}
-            disabled={(groups?.length ?? 0) < 2}
-            onPress={() => setGroupMenuOpen((open) => !open)}
-            className="max-w-[55%] flex-row items-center gap-2 rounded-full bg-container px-3 py-2"
-          >
-            <View
-              className="size-2.5 rounded-full"
-              style={{ backgroundColor: getGroupColor(group.id) }}
-            />
-            <Text className="shrink font-semibold text-foreground" numberOfLines={1}>
-              {group.name}
-            </Text>
-            {(groups?.length ?? 0) >= 2 ? (
-              <Icon as={ChevronDownIcon} size={16} className="text-foreground" />
-            ) : null}
-          </Pressable>
-        </View>
-        {groupMenuOpen ? (
-          <View className="self-end rounded-3xl bg-card p-1 shadow-md shadow-black/15">
-            {groups?.map((item) => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: item.id === group.id }}
-                onPress={() => {
-                  setGroupMenuOpen(false);
-                  if (item.id !== group.id) onSwitchGroup(item.id);
-                }}
-                className="min-h-11 flex-row items-center gap-2 rounded-2xl px-3"
-              >
-                <View
-                  className="size-2.5 rounded-full"
-                  style={{ backgroundColor: getGroupColor(item.id) }}
-                />
-                <Text
-                  className={cn("text-foreground", item.id === group.id && "font-bold")}
-                  numberOfLines={1}
-                >
-                  {item.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        {openDriveKey ? null : (
-          <>
-            <SegmentedControl
-              accessibilityLabel="Timeline view"
-              options={[
-                { label: "Day", value: "day" as const },
-                { label: "Drives", value: "drives" as const },
-                { label: "Week", value: "week" as const },
-              ]}
-              selected={view}
-              onChange={(next) => {
-                setPlaying(false);
-                setOpenDriveKey(null);
-                setView(next);
-              }}
-            />
-            {days && view === "day" ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-1.5"
-                ref={dayStripRef}
-                onContentSizeChange={() => dayStripRef.current?.scrollToEnd({ animated: false })}
-              >
-                {days.map((item) => {
-                  const isToday = item === days.at(-1);
-                  const selected = item.key === day?.key;
-                  const date = new Date(item.start);
-                  return (
-                    <Pressable
-                      key={item.key}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${formatTimelineDate(item.start)}${isToday ? ", today" : ""}${item.pointCount > 0 ? "" : ", no new locations"}`}
-                      accessibilityState={{
-                        disabled: !item.selectable,
-                        selected,
-                      }}
-                      disabled={!item.selectable}
-                      onPress={() => {
-                        setPlaying(false);
-                        setDeviceChoice({});
-                        setPickedDayKey(item.key);
-                      }}
-                      className={cn(
-                        "w-[52px] items-center rounded-xl border py-1.5",
-                        selected ? "border-foreground bg-foreground" : "border-border bg-card",
-                        !item.selectable && "opacity-40",
-                      )}
-                    >
-                      <Text
-                        className={cn("text-xs", selected ? "text-background" : "text-secondary")}
-                      >
-                        {isToday
-                          ? "Today"
-                          : date.toLocaleDateString(undefined, {
-                              weekday: "short",
-                            })}
-                      </Text>
-                      <Text
-                        className={cn(
-                          "text-lg font-semibold",
-                          selected ? "text-background" : "text-foreground",
-                        )}
-                      >
-                        {date.getDate()}
-                      </Text>
-                      <View
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          item.pointCount > 0
-                            ? selected
-                              ? "bg-background"
-                              : "bg-primary"
-                            : "bg-transparent",
-                        )}
-                      />
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            ) : null}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerClassName="gap-1.5"
-            >
-              <PersonChip
-                label="Everyone"
-                selected={personId === null}
-                onPress={() => setPersonId(null)}
-              />
-              {members.map((member) => (
-                <PersonChip
-                  key={member.userId}
-                  color={member.color}
-                  image={member.image}
-                  initials={member.initials}
-                  label={member.name}
-                  notShown={budget !== null && !budget.shown.includes(member.userId)}
-                  selected={member.userId === personId}
-                  onPress={() => {
-                    setPersonId(member.userId);
-                  }}
-                />
-              ))}
-            </ScrollView>
-          </>
-        )}
-      </View>
-    ),
-    [
-      budget,
-      day,
-      days,
-      group,
-      groupMenuOpen,
-      groups,
-      insets.top,
-      members,
-      onClose,
-      onSwitchGroup,
-      openDriveKey,
-      personId,
-      setPlaying,
-      view,
-    ],
-  );
-  const lanes = useMemo(
-    () =>
-      routes.map((route) => ({
-        color: route.color,
-        drives: drives.flatMap((drive) =>
-          drive.record && drive.senderDeviceId === route.deviceId
-            ? [
-                {
-                  end: drive.record.end.time,
-                  passenger: drive.record.passenger,
-                  start: drive.record.start.time,
-                },
-              ]
-            : [],
-        ),
-        historyStart: route.person.device.historyStart,
-        id: route.deviceId,
-        initials: route.person.initials,
-        runs: route.lanes,
-      })),
-    [drives, routes],
-  );
-
-  const { playing, speed } = clock;
-  const nextSpeed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 60;
+  const topStyle = useAnimatedStyle(() => ({
+    opacity: chrome.progress.value,
+    transform: [{ translateY: (chrome.progress.value - 1) * 90 }],
+  }));
   const timelineDay = timeline?.day;
   const dayEndLabel = timeline ? formatTimelineDayEnd(timeline.day.end, uses24HourClock) : "";
   const clockLabel = timeline && time >= timeline.day.end ? dayEndLabel : formatClock(time);
@@ -1073,19 +823,100 @@ const TimelineView = ({
         : [],
     [timelineDay, uses24HourClock],
   );
-  const dayLabel = day ? formatTimelineDate(day.start) : "";
-
-  const stops = routes.flatMap((route) => route.stats.stops);
-  const previousStop = timelineStopJump({ direction: "previous", stops, time });
-  const nextStop = timelineStopJump({ direction: "next", stops, time });
-  const jumpToStop = (direction: "next" | "previous") => {
-    const target = timelineStopJump({
-      direction,
-      stops,
-      time: clock.time.value,
-    });
-    if (target !== null) clock.seek(target);
+  const selectableDays = days?.filter((item) => item.selectable) ?? [];
+  const dayIndex = selectableDays.findIndex((item) => item.key === day?.key);
+  const pickDay = (key: string) => {
+    clock.setPlaying(false);
+    setDeviceChoice({});
+    setPickedDayKey(key);
   };
+  const stepDay = (change: -1 | 1) => {
+    const next = selectableDays[dayIndex + change];
+    return next ? () => pickDay(next.key) : null;
+  };
+  const showDetails = (next: TimelineDetailsTab) => {
+    clock.setPlaying(false);
+    setTab(next);
+    setOpen("details");
+  };
+  const playOrPause = () => {
+    if (!timeline || clock.playing) {
+      clock.setPlaying(false);
+      return;
+    }
+    clock.play(
+      timelinePlayStart({
+        from: timeline.from,
+        located,
+        scrubbed: clock.scrubbed,
+        time: clock.time.value,
+        to: timeline.to,
+        today: showingToday,
+      }),
+    );
+  };
+  const drivesButton = (
+    <Button
+      size="sm"
+      variant="secondary"
+      className="self-center"
+      onPress={() => showDetails("drives")}
+    >
+      <Text>Drives and weekly report</Text>
+    </Button>
+  );
+  const dockMessage = (() => {
+    if (daysQuery.isError && !days) {
+      return (
+        <ProblemNote
+          message={`Couldn’t load the Timeline for ${group.name}. Check your connection and try again.`}
+          loading={daysQuery.isFetching}
+          onRetry={() => void daysQuery.refetch()}
+        />
+      );
+    }
+    if (days && !day) {
+      return (
+        <View className="gap-3 py-2">
+          {timelineEmptyLines({
+            groupName: group.name,
+            notes: shareNotes,
+            personSelected: personId !== null,
+          }).map((line) => (
+            <Text key={line} className="text-center text-secondary">
+              {line}
+            </Text>
+          ))}
+          {drivesButton}
+        </View>
+      );
+    }
+    if (dayQuery.isError && !timeline) {
+      return (
+        <ProblemNote
+          message="Couldn’t load this day. Check your connection and try again."
+          loading={dayQuery.isFetching}
+          onRetry={() => void dayQuery.refetch()}
+        />
+      );
+    }
+    if (!timeline) return <ActivityIndicator className="py-6 text-primary" />;
+    if (routes.length > 0) return null;
+    return (
+      <View className="gap-3 py-2">
+        <Text className="text-center text-secondary">
+          {personId
+            ? `No locations from ${selectedName ?? "this person"} on this day.`
+            : "No locations on this day."}
+        </Text>
+        {drivesButton}
+      </View>
+    );
+  })();
+  const laneHeight =
+    shownPeople.length === 1
+      ? 40
+      : Math.min(Math.max((window.height * 0.22) / shownPeople.length - 4, 12), 22);
 
   return (
     <View className="flex-1 bg-background">
@@ -1100,11 +931,10 @@ const TimelineView = ({
           touchPitch={false}
           touchRotate={false}
           androidView="surface"
-          onPress={card.collapse}
+          onPress={chrome.toggle}
           onRegionWillChange={(event) => {
             if (!event.nativeEvent.userInteraction) return;
             setFollowing(false);
-            card.collapse();
             fittedView.current.moved = true;
           }}
           onRegionDidChange={(event) => {
@@ -1201,35 +1031,28 @@ const TimelineView = ({
         </View>
       )}
 
-      {groupMenuOpen ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close group menu"
-          className="absolute inset-0"
-          onPress={() => setGroupMenuOpen(false)}
-        />
-      ) : null}
-
-      {topOverlay}
-
-      {selectedPerson && !following && selectedPin && !openRecord ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Follow ${selectedPerson.name}`}
-          onPress={() => {
-            setFollowing(true);
-            cameraRef.current?.easeTo({
-              center: [selectedPin.position.longitude, selectedPin.position.latitude],
-              duration: 400,
-              padding: cameraPadding,
-            });
-          }}
-          className="absolute right-3 size-11 items-center justify-center rounded-full bg-card shadow-sm shadow-black/10"
-          style={{ top: topHeight + 8 }}
-        >
-          <Icon as={LocateFixedIcon} size={20} className="text-foreground" />
-        </Pressable>
-      ) : null}
+      <Animated.View
+        accessibilityElementsHidden={!chrome.shown}
+        importantForAccessibility={chrome.shown ? "auto" : "no-hide-descendants"}
+        pointerEvents={chrome.shown ? "box-none" : "none"}
+        className="absolute left-3 right-3 flex-row items-center justify-between gap-2"
+        style={[{ top: insets.top + 8 }, topStyle]}
+        onLayout={(event) => setTopHeight(event.nativeEvent.layout.height + insets.top + 8)}
+      >
+        {openRecord ? (
+          <TimelineBackButton onPress={closeDrive} />
+        ) : (
+          <TimelineTopBar
+            dayLabel={dayLabel}
+            onBack={onClose}
+            onNextDay={stepDay(1)}
+            onOpenDays={() => setOpen("days")}
+            onOpenPeople={() => setOpen("people")}
+            onPreviousDay={stepDay(-1)}
+            person={selectedMember}
+          />
+        )}
+      </Animated.View>
 
       <TimelineDecryptCard
         loading={day !== null && dayQuery.isPending}
@@ -1267,359 +1090,297 @@ const TimelineView = ({
           title={driveLabel(openRecord)}
           units={units}
         />
-      ) : view === "day" ? (
-        <TimelinePlayerCard
-          bottom={insets.bottom + 8}
-          card={card}
-          miniStatus={{
-            date: dayLabel,
-            speed: status && "speed" in status ? status.speed : null,
-            title: status && status.title !== dayLabel ? status.title : null,
-          }}
-          miniScrubber={
+      ) : (
+        <TimelineDock
+          canPlay={styleLoaded}
+          clock={
             timeline ? (
-              <TimelineMiniScrubber
+              <TimelineClockText
+                key={timeline.day.key}
+                accessibilityLabel={clockLabel}
+                day={timeline.day}
+                endLabel={dayEndLabel}
+                labels={minuteLabels}
+                time={clock.time}
+              />
+            ) : null
+          }
+          clockLabel={clockLabel}
+          follow={
+            selectedPerson && selectedPin && !following
+              ? {
+                  label: `Follow ${selectedPerson.name}`,
+                  onPress: () => {
+                    setFollowing(true);
+                    cameraRef.current?.easeTo({
+                      center: [selectedPin.position.longitude, selectedPin.position.latitude],
+                      duration: 400,
+                      padding: cameraPadding,
+                    });
+                  },
+                }
+              : null
+          }
+          loading={loading}
+          message={dockMessage}
+          notice={
+            <>
+              {daysQuery.isError || dayQuery.isError ? (
+                <Text className="px-5 pb-2 text-sm text-secondary">
+                  Couldn’t reach the server, so this may be out of date.
+                </Text>
+              ) : null}
+              {personId === null && hiddenCount > 0 ? (
+                <View className="flex-row items-center justify-between gap-3 pl-5 pr-3">
+                  <Text className="shrink text-sm text-secondary">
+                    Showing {peopleWithLocations.length - hiddenCount} of{" "}
+                    {peopleWithLocations.length} people
+                  </Text>
+                  <Button size="sm" variant="ghost" onPress={() => setChooserOpen(true)}>
+                    <Text>Choose people</Text>
+                  </Button>
+                </View>
+              ) : null}
+            </>
+          }
+          onHeight={(height) => setDock({ height, loading })}
+          onOpenDetails={() => showDetails("day")}
+          onPlay={playOrPause}
+          onShow={chrome.show}
+          overview={
+            timeline ? (
+              <TimelineOverview
                 clock={clock.scrubber}
                 day={timeline.day}
-                from={timeline.from}
-                step={STEP_MS}
-                to={timeline.to}
-                valueLabel={status ? `${clockLabel}, ${status.title}` : clockLabel}
-                onSeek={clock.seek}
+                lanes={shownPeople}
+                scale={scale}
               />
-            ) : (
-              <View className="h-11 items-center justify-center">
-                <ActivityIndicator size="small" className="text-primary" />
-              </View>
-            )
+            ) : null
           }
-        >
-          {daysQuery.isError && !days ? (
-            <ProblemNote
-              message={`Couldn’t load the Timeline for ${group.name}. Check your connection and try again.`}
-              loading={daysQuery.isFetching}
-              onRetry={() => void daysQuery.refetch()}
+          playing={clock.playing}
+          progress={chrome.progress}
+          scale={
+            <ChoiceMenu
+              accessibilityLabel="Time shown"
+              options={TIMELINE_SCALES}
+              selected={scale}
+              onChange={setScale}
             />
-          ) : !days ? (
-            <Animated.View {...card.fullOnly}>
-              <ActivityIndicator className="py-6 text-primary" />
-            </Animated.View>
-          ) : !day ? (
-            <View className="gap-1 py-4">
-              {timelineEmptyLines({
-                groupName: group.name,
-                notes: shareNotes,
-                personSelected: personId !== null,
-              }).map((line) => (
-                <Text key={line} className="text-center text-tertiary">
-                  {line}
-                </Text>
-              ))}
-            </View>
-          ) : dayQuery.isError && !timeline ? (
-            <ProblemNote
-              message="Couldn’t load this day. Check your connection and try again."
-              loading={dayQuery.isFetching}
-              onRetry={() => void dayQuery.refetch()}
+          }
+          shown={chrome.shown}
+          status={status}
+          strip={
+            timeline ? (
+              <TimelineStrip
+                clock={clock.scrubber}
+                day={timeline.day}
+                laneHeight={laneHeight}
+                lanes={shownPeople}
+                scale={scale}
+                shownTime={time}
+                stops={shownPeople.flatMap((person) => person.stats.stops)}
+                uses24HourClock={uses24HourClock}
+                valueLabel={`${clockLabel}, ${status.title}`}
+                onScale={setScale}
+                onSeek={clock.seek}
+                onWidth={setStripWidth}
+              />
+            ) : null
+          }
+        />
+      )}
+
+      <TimelinePeopleSheet
+        groupId={group.id}
+        groups={groups ?? []}
+        onClose={() => setOpen(null)}
+        onPick={setPersonId}
+        onSwitchGroup={onSwitchGroup}
+        people={members.map((member) => {
+          const loaded = peopleDays.find((person) => person.userId === member.userId);
+          const chapter = loaded ? timelineChapterAt(loaded.chapters, time) : null;
+          return {
+            ...member,
+            detail: !timeline
+              ? undefined
+              : budget && !budget.shown.includes(member.userId)
+                ? "Not shown on this day"
+                : chapter
+                  ? chapterStatus(chapter)
+                  : "No location",
+          };
+        })}
+        selectedId={personId}
+        timeLabel={timeline ? clockLabel : null}
+        visible={open === "people"}
+      />
+
+      {day && selectableDays.length > 0 ? (
+        <TimelineDayPicker
+          first={selectableDays[0]?.start ?? day.start}
+          last={selectableDays.at(-1)?.start ?? day.start}
+          onClose={() => setOpen(null)}
+          onPick={(key) => {
+            if (selectableDays.some((item) => item.key === key)) pickDay(key);
+          }}
+          selected={day.start}
+          visible={open === "days"}
+        />
+      ) : null}
+
+      <TimelineDetailsSheet
+        onClose={() => setOpen(null)}
+        onTab={setTab}
+        tab={tab}
+        title={
+          tab === "week" && selectedName
+            ? personId === selfUserId
+              ? "Your week"
+              : `${selectedName}’s week`
+            : tab === "day" && dayLabel
+              ? `${selectedName ?? "Everyone"}${dayLabel === "Today" ? ", today" : ` on ${dayLabel}`}`
+              : (selectedName ?? "Everyone")
+        }
+        visible={open === "details"}
+      >
+        {!personId || !selectedMember ? (
+          <ScrollView nestedScrollEnabled contentContainerClassName="gap-3 px-5 pb-4">
+            <Text className="text-secondary">
+              {
+                {
+                  day: "Choose someone to see their day.",
+                  drives: "Choose someone to see their drives.",
+                  week: "Choose someone to see their week of driving.",
+                }[tab]
+              }
+            </Text>
+            <TimelinePeopleList
+              people={members.map((member) => {
+                const loaded = shownPeople.find((person) => person.userId === member.userId);
+                const count = loaded?.stats.stops.length ?? 0;
+                return {
+                  ...member,
+                  detail:
+                    tab === "day" && loaded
+                      ? `${formatLength(loaded.stats.distanceMeters)}, ${count} ${count === 1 ? "stop" : "stops"}`
+                      : undefined,
+                };
+              })}
+              selectedId={null}
+              onPick={setPersonId}
             />
-          ) : !timeline ? (
-            <Animated.View {...card.fullOnly}>
-              <ActivityIndicator className="py-6 text-primary" />
-            </Animated.View>
-          ) : (
-            <View className="gap-3">
-              {daysQuery.isError || dayQuery.isError ? (
-                <Animated.View {...card.fullOnly}>
-                  <Text className="text-sm text-secondary">
-                    Couldn’t reach the server, so this may be out of date.
-                  </Text>
-                </Animated.View>
-              ) : null}
-              <View
-                className="flex-row flex-wrap items-center gap-3"
-                onLayout={card.measure("topRow")}
-              >
-                <TimelineCardShared motion={card.shared.clock}>
-                  <TimelineClockText
-                    key={timeline.day.key}
-                    accessibilityLabel={clockLabel}
-                    day={timeline.day}
-                    endLabel={dayEndLabel}
-                    labels={minuteLabels}
-                    time={clock.time}
-                  />
-                </TimelineCardShared>
-                <Animated.View {...card.fullOnly} className="min-w-16 flex-1">
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    className="font-semibold text-foreground"
-                    numberOfLines={1}
-                  >
-                    {status?.title}
-                  </Text>
-                  {status?.detail ? (
-                    <Text className="text-sm text-secondary" numberOfLines={2}>
-                      {status.detail}
-                    </Text>
-                  ) : null}
-                </Animated.View>
-                <TimelineCardShared motion={card.shared.speed}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Playback speed, ${speed} times. Double tap for ${nextSpeed} times`}
-                    onPress={() => clock.setSpeed(nextSpeed)}
-                    className="min-h-11 min-w-14 items-center justify-center rounded-full bg-container px-3"
-                  >
-                    <Text className="font-semibold text-foreground">{speed}×</Text>
-                  </Pressable>
-                </TimelineCardShared>
-              </View>
-              <Animated.View {...card.fullOnly} className="gap-3">
-                {routes.length > 0 ? (
-                  <TimelineScrubber
-                    clock={clock.scrubber}
-                    day={timeline.day}
-                    from={timeline.from}
-                    historyStart={timeline.historyStart}
-                    lanes={lanes}
-                    shownTime={time}
-                    step={STEP_MS}
-                    to={timeline.to}
-                    uses24HourClock={uses24HourClock}
-                    valueLabel={status ? `${clockLabel}, ${status.title}` : clockLabel}
-                    onSeek={clock.seek}
-                  />
-                ) : (
-                  <Text className="py-2 text-center text-tertiary">
-                    {personId
-                      ? `No locations from ${selectedName ?? "this person"} on this day.`
-                      : "No locations on this day."}
-                  </Text>
-                )}
-                {routes.length > 0 ? (
-                  <TimelineKey
-                    color={selectedPerson?.color}
-                    showDrives={lanes.some((lane) => lane.drives.length > 0)}
-                    showFlights={lanes.some((lane) =>
-                      lane.runs.some((run) => run.kind === "flight"),
-                    )}
-                    showNotAvailable={
-                      timeline.historyStart > timeline.day.start ||
-                      lanes.some((lane) => lane.historyStart > timeline.day.start)
-                    }
-                  />
-                ) : null}
-                {driveUnder ? (
-                  <TimelineDriveRow
-                    detail={`${formatClock(driveUnder.record.start.time)}–${formatClock(driveUnder.record.end.time)} · ${driveFigures(driveUnder.record, units)}`}
-                    note={unscoredDriveNote(driveUnder.record)}
-                    onPress={() => openDriveFrom(driveUnder)}
-                    passenger={driveUnder.record.passenger}
-                    score={drivingScore(driveUnder.record)?.score ?? null}
-                    title={driveLabel(driveUnder.record)}
-                  />
-                ) : null}
+          </ScrollView>
+        ) : tab === "drives" ? (
+          <TimelineDrivesView
+            days={drivesListDays}
+            deviceName={deviceName}
+            formatClock={formatClock}
+            groupName={group.name}
+            header={
+              <>
+                {deviceSwitch}
                 {selectedPerson && driveDetectionOff ? (
                   <DriveInfoBox text={driveDetectionOffText(selectedPerson)} />
                 ) : null}
                 {statusBoxes}
-                {selectedPerson && selectedRoute ? (
-                  <>
-                    <View className="flex-row flex-wrap gap-2">
-                      <StatCard
-                        value={formatDistance(selectedRoute.stats.distanceMeters, units.distance)}
-                        label="travelled"
-                      />
-                      <StatCard
-                        value={String(selectedRoute.stats.stops.length)}
-                        label={selectedRoute.stats.stops.length === 1 ? "stop" : "stops"}
-                      />
-                      <StatCard
-                        value={formatDuration(selectedRoute.stats.movingMs)}
-                        label="moving"
-                      />
-                    </View>
-                    {selectedPerson.devices.length > 1 ? (
-                      <DeviceSwitch
-                        current={selectedPerson.device.deviceId}
-                        deviceIds={selectedPerson.devices.map((device) => device.deviceId)}
-                        names={memberDevices.data ?? []}
-                        onSwitch={(deviceId) =>
-                          setDeviceChoice((current) => ({
-                            ...current,
-                            [selectedPerson.userId]: deviceId,
-                          }))
-                        }
-                      />
-                    ) : null}
-                  </>
-                ) : null}
-              </Animated.View>
-              {routes.length > 0 ? (
-                <View className="flex-row items-center" onLayout={card.measure("controls")}>
-                  <Animated.View {...card.fullOnly} className="flex-1 flex-row justify-around">
-                    <ControlButton
-                      disabled={previousStop === null}
-                      icon={SkipBackIcon}
-                      label="Previous stop"
-                      onPress={() => jumpToStop("previous")}
-                    />
-                    <ControlButton
-                      icon={RewindIcon}
-                      label="Back 15 minutes"
-                      onPress={() => clock.seek(clock.time.value - STEP_MS)}
-                    />
-                  </Animated.View>
-                  <TimelineCardShared motion={card.shared.play}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={playing ? "Pause" : "Play"}
-                      accessibilityState={{ disabled: !styleLoaded }}
-                      disabled={!styleLoaded}
-                      onPress={() => {
-                        if (playing) {
-                          clock.setPlaying(false);
-                          return;
-                        }
-                        clock.play(
-                          timelinePlayStart({
-                            from: timeline.from,
-                            located,
-                            scrubbed: clock.scrubbed,
-                            time: clock.time.value,
-                            to: timeline.to,
-                            today: showingToday,
-                          }),
-                        );
-                        setFollowing(true);
-                      }}
-                      className="size-14 items-center justify-center rounded-full bg-primary"
-                    >
-                      <Icon as={playing ? PauseIcon : PlayIcon} size={24} className="text-white" />
-                    </Pressable>
-                  </TimelineCardShared>
-                  <Animated.View {...card.fullOnly} className="flex-1 flex-row justify-around">
-                    <ControlButton
-                      icon={FastForwardIcon}
-                      label="Forward 15 minutes"
-                      onPress={() => clock.seek(clock.time.value + STEP_MS)}
-                    />
-                    <ControlButton
-                      disabled={nextStop === null}
-                      icon={SkipForwardIcon}
-                      label="Next stop"
-                      onPress={() => jumpToStop("next")}
-                    />
-                  </Animated.View>
-                </View>
-              ) : null}
-              {personId === null && hiddenCount > 0 ? (
-                <Animated.View
-                  {...card.fullOnly}
-                  className="gap-2 rounded-2xl border border-warning-accent bg-card p-3"
-                >
-                  <Text className="text-sm text-foreground">
-                    There are too many locations on this day to show everyone, so Timeline is
-                    showing {peopleWithLocations.length - hiddenCount} of{" "}
-                    {peopleWithLocations.length} people.
-                  </Text>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="self-start"
-                    onPress={() => setChooserOpen(true)}
-                  >
-                    <Text>Choose people</Text>
-                  </Button>
-                </Animated.View>
-              ) : null}
-              {undecryptable > 0 ? (
-                <Animated.View {...card.fullOnly}>
-                  <Text className="text-xs text-secondary">
-                    {undecryptable === 1
-                      ? `1 location couldn’t be decrypted on this ${thisDeviceNoun()}, so it’s left out.`
-                      : `${undecryptable.toLocaleString()} locations couldn’t be decrypted on this ${thisDeviceNoun()}, so they’re left out.`}
-                  </Text>
-                </Animated.View>
-              ) : null}
-            </View>
-          )}
-        </TimelinePlayerCard>
-      ) : null}
-
-      {view === "drives" ? (
-        <TimelineDrivesView
-          days={drivesListDays}
-          deviceName={deviceName}
-          formatClock={formatClock}
-          groupName={group.name}
-          header={
-            <>
-              {deviceSwitch}
-              {selectedPerson && driveDetectionOff ? (
-                <DriveInfoBox text={driveDetectionOffText(selectedPerson)} />
-              ) : null}
-              {statusBoxes}
-            </>
-          }
-          historyQuery={daysQuery}
-          name={selectedName}
-          onOpen={openDriveFrom}
-          onSwitchDevice={(deviceId) => {
-            if (personId) {
-              setDeviceChoice((current) => ({
-                ...current,
-                [personId]: deviceId,
-              }));
+              </>
             }
-          }}
-          personId={personId}
-          placeName={placeName}
-          query={groupDrives.query}
-          rowOf={driveRow}
-          top={topHeight + 4}
-        />
-      ) : null}
-
-      {view === "week" ? (
-        <TimelineWeekView
-          detectionOffText={
-            selectedPerson && driveDetectionOff
-              ? selectedPerson.isSelf
-                ? `${deviceName(selectedPerson.device.deviceId)} isn’t recording drives. You can turn it on in Account on that device.`
-                : `${selectedPerson.name}’s ${deviceName(selectedPerson.device.deviceId)} isn’t recording drives. Only ${selectedPerson.name} can turn it on.`
-              : null
-          }
-          deviceId={listDeviceId}
-          groupName={group.name}
-          header={
-            <>
-              {deviceSwitch}
-              {statusBoxes}
-            </>
-          }
-          isOwn={personId === selfUserId}
-          name={selectedName ?? "this person"}
-          onOpen={openDriveFrom}
-          onSeeAll={() => setView("drives")}
-          onStep={(weeks) => setWeekStep((current) => Math.min(0, current + weeks))}
-          personId={personId}
-          query={groupDrives.query}
-          rowOf={driveRow}
-          top={topHeight + 4}
-          units={units}
-          visibleFrom={
-            daysQuery.data
-              ? Math.max(
-                  daysQuery.data.windowStart.getTime(),
-                  (daysQuery.data.senders.find((sender) => sender.userId === personId)?.firstHour ??
-                    0) * 3_600_000,
-                )
-              : null
-          }
-          weekStep={weekStep}
-        />
-      ) : null}
+            historyQuery={daysQuery}
+            name={selectedMember.name}
+            onOpen={openDriveFrom}
+            onSwitchDevice={(deviceId) =>
+              setDeviceChoice((current) => ({ ...current, [personId]: deviceId }))
+            }
+            placeName={placeName}
+            query={groupDrives.query}
+            rowOf={driveRow}
+          />
+        ) : tab === "week" ? (
+          <TimelineWeekView
+            detectionOffText={
+              selectedPerson && driveDetectionOff
+                ? selectedPerson.isSelf
+                  ? `${deviceName(selectedPerson.device.deviceId)} isn’t recording drives. You can turn it on in Account on that device.`
+                  : `${selectedPerson.name}’s ${deviceName(selectedPerson.device.deviceId)} isn’t recording drives. Only ${selectedPerson.name} can turn it on.`
+                : null
+            }
+            deviceId={listDeviceId}
+            groupName={group.name}
+            header={
+              <>
+                {deviceSwitch}
+                {statusBoxes}
+              </>
+            }
+            isOwn={personId === selfUserId}
+            name={selectedMember.name}
+            onOpen={openDriveFrom}
+            onSeeAll={() => setTab("drives")}
+            onStep={(weeks) => setWeekStep((current) => Math.min(0, current + weeks))}
+            personId={personId}
+            query={groupDrives.query}
+            rowOf={driveRow}
+            units={units}
+            visibleFrom={
+              daysQuery.data
+                ? Math.max(
+                    daysQuery.data.windowStart.getTime(),
+                    (daysQuery.data.senders.find((sender) => sender.userId === personId)
+                      ?.firstHour ?? 0) * 3_600_000,
+                  )
+                : null
+            }
+            weekStep={weekStep}
+          />
+        ) : selectedPerson ? (
+          <TimelineDayLog
+            chapters={selectedPerson.chapters}
+            color={selectedPerson.color}
+            current={selectedChapter}
+            figures={[
+              { label: "travelled", value: formatLength(selectedPerson.stats.distanceMeters) },
+              {
+                label: selectedPerson.stats.stops.length === 1 ? "stop" : "stops",
+                value: String(selectedPerson.stats.stops.length),
+              },
+              { label: "moving", value: formatChapterLength(selectedPerson.stats.movingMs) },
+            ]}
+            footer={
+              undecryptable > 0 ? (
+                <Text className="pt-3 text-sm text-secondary">
+                  {undecryptable === 1
+                    ? `1 location couldn’t be decrypted on this ${thisDeviceNoun()}, so it’s left out.`
+                    : `${undecryptable.toLocaleString()} locations couldn’t be decrypted on this ${thisDeviceNoun()}, so they’re left out.`}
+                </Text>
+              ) : null
+            }
+            formatClock={formatClock}
+            formatLength={formatLength}
+            header={
+              <>
+                {selectedPerson.devices.length > 1 ? deviceSwitch : null}
+                {driveDetectionOff ? (
+                  <DriveInfoBox text={driveDetectionOffText(selectedPerson)} />
+                ) : null}
+                {statusBoxes}
+              </>
+            }
+            onPick={(chapter) => {
+              if (chapter.drive) {
+                openDriveFrom(chapter.drive);
+                return;
+              }
+              setOpen(null);
+              clock.seek(chapter.start);
+            }}
+            uses24HourClock={uses24HourClock}
+          />
+        ) : (
+          <Text className="px-5 text-secondary">
+            No locations from {selectedMember.name} on this day.
+          </Text>
+        )}
+      </TimelineDetailsSheet>
 
       {budget ? (
         <TimelinePeopleChooser
@@ -1639,107 +1400,6 @@ const TimelineView = ({
       ) : null}
     </View>
   );
-};
-
-const PersonChip = ({
-  color,
-  image,
-  initials,
-  label,
-  notShown = false,
-  onPress,
-  selected,
-}: {
-  color?: string;
-  image?: string | null;
-  initials?: string;
-  label: string;
-  notShown?: boolean;
-  onPress: () => void;
-  selected: boolean;
-}) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityLabel={notShown ? `${label}, not shown on this day` : label}
-    accessibilityState={{ selected }}
-    onPress={onPress}
-    className={cn(
-      "min-h-10 flex-row items-center gap-1.5 rounded-full border py-1 pl-1 pr-3",
-      selected ? "border-foreground bg-foreground" : "border-border bg-card",
-      !color && "pl-3",
-      notShown && "opacity-50",
-    )}
-  >
-    {color && initials ? (
-      <View className="rounded-full p-[2px]" style={{ backgroundColor: color }}>
-        <Avatar alt={label} className="size-6">
-          <DecryptedAvatarImage url={image ?? null} />
-          <AvatarFallback style={{ backgroundColor: color }}>
-            <Text className="text-[10px] font-bold">{initials}</Text>
-          </AvatarFallback>
-        </Avatar>
-      </View>
-    ) : null}
-    <Text
-      className={cn("font-semibold", selected ? "text-background" : "text-foreground")}
-      numberOfLines={1}
-    >
-      {label}
-    </Text>
-  </Pressable>
-);
-
-const StatCard = ({ label, value }: { label: string; value: string }) => {
-  const { fontScale } = useWindowDimensions();
-  return (
-    <View
-      className="flex-1 rounded-2xl bg-container px-3 py-2"
-      style={{ minWidth: 72 * Math.max(fontScale, 1) }}
-    >
-      <Text
-        adjustsFontSizeToFit
-        className="text-lg font-semibold text-foreground"
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-      <Text adjustsFontSizeToFit className="text-xs text-secondary" numberOfLines={1}>
-        {label}
-      </Text>
-    </View>
-  );
-};
-
-const ControlButton = ({
-  disabled = false,
-  icon,
-  label,
-  onPress,
-}: {
-  disabled?: boolean;
-  icon: typeof PlayIcon;
-  label: string;
-  onPress: () => void;
-}) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    accessibilityState={{ disabled }}
-    disabled={disabled}
-    onPress={onPress}
-    className={cn(
-      "size-11 items-center justify-center rounded-full bg-container",
-      disabled && "opacity-40",
-    )}
-  >
-    <Icon as={icon} size={20} className="text-foreground" />
-  </Pressable>
-);
-
-const formatDuration = (ms: number) => {
-  const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
 };
 
 export default TimelineScreen;

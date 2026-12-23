@@ -14,7 +14,6 @@ import {
 } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn.ts";
 import { useColors } from "../../lib/theme.ts";
 import { formatDriveDuration } from "@openbeacon/client-core/driveHistory.ts";
@@ -74,7 +73,6 @@ export const WeeklyDrivingReport = <
   report,
   rowOf,
   thisMonday,
-  top,
   units,
 }: {
   canGoForward: boolean;
@@ -96,10 +94,8 @@ export const WeeklyDrivingReport = <
     title: string;
   };
   thisMonday: number;
-  top: number;
   units: { distance: DistanceUnit; speed: SpeedUnit };
 }) => {
-  const insets = useSafeAreaInsets();
   const { palette } = useColors();
   const possessive = isOwn ? "your" : `${name}’s`;
   const subject = isOwn ? "You" : name;
@@ -470,16 +466,8 @@ export const WeeklyDrivingReport = <
   })();
 
   return (
-    <ScrollView
-      className="absolute inset-x-0 bottom-0 bg-background"
-      style={{ top }}
-      contentContainerClassName="gap-3 px-3 pt-3"
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-    >
+    <ScrollView nestedScrollEnabled contentContainerClassName="gap-3 px-5 pb-4">
       {header}
-      <Text accessibilityRole="header" className="px-1 text-2xl text-foreground">
-        {isOwn ? "Your week" : `${name}’s week`}
-      </Text>
       <View className="flex-row items-center gap-2">
         <NavButton
           label="Week before"

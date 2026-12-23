@@ -2,7 +2,6 @@ import type { DriveRecord } from "@openbeacon/encryption";
 import { CarIcon, FuelIcon, InfoIcon, type LucideIcon, SmartphoneIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { driveKey } from "@openbeacon/client-core/driveLoad.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
@@ -21,7 +20,6 @@ export const DrivesList = <
   otherDeviceNote,
   placeName,
   rowOf,
-  top,
 }: {
   days: ReadonlyArray<{
     items: ReadonlyArray<
@@ -48,9 +46,7 @@ export const DrivesList = <
     score: number | null;
     title: string;
   };
-  top: number;
 }) => {
-  const insets = useSafeAreaInsets();
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   const dayLabel = (start: number) => {
@@ -65,12 +61,7 @@ export const DrivesList = <
   };
   const hasDrives = days.some((day) => day.items.length > 0);
   return (
-    <ScrollView
-      className="absolute inset-x-0 bottom-0 bg-background"
-      style={{ top }}
-      contentContainerClassName="gap-2 px-3 pt-3"
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-    >
+    <ScrollView nestedScrollEnabled contentContainerClassName="gap-2 px-5 pb-4">
       {header}
       {loading ? <ActivityIndicator className="py-6 text-primary" /> : null}
       {!loading && !hasDrives ? (
