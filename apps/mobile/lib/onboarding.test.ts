@@ -10,6 +10,7 @@ let locationMissing: string[] | Error = ["foreground"];
 let recoveryKey: string | null | Error = null;
 let appLockEnabled = false;
 let statusChecks = 0;
+let pendingInvite = false;
 
 const reactNative = createReactNativeTestModule({ platformOS: "android" });
 
@@ -30,7 +31,11 @@ mock.module("./registeredDevice.ts", () => ({
 mock.module("expo-router", () => ({
   router: { replace: (target: unknown) => events.push(target) },
 }));
+mock.module("./mapIntro.ts", () => ({
+  startMapIntro: (userId: string) => events.push(`mapIntro:${userId}`),
+}));
 mock.module("./pendingJoinCode.ts", () => ({
+  hasPendingInvite: () => pendingInvite,
   openAppAfterSetup: (home: string) => events.push(`openApp:${home}`),
 }));
 mock.module("./notifications.ts", () => ({
@@ -65,6 +70,7 @@ mock.module("./appLock.ts", () => ({
 const {
   advanceOnboarding,
   continueOnboarding,
+  finishOnboarding,
   planCurrentOnboarding,
   readOnboarding,
   startOnboarding,
@@ -82,6 +88,7 @@ beforeEach(() => {
   recoveryKey = null;
   appLockEnabled = false;
   statusChecks = 0;
+  pendingInvite = false;
   reactNative.Platform.OS = "android";
 });
 
@@ -137,6 +144,15 @@ describe("advancing onboarding", () => {
     expect(storageValues.has("onboarding.user-1")).toBe(false);
   });
 
+  test("only a new account gets the map introduction", () => {
+    store({ kind: "newDevice", steps: [], done: [] });
+    finishOnboarding();
+    store({ kind: "newAccount", steps: [], done: [] });
+    finishOnboarding();
+
+    expect(events).toEqual(["openApp:/(tabs)/map", "mapIntro:user-1", "openApp:/(tabs)/map"]);
+  });
+
   test("opens the app when there is no planned onboarding", () => {
     advanceOnboarding("name");
     startOnboarding("user-1", "newAccount");
@@ -188,6 +204,7 @@ describe("planning onboarding", () => {
     const again = await planCurrentOnboarding();
 
     expect(planned?.steps).toEqual([
+      "profile",
       "name",
       "notifications",
       "location",
@@ -196,6 +213,7 @@ describe("planning onboarding", () => {
       "history",
       "recovery",
       "appLock",
+      "group",
     ]);
     expect(again).toEqual(planned);
     expect(readOnboarding("user-1")).toEqual(planned);
@@ -219,6 +237,7 @@ describe("planning onboarding", () => {
     recoveryKey = new Error("offline");
 
     expect((await planCurrentOnboarding())?.steps).toEqual([
+      "profile",
       "name",
       "notifications",
       "location",
@@ -227,7 +246,15 @@ describe("planning onboarding", () => {
       "history",
       "recovery",
       "appLock",
+      "group",
     ]);
+  });
+
+  test("someone who arrived with an invite isn't asked for a first group", async () => {
+    startOnboarding("user-1", "newAccount");
+    pendingInvite = true;
+
+    expect((await planCurrentOnboarding())?.steps).not.toContain("group");
   });
 
   test("leaves out Drive detection where the phone can't detect drives", async () => {

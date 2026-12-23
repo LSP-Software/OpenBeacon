@@ -72,9 +72,13 @@ const NotificationsStepScreen = () => {
         >
           <ExampleNotification
             title="Sharing your location"
-            body="Your groups can see where you are."
+            body="Your location is end-to-end encrypted. Your groups can see it."
           />
           <ExampleNotification title="Emma arrived at School" />
+          <ExampleNotification
+            title="Location sharing stopped"
+            body="OpenBeacon can no longer use your location all the time. Tap to turn it back on."
+          />
         </View>
       }
       title="Turn on notifications"
@@ -90,7 +94,7 @@ const NotificationsStepScreen = () => {
         text={
           blocked
             ? "Notifications are off for OpenBeacon. Turn them on in Settings, then come back and we’ll carry on."
-            : `Your ${noun} will ask next. You can choose which alerts you get later in Account → Notifications.`
+            : `Only you can hide the sharing notice, from this ${noun}’s settings. You can choose which alerts you get later in Account → Notifications.`
         }
       />
     </OnboardingScreen>

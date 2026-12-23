@@ -155,6 +155,13 @@ const LocationStepScreen = () => {
       <Text className="text-secondary text-center text-sm">
         We’ll ask about location all the time next.
       </Text>
+      <View className="gap-1 rounded-3xl bg-container px-4 py-3">
+        <Text className="text-foreground text-sm font-semibold">Who sees my location?</Text>
+        <Text className="text-secondary text-sm leading-5">
+          Only people in groups you join. It’s encrypted on this {thisDeviceNoun()}, so the server
+          can’t read it.
+        </Text>
+      </View>
     </OnboardingScreen>
   );
 };

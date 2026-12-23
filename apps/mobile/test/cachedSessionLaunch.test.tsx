@@ -56,6 +56,14 @@ mock.module("../lib/storage.ts", () => ({
   },
 }));
 mock.module("../components/AnnouncementBanner.tsx", () => ({ AnnouncementBanner: () => null }));
+mock.module("../components/onboarding/MapBackdrop.tsx", () => ({ MapBackdrop: () => null }));
+mock.module("../components/ui/Icon.tsx", () => ({ Icon: () => null }));
+mock.module("lucide-react-native", () => ({
+  BellRingIcon: () => null,
+  HandIcon: () => null,
+  LockIcon: () => null,
+}));
+mock.module("../lib/thisDeviceNoun.ts", () => ({ thisDeviceNoun: () => "phone" }));
 mock.module("../components/BeaconIcon.tsx", () => ({ BeaconIcon: () => null }));
 mock.module("../components/ui/Button.tsx", () => ({ Button: View }));
 mock.module("../components/ui/Text.tsx", () => ({ Text: View }));

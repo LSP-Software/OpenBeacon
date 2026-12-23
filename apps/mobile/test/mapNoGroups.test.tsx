@@ -35,6 +35,18 @@ mock.module("@tanstack/react-query", () => ({
   useMutation: () => ({ isPending: false, mutate: () => {} }),
 }));
 mock.module("../components/AnnouncementBanner.tsx", () => ({ AnnouncementBanner: () => null }));
+mock.module("../components/map/MapIntroCards.tsx", () => ({
+  SetupChecklistCard: () => null,
+  TourOfferCard: () => null,
+}));
+mock.module("../components/dialogs/InviteMemberToGroupDialog.tsx", () => ({
+  InviteMemberToGroupDialog: () => null,
+}));
+mock.module("../lib/mapIntro.ts", () => ({
+  finishMapIntro: () => {},
+  peopleTrayOpenKey: (userId: string) => `map.peopleTrayOpen.${userId}`,
+  useMapIntro: () => null,
+}));
 mock.module("../components/NewSignInBanner.tsx", () => ({ NewSignInBanner: () => null }));
 mock.module("../components/map/LocationSharingPausedBanner.tsx", () => ({
   LocationSharingPausedBanner: () => null,

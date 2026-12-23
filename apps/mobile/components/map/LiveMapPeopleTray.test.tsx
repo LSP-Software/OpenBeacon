@@ -38,6 +38,10 @@ mock.module("../ui/Text.tsx", () => ({
   Text: ({ children }: { children?: React.ReactNode }) =>
     React.createElement("text", null, children),
 }));
+mock.module("../ui/Button.tsx", () => ({
+  Button: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement("pressable", null, children),
+}));
 mock.module("./LiveMapMarkerPin.tsx", () => ({
   LiveMapMarkerPin: ({ status }: { status?: string | null }) =>
     React.createElement("pin", { status: status ?? "none" }),
@@ -88,11 +92,15 @@ const emptyPeople: MapPeople = {
   waitingForLocation: [],
 };
 
-const renderTray = async (people: Partial<MapPeople>) => {
+const renderTray = async (
+  people: Partial<MapPeople>,
+  emptyGroup: { name: string; onInvite: () => void } | null = null,
+) => {
   root = createRoot();
   await act(async () => {
     root?.render(
       <LiveMapPeopleTray
+        emptyGroup={emptyGroup}
         now={now}
         people={{ ...emptyPeople, ...people }}
         onDismiss={() => {}}
@@ -163,5 +171,13 @@ describe("LiveMapPeopleTray", () => {
     expect(output).toContain("You, can’t locate");
     expect(output).not.toContain('"Sam"');
     expect(output).toContain('"status":"cantLocate"');
+  });
+
+  test("offers an invite when the only group has nobody else in it", async () => {
+    const self = { upToDate: [marker("me", "Sam King", 0)] };
+    expect(await renderTray(self, { name: "Family", onInvite: () => {} })).toContain(
+      '"Nobody else in ","Family"," yet"',
+    );
+    expect(await renderTray(self)).not.toContain("Invite");
   });
 });

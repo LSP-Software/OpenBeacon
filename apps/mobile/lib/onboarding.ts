@@ -5,6 +5,7 @@ import { z } from "zod";
 import { trpcClient } from "./api.ts";
 import { getAppLockState } from "./appLock.ts";
 import { getLocationPermissionState } from "./locationPermissions.ts";
+import { startMapIntro } from "./mapIntro.ts";
 import { areNotificationsEnabled } from "./notifications.ts";
 import {
   completeOnboardingSteps,
@@ -14,12 +15,13 @@ import {
 } from "./onboardingPlan.ts";
 import { onboardingStorageKey } from "./onboardingStorage.ts";
 import type { OnboardingKind, OnboardingProgress, OnboardingStep } from "./onboardingTypes.ts";
-import { openAppAfterSetup } from "./pendingJoinCode.ts";
+import { hasPendingInvite, openAppAfterSetup } from "./pendingJoinCode.ts";
 import { readRegisteredDeviceNow } from "./registeredDevice.ts";
 import { storage } from "./storage.ts";
 
 const stepSchema = z.enum([
   "restore",
+  "profile",
   "name",
   "notifications",
   "location",
@@ -28,6 +30,7 @@ const stepSchema = z.enum([
   "history",
   "recovery",
   "appLock",
+  "group",
 ]);
 const knownStepsSchema = z.array(z.string()).transform((names) =>
   names.flatMap((name) => {
@@ -43,6 +46,7 @@ const progressSchema = z.object({
 
 const stepRoutes = {
   restore: "/setup",
+  profile: "/onboarding/profile",
   name: "/setup/name",
   notifications: "/onboarding/notifications",
   location: "/onboarding/location",
@@ -51,6 +55,7 @@ const stepRoutes = {
   history: "/onboarding/history",
   recovery: "/onboarding/recovery",
   appLock: "/onboarding/app-lock",
+  group: "/onboarding/group",
 } as const satisfies Record<OnboardingStep, Href>;
 
 const parseStored = (stored: string): unknown => {
@@ -107,6 +112,7 @@ export const planCurrentOnboarding = async (): Promise<OnboardingProgress | null
       hasRecoveryPhrase: Boolean(recovery.data?.recoveryKey),
       appLockEnabled: getAppLockState().enabled,
       drivesAvailable: Platform.OS === "android",
+      hasPendingInvite: hasPendingInvite(userId),
     }),
   };
   save(userId, planned);
@@ -147,6 +153,9 @@ export const advanceOnboarding = (completed: OnboardingStep | OnboardingStep[]) 
 
 export const finishOnboarding = () => {
   const userId = currentUserId();
-  if (userId) storage.remove(onboardingStorageKey(userId));
+  if (userId) {
+    if (readOnboarding(userId)?.kind === "newAccount") startMapIntro(userId);
+    storage.remove(onboardingStorageKey(userId));
+  }
   openAppAfterSetup("/(tabs)/map");
 };

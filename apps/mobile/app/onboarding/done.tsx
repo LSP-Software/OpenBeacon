@@ -2,6 +2,7 @@ import { historyShareLabel } from "@openbeacon/client-core/historyShare.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { CheckIcon, CircleAlertIcon, MinusIcon } from "lucide-react-native";
+import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { OnboardingScreen } from "../../components/onboarding/OnboardingScreen.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -9,12 +10,15 @@ import { Text } from "../../components/ui/Text.tsx";
 import { useHistoryShare } from "../../hooks/useHistoryShare.ts";
 import { trpc } from "../../lib/api.ts";
 import { useAppLock } from "../../lib/appLock.ts";
+import { authClient } from "../../lib/auth-client.ts";
 import { cn } from "../../lib/cn.ts";
 import { useCrashAlerts, useCrashCountdownNotices } from "../../lib/crashAlerts.ts";
 import { useDriveDetection } from "../../lib/driveDetection.ts";
 import { useNotificationSettings } from "../../lib/notifications.ts";
-import { finishOnboarding } from "../../lib/onboarding.ts";
+import { finishOnboarding, readCurrentOnboarding } from "../../lib/onboarding.ts";
+import { hasPendingInvite } from "../../lib/pendingJoinCode.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
+import { whoCanSeeYou } from "../../lib/whoCanSeeYou.ts";
 import { useLocationPermissions } from "../../providers/LocationPermissionProvider.tsx";
 
 const OnboardingDoneScreen = () => {
@@ -27,6 +31,11 @@ const OnboardingDoneScreen = () => {
   const crashAlerts = useCrashAlerts();
   const crashCountdownNotices = useCrashCountdownNotices();
   const historyShare = useHistoryShare();
+  const { data: session } = authClient.useSession();
+  const userId = session?.user.id ?? "";
+  const groups = useQuery(trpc.groupMembership.list.queryOptions());
+  const [progress] = useState(readCurrentOnboarding);
+  const hasInvite = hasPendingInvite(userId);
 
   const rows: {
     label: string;
@@ -130,20 +139,37 @@ const OnboardingDoneScreen = () => {
   return (
     <OnboardingScreen
       illustration={
-        <View className="items-center py-8">
-          <View className="size-24 items-center justify-center rounded-full bg-primary">
-            <Icon as={CheckIcon} className="size-12 text-white" />
-          </View>
+        <View className="mt-4 size-14 items-center justify-center rounded-full bg-success-soft">
+          <Icon as={CheckIcon} className="text-success size-7" />
         </View>
       }
-      title="You’re all set"
+      title="You’re ready"
       description={
         permissionState?.isReadyForSharing === false
           ? `This ${noun} won’t share until location is on. Fix it below.`
-          : `This ${noun} is ready. Create a group or scan an invite from the Groups tab to start sharing.`
+          : `This ${noun} is set up. Here’s where things stand.`
       }
-      primary={{ label: "Go to the map", onPress: finishOnboarding }}
+      primary={{
+        label: hasInvite ? "Check your invite" : "Go to the map",
+        onPress: finishOnboarding,
+      }}
     >
+      {groups.data && permissionState ? (
+        <View className="gap-1 rounded-3xl bg-primary-soft p-4">
+          <Text className="text-primary-soft-foreground text-sm font-semibold">
+            Who can see you now
+          </Text>
+          <Text className="text-primary-soft-foreground text-lg font-semibold">
+            {whoCanSeeYou({
+              groups: groups.data,
+              hasPendingInvite: hasInvite,
+              locationReady: permissionState.isReadyForSharing,
+              noun,
+              userId,
+            })}
+          </Text>
+        </View>
+      ) : null}
       <View className="rounded-3xl bg-card px-4">
         {rows.map((row, index) => (
           <View
@@ -206,7 +232,9 @@ const OnboardingDoneScreen = () => {
         ))}
       </View>
       <Text className="text-tertiary text-center text-sm">
-        You can change any of these in Account.
+        {progress?.kind === "newAccount"
+          ? "You can change these in Account. Anything left to finish stays on the map until you do it or dismiss it."
+          : "You can change any of these in Account."}
       </Text>
     </OnboardingScreen>
   );

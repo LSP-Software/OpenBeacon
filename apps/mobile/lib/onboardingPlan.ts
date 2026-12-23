@@ -8,6 +8,7 @@ export const planOnboarding = ({
   hasRecoveryPhrase,
   appLockEnabled,
   drivesAvailable,
+  hasPendingInvite,
 }: {
   kind: OnboardingKind;
   notificationsEnabled: boolean;
@@ -15,10 +16,12 @@ export const planOnboarding = ({
   hasRecoveryPhrase: boolean;
   appLockEnabled: boolean;
   drivesAvailable: boolean;
+  hasPendingInvite: boolean;
 }): OnboardingStep[] => {
   const firstTimeOnThisPhone = kind !== "returning";
   const steps: OnboardingStep[] = [];
   if (kind === "newDevice") steps.push("restore");
+  if (kind === "newAccount") steps.push("profile");
   if (firstTimeOnThisPhone) steps.push("name");
   if (!notificationsEnabled) steps.push("notifications");
   if (location.missing.includes("foreground") || location.missing.includes("precise")) {
@@ -31,6 +34,7 @@ export const planOnboarding = ({
   if (kind === "newAccount") steps.push("history");
   if (kind === "newAccount" && !hasRecoveryPhrase) steps.push("recovery");
   if (firstTimeOnThisPhone && !appLockEnabled) steps.push("appLock");
+  if (kind === "newAccount" && !hasPendingInvite) steps.push("group");
   return steps;
 };
 

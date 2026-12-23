@@ -61,6 +61,9 @@ import { storage } from "../../../lib/storage.ts";
 import { dismissTrackingQueueEviction, getTrackingQueueEviction } from "../../../lib/tracking.ts";
 import { thisDeviceNoun } from "../../../lib/thisDeviceNoun.ts";
 import { useActiveCrash } from "../../../lib/crashAlertSync.ts";
+import { InviteMemberToGroupDialog } from "../../../components/dialogs/InviteMemberToGroupDialog.tsx";
+import { SetupChecklistCard, TourOfferCard } from "../../../components/map/MapIntroCards.tsx";
+import { finishMapIntro, peopleTrayOpenKey, useMapIntro } from "../../../lib/mapIntro.ts";
 
 const keyBannerDismissedKey = (userId: string, groupId: string) =>
   `map.keyBannerDismissed.${userId}.${groupId}`;
@@ -90,9 +93,14 @@ const MapScreen = () => {
     combine: (results) => results.map((result) => result.data),
     subscribed: isFocused,
   });
-  const { placeId: focusPlaceId, crashUserId } = useLocalSearchParams<{
+  const {
+    placeId: focusPlaceId,
+    crashUserId,
+    tour,
+  } = useLocalSearchParams<{
     placeId?: string;
     crashUserId?: string;
+    tour?: string;
   }>();
   const router = useRouter();
   const groupPlaces = useQueries({
@@ -167,7 +175,7 @@ const MapScreen = () => {
       });
     });
   }, [dropRemovedDevices, groups, memberDeviceLists]);
-  const peopleTrayKey = `map.peopleTrayOpen.${selfUserId}`;
+  const peopleTrayKey = peopleTrayOpenKey(selfUserId);
   const storedPeopleTrayOpen = useMemo(
     () => storage.getBoolean(peopleTrayKey) ?? false,
     [peopleTrayKey],
@@ -178,6 +186,30 @@ const MapScreen = () => {
   } | null>(null);
   const peopleTrayOpen =
     peopleTrayOverride?.userId === selfUserId ? peopleTrayOverride.open : storedPeopleTrayOpen;
+  const intro = useMapIntro(selfUserId);
+  const [touring, setTouring] = useState(false);
+  const [inviteGroupId, setInviteGroupId] = useState<string | null>(null);
+  const inviteGroupRole = groups
+    ?.find((group) => group.id === inviteGroupId)
+    ?.members.find((member) => member.userId === selfUserId)?.role;
+  const startTour = useCallback(() => {
+    finishMapIntro(selfUserId, "tourOffered");
+    setSelectedDeviceId(null);
+    setPeopleTrayOverride({ open: true, userId: selfUserId });
+    setTouring(true);
+  }, [selfUserId]);
+  useEffect(() => {
+    if (!tour || !selfUserId) return;
+    router.setParams({ tour: undefined });
+    startTour();
+  }, [router, selfUserId, startTour, tour]);
+  const [onlyGroup] = groups ?? [];
+  const emptyGroup =
+    groups?.length === 1 &&
+    onlyGroup?.members.length === 1 &&
+    onlyGroup.members[0]?.role !== "MEMBER"
+      ? { name: onlyGroup.name, onInvite: () => setInviteGroupId(onlyGroup.id) }
+      : null;
   const [appActive, setAppActive] = useState(() => AppState.currentState === "active");
   const [now, setNow] = useState(() => Date.now());
   const selfDeviceLocation = useSelfDeviceLocation(selfUserId.length > 0);
@@ -418,6 +450,11 @@ const MapScreen = () => {
             (item) => item.deviceId === device.deviceId && item.userId === device.userId,
           ),
         }))}
+        emptyGroup={emptyGroup}
+        onEndTour={touring && isFocused ? () => setTouring(false) : undefined}
+        onUpdateNowTipSeen={
+          intro?.updateNowTip ? () => finishMapIntro(selfUserId, "updateNowTip") : undefined
+        }
         focusCrashUserId={crashUserId ?? null}
         onFocusCrashHandled={clearFocusCrash}
         focusPlaceId={focusPlaceId ?? null}
@@ -571,7 +608,35 @@ const MapScreen = () => {
             </View>
           </View>
         )}
+        {touring || !intro ? null : intro.tourOffered ? (
+          <TourOfferCard onStart={startTour} userId={selfUserId} />
+        ) : intro.checklistOpen ? (
+          <SetupChecklistCard
+            groups={groups}
+            hasPlace={
+              groupPlaces.some((places) => places && places.length > 0)
+                ? true
+                : groupPlaces.some((places) => places === undefined)
+                  ? undefined
+                  : false
+            }
+            onInvite={setInviteGroupId}
+            subscribed={isFocused}
+            userId={selfUserId}
+          />
+        ) : null}
       </ScrollView>
+      {inviteGroupId ? (
+        <InviteMemberToGroupDialog
+          open
+          setOpen={(open) => {
+            if (!open) setInviteGroupId(null);
+          }}
+          groupId={inviteGroupId}
+          canInviteAdmins={inviteGroupRole === "OWNER"}
+          initialTab="link"
+        />
+      ) : null}
     </View>
   );
 };

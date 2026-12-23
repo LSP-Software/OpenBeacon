@@ -103,12 +103,14 @@ export const OnboardingScreen = ({
   title: string;
   description: string;
   children?: React.ReactNode;
-  primary: {
-    label: string;
-    onPress: () => void;
-    loading?: boolean | undefined;
-    disabled?: boolean | undefined;
-  };
+  primary?:
+    | {
+        label: string;
+        onPress: () => void;
+        loading?: boolean | undefined;
+        disabled?: boolean | undefined;
+      }
+    | undefined;
   secondary?: { label: string; onPress: () => void; disabled?: boolean | undefined } | undefined;
 }) => (
   <SafeAreaView className="flex-1 bg-background">
@@ -131,14 +133,16 @@ export const OnboardingScreen = ({
       {children}
     </ScrollView>
     <View className="gap-2 px-5 pb-6 pt-2">
-      <Button
-        accessibilityLabel={primary.label}
-        onPress={primary.onPress}
-        loading={primary.loading ?? false}
-        disabled={primary.disabled ?? false}
-      >
-        <Text>{primary.label}</Text>
-      </Button>
+      {primary && (
+        <Button
+          accessibilityLabel={primary.label}
+          onPress={primary.onPress}
+          loading={primary.loading ?? false}
+          disabled={primary.disabled ?? false}
+        >
+          <Text>{primary.label}</Text>
+        </Button>
+      )}
       {secondary && (
         <Button
           variant="ghost"

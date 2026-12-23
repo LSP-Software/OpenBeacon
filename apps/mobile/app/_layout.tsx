@@ -65,6 +65,7 @@ const RootLayout = () => {
                       <Stack.Screen name="place-alerts" />
                       <Stack.Screen name="timeline" />
                       <Stack.Screen name="setup/name" />
+                      <Stack.Screen name="onboarding/profile" />
                       <Stack.Screen name="onboarding/notifications" />
                       <Stack.Screen name="onboarding/location" />
                       <Stack.Screen name="onboarding/background" />
@@ -72,6 +73,7 @@ const RootLayout = () => {
                       <Stack.Screen name="onboarding/history" />
                       <Stack.Screen name="onboarding/recovery" />
                       <Stack.Screen name="onboarding/app-lock" />
+                      <Stack.Screen name="onboarding/group" />
                       <Stack.Screen name="onboarding/done" />
                       <Stack.Screen name="setup/remove-devices" />
                       <Stack.Screen name="account/about" />
