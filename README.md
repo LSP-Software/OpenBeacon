@@ -6,8 +6,8 @@
 
   <h1>OpenBeacon</h1>
 
-  <p><strong>Privacy-first family location sharing app for Android.</strong><br>
-  Open source, end-to-end encrypted and self-hostable.</p>
+  <p><strong>A private family location sharing app for Android.</strong><br>
+  Locations are end-to-end encrypted on your phone, and it's open source and self-hostable.</p>
 
   <p>
     <a href="https://openbeacon.net">Website</a> ·
