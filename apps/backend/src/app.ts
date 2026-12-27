@@ -4,6 +4,7 @@ import {
   minClientApiCompatibilityLevelHeader,
 } from "@openbeacon/shared";
 import { Hono } from "hono";
+import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import { env } from "./env.ts";
 import { apiCompatibility } from "./helpers/apiCompatibility.ts";
@@ -14,17 +15,33 @@ import type { AppEnv } from "./types/AppEnv.ts";
 
 export const app = new Hono<AppEnv>();
 
+const feedbackPath = "/api/trpc/feedback.submit";
+
+if (!env.SELF_HOSTED) {
+  app.use(
+    feedbackPath,
+    cors({
+      origin: "*",
+      allowMethods: ["POST"],
+      allowHeaders: ["content-type", apiCompatibilityLevelHeader],
+      maxAge: 7200,
+    }),
+  );
+}
 if (env.VIEWER_ORIGIN) {
   app.use(
     "*",
-    cors({
-      origin: env.VIEWER_ORIGIN,
-      credentials: true,
-      allowMethods: ["GET", "POST"],
-      allowHeaders: ["content-type", deviceIdHeader, apiCompatibilityLevelHeader],
-      exposeHeaders: [apiCompatibilityLevelHeader, minClientApiCompatibilityLevelHeader],
-      maxAge: 7200,
-    }),
+    except(
+      feedbackPath,
+      cors({
+        origin: env.VIEWER_ORIGIN,
+        credentials: true,
+        allowMethods: ["GET", "POST"],
+        allowHeaders: ["content-type", deviceIdHeader, apiCompatibilityLevelHeader],
+        exposeHeaders: [apiCompatibilityLevelHeader, minClientApiCompatibilityLevelHeader],
+        maxAge: 7200,
+      }),
+    ),
   );
 }
 app.route("/", healthRouter);

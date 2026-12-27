@@ -71,6 +71,7 @@ describe("feedback", () => {
       maplibreVersion: " 10.4.2 ",
       mapVersion: " 2026-11-01 (b) ",
       serverVersion: " 0.1.1 ",
+      source: "WEB_VIEWER",
     });
     await caller.feedback.submit({ message: "follow up", email: "user@example.com" });
 
@@ -85,6 +86,7 @@ describe("feedback", () => {
             maplibreVersion: "10.4.2",
             mapVersion: "2026-11-01 (b)",
             serverVersion: "0.1.1",
+            source: "WEB_VIEWER",
           },
           select: { id: true },
         },
@@ -99,6 +101,7 @@ describe("feedback", () => {
             maplibreVersion: null,
             mapVersion: null,
             serverVersion: null,
+            source: null,
           },
           select: { id: true },
         },
@@ -126,6 +129,7 @@ describe("feedback", () => {
             maplibreVersion: null,
             mapVersion: null,
             serverVersion: null,
+            source: null,
           },
           select: { id: true },
         },
@@ -195,7 +199,11 @@ describe("feedback", () => {
     const create = mock(async () => ({ id: "feedback-1" }));
     const caller = createCaller({ create, session: null, feedbackWebhookUrl: webhookUrl });
 
-    await caller.feedback.submit({ message: "secret @everyone", email: "user@example.com" });
+    await caller.feedback.submit({
+      message: "secret @everyone",
+      email: "user@example.com",
+      source: "WEB_VIEWER",
+    });
     await logs.written;
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -204,7 +212,7 @@ describe("feedback", () => {
     expect(init?.redirect).toBe("error");
     const body = String(init?.body);
     expect(JSON.parse(body)).toEqual({
-      content: "New feedback `feedback-1` (contact email included)",
+      content: "New web viewer feedback `feedback-1` (contact email included)",
       allowed_mentions: { parse: [] },
     });
     expect(body).not.toContain("secret");

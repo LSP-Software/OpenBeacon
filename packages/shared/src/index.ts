@@ -17,6 +17,7 @@ export {
   minServerApiCompatibilityLevel,
   parseApiCompatibilityLevel,
 } from "./apiCompatibilityLevel.ts";
+export { hostedApiUrl } from "./hostedApiUrl.ts";
 export { deviceIdHeader } from "./deviceIdHeader.ts";
 export { signInCodeHeader, signInTokenHeader } from "./signInHeaders.ts";
 export { devicePendingCause, deviceRemovedCause, deviceUnverifiedCause } from "./deviceRemoved.ts";

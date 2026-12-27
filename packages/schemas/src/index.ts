@@ -1,4 +1,4 @@
-export { DeviceIcon, GroupRole, HistoryShare, NotificationType } from "./enums.ts";
+export { DeviceIcon, FeedbackSource, GroupRole, HistoryShare, NotificationType } from "./enums.ts";
 import {
   isLocalDevelopmentHost,
   optionalEnvString,

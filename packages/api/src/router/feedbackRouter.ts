@@ -1,4 +1,4 @@
-import { submitFeedbackSchema } from "@openbeacon/schemas";
+import { FeedbackSource, submitFeedbackSchema } from "@openbeacon/schemas";
 import { tryCatch } from "@openbeacon/shared";
 import { TRPCError } from "@trpc/server";
 import type { TRPCRouterRecord } from "@trpc/server";
@@ -19,19 +19,26 @@ export const feedbackRouter = {
           maplibreVersion: input.maplibreVersion ?? null,
           mapVersion: input.mapVersion ?? null,
           serverVersion: input.serverVersion ?? null,
+          source: input.source ?? null,
         },
         select: { id: true },
       });
       const webhookUrl = ctx.feedbackWebhookUrl;
       if (!webhookUrl) return;
 
+      const kind =
+        input.source === FeedbackSource.WEB_VIEWER
+          ? "web viewer feedback"
+          : input.source === FeedbackSource.APP
+            ? "app feedback"
+            : "feedback";
       void (async () => {
         const alert = await tryCatch(
           fetch(webhookUrl, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              content: `New feedback \`${feedback.id}\` (${input.email ? "contact email included" : "no contact email"})`,
+              content: `New ${kind} \`${feedback.id}\` (${input.email ? "contact email included" : "no contact email"})`,
               allowed_mentions: { parse: [] },
             }),
             redirect: "error",
