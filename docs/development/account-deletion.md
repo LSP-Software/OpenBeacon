@@ -28,7 +28,7 @@ Recovery and history rows are removed with the `User` row (`packages/database/pr
 
 History private keys also stay in SecureStore on the user's phones after deletion, for the same reason as device private keys. With the escrows and History wraps deleted, a retained History key only unlocks a History wrap copied before deletion, such as from a backup. That's the same limit as a retained device key.
 
-Review deployment-specific logs, caches, backups and external processors separately; database deletion does not erase copies retained by other people. Database constraints require new shared invitations to have an account reference. Feedback is sent anonymously to the hosted API, including by self-hosted users, so it has no account reference. Deleting a hosted account removes feedback carrying the account email. Deleting a self-hosted account does not remove feedback held by the hosted API; those users must ask through the in-app Contact Us form. Feedback sent without an email cannot be attributed, so it cannot be removed on request.
+Review deployment-specific logs, caches, backups and external processors separately; database deletion does not erase copies retained by other people. Database constraints require new shared invitations to have an account reference. Feedback is sent anonymously to the hosted API, including by self-hosted users, so it has no account reference. Deleting a hosted account removes feedback carrying the account email. Deleting a self-hosted account does not remove feedback held by the hosted API; those users must ask through the in-app Contact Us form or the Web viewer's feedback form. Feedback sent without an email cannot be attributed, so it cannot be removed on request.
 
 ## Operations
 

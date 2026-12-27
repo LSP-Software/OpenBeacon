@@ -26,6 +26,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("feedback with Po
       maplibreVersion: " 10.4.2 ",
       mapVersion: " 2026-11-01 (b) ",
       serverVersion: "0.1.1",
+      source: "WEB_VIEWER",
     });
     await caller.feedback.submit({
       message: `${prefix}-contact`,
@@ -40,6 +41,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("feedback with Po
       maplibreVersion: "10.4.2",
       mapVersion: "2026-11-01 (b)",
       serverVersion: "0.1.1",
+      source: "WEB_VIEWER",
     });
     expect(records.find((record) => record.message === `${prefix}-contact`)).toMatchObject({
       email: `${prefix}@example.test`,
@@ -48,6 +50,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("feedback with Po
       maplibreVersion: null,
       mapVersion: null,
       serverVersion: null,
+      source: null,
     });
   });
 });

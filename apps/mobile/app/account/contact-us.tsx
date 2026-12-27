@@ -1,4 +1,4 @@
-import { FEEDBACK_MESSAGE_MAX_LENGTH } from "@openbeacon/schemas";
+import { FEEDBACK_MESSAGE_MAX_LENGTH, FeedbackSource } from "@openbeacon/schemas";
 import { tryCatch } from "@openbeacon/shared";
 import { useQuery } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
@@ -13,7 +13,6 @@ import { useMapVersion } from "../../hooks/useMapVersion.ts";
 import { appVersion, maplibreVersion } from "../../lib/versions.ts";
 import { feedbackClient, trpc } from "../../lib/api.ts";
 import { authClient } from "../../lib/auth-client.ts";
-import { hasCustomServerUrl } from "../../lib/currentServer.ts";
 
 const ContactUsScreen = () => {
   const [message, setMessage] = useState("");
@@ -23,7 +22,6 @@ const ContactUsScreen = () => {
   const { data: session } = authClient.useSession();
   const serverVersion = useQuery(trpc.account.version.queryOptions());
   const mapVersion = useMapVersion();
-  const selfHosted = hasCustomServerUrl();
   const canSubmit = message.trim() !== "" && !submitting && (!includeEmail || !!session);
 
   const submit = async () => {
@@ -38,6 +36,7 @@ const ContactUsScreen = () => {
         maplibreVersion,
         mapVersion: mapVersion?.summary,
         serverVersion: serverVersion.data,
+        source: FeedbackSource.APP,
         androidVersion: Platform.OS === "android" ? Platform.constants.Release : undefined,
       }),
     );
@@ -64,22 +63,7 @@ const ContactUsScreen = () => {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
-        <Text className="font-semibold text-foreground">
-          Your feedback is sent directly to the developers of OpenBeacon
-          {selfHosted ? ", rather than to the operator of your self-hosted server." : "."}
-        </Text>
-        <Text className="text-tertiary">
-          Feedback is not linked to your account. Please do not include personal information unless
-          you want to share it. Your app, MapLibre React Native, server
-          {Platform.OS === "android" ? ", and Android" : ""} versions are included with your
-          feedback.
-        </Text>
-        {selfHosted && (
-          <Text className="text-tertiary">
-            Deleting your account on your self-hosted server does not remove feedback you have sent
-            to OpenBeacon. To have it removed, contact us using this form with the same email.
-          </Text>
-        )}
+        <Text className="text-foreground">This goes to the OpenBeacon developers.</Text>
         <View className="gap-2">
           <TextInput
             accessibilityLabel="Feedback"

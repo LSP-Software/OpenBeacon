@@ -14,6 +14,7 @@ import {
 } from "@openbeacon/client-core/timelineClock.ts";
 import { formatDistance, liveSpeedLabel, movingSpeedLabel } from "@openbeacon/client-core/units.ts";
 import { describeBattery } from "@openbeacon/client-core/battery.ts";
+import { Link, useLocation } from "@tanstack/react-router";
 import {
   LngLatBounds,
   Map as MapLibreMap,
@@ -37,6 +38,7 @@ import {
   CloseIcon,
   FitIcon,
   LayersIcon,
+  MessageIcon,
   MinusIcon,
   PlusIcon,
   TriangleAlertIcon,
@@ -812,6 +814,7 @@ export const MapControls = ({
   pins: readonly { latitude: number; longitude: number }[];
 }) => {
   const settings = useSettings();
+  const feedbackOpen = useLocation().pathname === "/feedback";
 
   useEffect(() => {
     if (!map) return;
@@ -871,6 +874,14 @@ export const MapControls = ({
           <MinusIcon />
         </button>
       </div>
+      <Link
+        to={feedbackOpen ? "/" : "/feedback"}
+        aria-label="Send feedback"
+        aria-current={feedbackOpen ? "page" : undefined}
+        className={`${buttonClass} rounded-lg shadow-lift ${feedbackOpen ? "bg-container" : "bg-card"}`}
+      >
+        <MessageIcon />
+      </Link>
     </div>
   );
 };

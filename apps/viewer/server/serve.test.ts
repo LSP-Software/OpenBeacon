@@ -104,7 +104,7 @@ describe("web viewer server", () => {
     expect(await own.json()).toEqual({ server: "https://beacon.example.com", selfHosted: true });
   });
 
-  test("lets the page connect only to itself, the server and its storage", async () => {
+  test("lets the page connect only to itself, the server, its storage and the hosted service for feedback", async () => {
     const response = await get(hosted, "/");
     const policy = directives(response);
     expect(policy.get("connect-src")).toEqual([
@@ -124,6 +124,7 @@ describe("web viewer server", () => {
     expect(directives(await get(selfHosted, "/")).get("connect-src")).toEqual([
       "'self'",
       "https://beacon.example.com",
+      "https://api.openbeacon.net",
     ]);
   });
 

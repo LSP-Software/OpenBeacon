@@ -11,6 +11,13 @@ export const DeviceIcon = {
 
 export type DeviceIcon = (typeof DeviceIcon)[keyof typeof DeviceIcon];
 
+export const FeedbackSource = {
+  APP: "APP",
+  WEB_VIEWER: "WEB_VIEWER",
+} as const;
+
+export type FeedbackSource = (typeof FeedbackSource)[keyof typeof FeedbackSource];
+
 export const GroupRole = {
   OWNER: "OWNER",
   ADMIN: "ADMIN",

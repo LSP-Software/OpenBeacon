@@ -39,7 +39,7 @@ const subscribeToWidth = (listener: () => void) => {
 export const AppFrame = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const settingsOpen = pathname === "/settings";
+  const settingsOpen = pathname.startsWith("/settings");
   const settings = useSettings();
   const phone = useSyncExternalStore(subscribeToWidth, () => matchMedia(phoneQuery).matches);
   const data = useMapData();
@@ -54,7 +54,7 @@ export const AppFrame = () => {
     [data.groups, data.places],
   );
   const clock = useDayClock(data.now);
-  const folded = pathname !== "/" || (settings.boardFolded ?? phone);
+  const folded = (pathname !== "/" && pathname !== "/feedback") || (settings.boardFolded ?? phone);
   const board = useDayRows({
     day: clock.day,
     groups: data.shownGroups,

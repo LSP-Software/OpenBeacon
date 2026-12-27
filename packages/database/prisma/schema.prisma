@@ -787,6 +787,11 @@ enum GroupRole {
   MEMBER
 }
 
+enum FeedbackSource {
+  APP
+  WEB_VIEWER
+}
+
 model Feedback {
   id        String   @id @default(uuid(7))
   message   String
@@ -796,6 +801,7 @@ model Feedback {
   maplibreVersion String?
   mapVersion String?
   serverVersion String?
+  source    FeedbackSource?
   createdAt DateTime @default(now())
 }
 

@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { hostedApiUrl } from "@openbeacon/shared";
 import { z } from "zod";
 import { contentSecurityPolicy } from "../src/contentSecurityPolicy.ts";
 
@@ -51,10 +52,10 @@ export const createViewerHandler = async ({
   if (index) files.set("/", index);
 
   const server = settings.OPENBEACON_SERVER_URL;
-  const selfHosted = server !== "https://api.openbeacon.net";
+  const selfHosted = server !== hostedApiUrl;
   const config = JSON.stringify({ server, selfHosted });
   const securityHeaders = {
-    "Content-Security-Policy": `${contentSecurityPolicy([server, ...settings.OPENBEACON_STORAGE_ORIGINS])}; frame-ancestors 'none'`,
+    "Content-Security-Policy": `${contentSecurityPolicy([...new Set([server, hostedApiUrl, ...settings.OPENBEACON_STORAGE_ORIGINS])])}; frame-ancestors 'none'`,
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",

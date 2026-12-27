@@ -1,7 +1,7 @@
+import { hostedApiUrl } from "@openbeacon/shared";
 import { storage } from "./storage.ts";
 
 const SERVER_URL_KEY = "custom_server_url";
-const hostedApiUrl = "https://api.openbeacon.net";
 
 export const normaliseServerUrl = (
   input: string,

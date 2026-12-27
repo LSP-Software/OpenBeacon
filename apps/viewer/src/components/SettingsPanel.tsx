@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { describeExpiryTime } from "../relink.ts";
 import { type ViewerSettings, updateSettings, useSettings } from "../settings.ts";
@@ -95,14 +96,19 @@ export const SettingsPanel = () => {
             Sign out
           </button>
         </div>
-        <a
-          href="licences.txt"
-          target="_blank"
-          rel="noreferrer"
-          className="mt-4 inline-block text-secondary-text underline underline-offset-3"
-        >
-          Licences
-        </a>
+        <div className="mt-4 flex gap-5 border-t border-border pt-3">
+          <Link to="/settings/feedback" className="font-semibold underline underline-offset-3">
+            Send feedback
+          </Link>
+          <a
+            href="licences.txt"
+            target="_blank"
+            rel="noreferrer"
+            className="text-secondary-text underline underline-offset-3"
+          >
+            Licences
+          </a>
+        </div>
       </div>
     </Panel>
   );
