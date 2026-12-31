@@ -179,7 +179,12 @@ export const createPushSender = ({
         id: { in: rowIds },
         senderDevice: { revokedAt: null, activatedAt: { not: null } },
       },
-      select: { groupId: true, senderUserId: true, receivedAt: true },
+      select: {
+        groupId: true,
+        senderUserId: true,
+        receivedAt: true,
+        epoch: { select: { epochNumber: true } },
+      },
     });
     const recipients = new Set<string>();
     for (const alert of alerts) {
@@ -188,6 +193,7 @@ export const createPushSender = ({
           groupId: alert.groupId,
           userId: { not: alert.senderUserId },
           createdAt: { lte: alert.receivedAt },
+          joinedEpochNumber: { lte: alert.epoch.epochNumber },
         },
         select: { userId: true },
       });
