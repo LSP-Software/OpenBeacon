@@ -204,14 +204,23 @@ export const sendQueuedCrashAlerts = async ({
   const trackingModule = await loadTrackingModule();
   if (!trackingModule) return;
   await sendWaitingCrashAlerts({ deviceId, round, trackingModule });
-  const heldOks = (await tryCatch(trackingModule.listHeldCrashOks())).data ?? [];
+  const heldOks = ((await tryCatch(trackingModule.listHeldCrashOks())).data ?? []).filter(
+    ({ senderDeviceId }) => senderDeviceId === deviceId,
+  );
+  // Together, so a slow server holds up the uploads after this for one request's time limit at most.
+  const stored = new Map(
+    await Promise.all(
+      [...new Set(heldOks.map(({ groupId }) => groupId))].map(async (groupId) => {
+        const group = await tryCatch(
+          trpcClient.crashAlerts.group.query({ groupId }, accountRequest(round)),
+        );
+        return [groupId, group.data?.alerts ?? []] as const;
+      }),
+    ),
+  );
   let released = false;
-  for (const { alertId, groupId, senderDeviceId } of heldOks) {
-    if (senderDeviceId !== deviceId) continue;
-    const stored = await tryCatch(
-      trpcClient.crashAlerts.group.query({ groupId }, accountRequest(round)),
-    );
-    const crash = stored.data?.alerts.find(({ messageId }) => messageId === alertId);
+  for (const { alertId, groupId } of heldOks) {
+    const crash = stored.get(groupId)?.find(({ messageId }) => messageId === alertId);
     if (!crash) continue;
     await trackingModule.markCrashAlertsSent(
       [{ groupId, messageId: alertId }],

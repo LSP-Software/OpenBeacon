@@ -19,6 +19,7 @@ let storedCrashes: { messageId: string; receivedAt: Date }[] = [];
 const groupReads: string[] = [];
 const steps: string[] = [];
 let sendFails = false;
+let readGroup = async () => {};
 const marked: { groupId: string; messageId: string }[][] = [];
 const sends: { groupId: string; messageId: string }[][] = [];
 
@@ -45,6 +46,7 @@ mock.module("./api.ts", () => ({
         query: async ({ groupId }: { groupId: string }) => {
           groupReads.push(groupId);
           steps.push(`read ${groupId}`);
+          await readGroup();
           return { alerts: storedCrashes };
         },
       },
@@ -178,6 +180,7 @@ beforeEach(() => {
   groupReads.length = 0;
   steps.length = 0;
   sendFails = false;
+  readGroup = async () => {};
   marked.length = 0;
   sends.length = 0;
 });
@@ -228,6 +231,26 @@ describe("sending queued Crash alerts", () => {
     storedCrashes = [{ messageId: "crash", receivedAt: new Date("2026-11-29T12:00:00.000Z") }];
     await sendQueuedCrashAlerts({ deviceId: "device-1", round: startAccountRound("viewer") });
     expect(steps).toEqual(["send new-crash", "read family", "send ok-crash"]);
+  });
+
+  test("held I'm OKs are checked with one read per group, all at once", async () => {
+    let waiting = 0;
+    let mostWaiting = 0;
+    readGroup = async () => {
+      waiting += 1;
+      mostWaiting = Math.max(mostWaiting, waiting);
+      await Bun.sleep(5);
+      waiting -= 1;
+    };
+    heldOks = [
+      { alertId: "first", groupId: "family", senderDeviceId: "device-1" },
+      { alertId: "second", groupId: "family", senderDeviceId: "device-1" },
+      { alertId: "first", groupId: "friends", senderDeviceId: "device-1" },
+      { alertId: "other", groupId: "work", senderDeviceId: "device-2" },
+    ];
+    await sendQueuedCrashAlerts({ deviceId: "device-1", round: startAccountRound("viewer") });
+    expect(groupReads).toEqual(["family", "friends"]);
+    expect(mostWaiting).toBe(2);
   });
 
   test("a failed send doesn't stop a held I'm OK being released for the next run", async () => {
