@@ -52,6 +52,10 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     shared.manager.authorizationStatus
   }
 
+  static func hasPreciseAccuracy() -> Bool {
+    shared.manager.accuracyAuthorization == .fullAccuracy
+  }
+
   func start(intervalMs: Int64?, generation: Int64?, resumingSharing: Bool = false) {
     let allowed: Bool = TrackingRuntime.locked {
       if let generation {
@@ -223,8 +227,12 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
   }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    if waitingForLocationServices, TrackingRuntime.shouldRestoreCapture() {
-      start(intervalMs: nil, generation: nil)
+    if waitingForLocationServices {
+      if TrackingRuntime.shouldRestoreCapture() {
+        start(intervalMs: nil, generation: nil)
+      } else {
+        TrackingRuntime.showLostLocationNotice()
+      }
       return
     }
     guard TrackingRuntime.locked({ TrackingRuntime.isCaptureRunning }), !TrackingRuntime.hasLocationPermission() else { return }

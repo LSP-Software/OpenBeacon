@@ -969,6 +969,16 @@ class TrackingCaptureServiceTest {
   }
 
   @Test
+  fun changingCrashAlertsWhileLocationIsOffAsksTheServiceToUpdateTheNotice() {
+    startSharing()
+    while (shadowOf(application).nextStartedService != null) Unit
+    TrackingRuntime.setCrashAlerts(application, false)
+
+    assertEquals(TrackingCaptureService::class.java.name, shadowOf(application).nextStartedService?.component?.className)
+    TrackingRuntime.setCrashAlerts(application, true)
+  }
+
+  @Test
   fun startingToShareWithLocationAlreadyOffTellsTheOwner() {
     switchLocation(on = false)
     startSharing()

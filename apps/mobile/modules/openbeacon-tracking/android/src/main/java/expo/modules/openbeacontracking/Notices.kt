@@ -174,14 +174,18 @@ object Notices {
     if (!areEnabled(context)) return false
     val alerted = context.getSharedPreferences("openbeacon_notices", Context.MODE_PRIVATE)
     val showOnce = notice.slot in shownOnce
-    if (showOnce && alerted.getBoolean(notice.slot.key, false)) return true
+    val shownBefore = showOnce && alerted.getBoolean(notice.slot.key, false)
     val now = System.currentTimeMillis()
     val alertedAtKey = "${notice.slot.key}.alertedAt"
-    val quiet = notice.slot == NoticeSlot.LOCATION_SERVICES && now - alerted.getLong(alertedAtKey, 0L) in 0 until QUIET_MILLIS
+    val quiet = shownBefore || notice.slot == NoticeSlot.LOCATION_SERVICES && now - alerted.getLong(alertedAtKey, 0L) in 0 until QUIET_MILLIS
     val manager = NotificationManagerCompat.from(context)
-    createSharingChannel(context)
     val id = notice.slot.id
     val body = context.getString(notice.body)
+    if (shownBefore) {
+      val showing = manager.activeNotifications.firstOrNull { it.id == id } ?: return true
+      if (showing.notification.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString() == body) return true
+    }
+    createSharingChannel(context)
     val intent =
       notice.link?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)).setPackage(context.packageName) }
         ?: context.packageManager.getLaunchIntentForPackage(context.packageName)

@@ -599,7 +599,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Location history
     await prisma.deletedDrive.createMany({
       data: [
         { userId, driveId: "forgotten", deletedHour: nowHour - DELETED_DRIVE_KEEP_HOURS - 1 },
-        { userId, driveId: "remembered", deletedHour: nowHour - DELETED_DRIVE_KEEP_HOURS + 1 },
+        { userId, driveId: "remembered", deletedHour: nowHour - 14 * 24 - 2 },
       ],
     });
     await createLocationHistoryCleanup()();

@@ -298,7 +298,7 @@ enum TrackingRuntime {
 
   static func hasLocationPermission() -> Bool {
     let status = LocationCapture.authorizationStatus()
-    return status == .authorizedAlways || status == .authorizedWhenInUse
+    return (status == .authorizedAlways || status == .authorizedWhenInUse) && LocationCapture.hasPreciseAccuracy()
   }
 
   static func hasBackgroundLocationPermission() -> Bool {
@@ -342,8 +342,14 @@ enum TrackingRuntime {
     DispatchQueue.global(qos: .userInitiated).async {
       let servicesOn = CLLocationManager.locationServicesEnabled()
       DispatchQueue.main.async {
-        guard hasLostLocationPermission() else { return }
+        guard hasLostLocationPermission() else {
+          if shouldRestoreCapture(), !locked({ isCaptureRunning }) {
+            LocationCapture.shared.start(intervalMs: nil, generation: nil)
+          }
+          return
+        }
         if servicesOn {
+          Notices.dismiss(.locationServices)
           _ = Notices.show(.locationPermission)
           return
         }

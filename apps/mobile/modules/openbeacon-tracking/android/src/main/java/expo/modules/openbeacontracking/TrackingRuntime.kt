@@ -196,6 +196,7 @@ object TrackingRuntime {
   ) {
     check(context.getSharedPreferences("openbeacon_tracking_capture", Context.MODE_PRIVATE).edit().putBoolean("crashAlerts", on).commit())
     if (!on) stopCrashWatch(context)
+    TrackingCaptureService.showNoticeNow(context)
   }
 
   fun crashAlertOutbox(context: Context): CrashAlertOutbox =

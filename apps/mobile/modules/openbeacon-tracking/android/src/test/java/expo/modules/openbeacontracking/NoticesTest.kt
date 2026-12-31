@@ -144,6 +144,18 @@ class NoticesTest {
     assertFalse(isSilent())
   }
 
+  @Test
+  fun aShowingLocationOffNoticeChangesItsWordingQuietlyButASwipedOneStaysAway() {
+    Notices.show(application, Notice.LOCATION_SERVICES)
+    Notices.show(application, Notice.LOCATION_SERVICES_CRASH_ALERTS)
+    assertEquals(listOf(application.getString(R.string.openbeacon_notice_location_services_crash_alerts_body)), texts())
+    assertTrue(isSilent())
+
+    manager.cancelAll()
+    Notices.show(application, Notice.LOCATION_SERVICES)
+    assertTrue(texts().isEmpty())
+  }
+
   private fun isSilent() = shadowOf(manager).allNotifications.single().group == NotificationCompat.GROUP_KEY_SILENT
 
   @Test

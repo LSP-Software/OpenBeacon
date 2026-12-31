@@ -485,10 +485,11 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
       MAX_DELETED_DRIVES_PER_USER,
     );
     expect(
-      await prisma.deletedDrive.count({
+      await prisma.deletedDrive.findMany({
         where: { userId: outsiderId, driveId: { in: [driveId, "old-00000"] } },
+        select: { driveId: true },
       }),
-    ).toBe(1);
+    ).toEqual([{ driveId }]);
   });
 
   test("a passenger mark replaces every copy under the same Epoch and Drive ID", async () => {

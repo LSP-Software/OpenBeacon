@@ -17,7 +17,7 @@ import { ReasonError } from "./reasonError.ts";
 export const DRIVES_PER_DEVICE_GROUP_DAY = 50;
 const HOUR_MS = 3_600_000;
 const HISTORY_RETENTION_HOURS = HISTORY_RETENTION_MS / HOUR_MS;
-export const DELETED_DRIVE_KEEP_HOURS = HISTORY_RETENTION_HOURS + 1;
+export const DELETED_DRIVE_KEEP_HOURS = HISTORY_RETENTION_HOURS + 2;
 export const MAX_DELETED_DRIVES_PER_USER = 10_000;
 
 export const uploadDriveCopies = async ({
