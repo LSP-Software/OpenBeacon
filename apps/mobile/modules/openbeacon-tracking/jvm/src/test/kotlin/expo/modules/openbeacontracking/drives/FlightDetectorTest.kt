@@ -109,4 +109,17 @@ class FlightDetectorTest {
     assertFalse(detector.onFix(fix(1_000L, 0.0, 10.0, 0.0)).flying)
     assertEquals(600_000L, detector.state.last?.timeMillis)
   }
+
+  @Test
+  fun aClockSetBackDoesNotLeaveThePhoneFlying() {
+    val detector = FlightDetector()
+    var longitude = 0.0
+    for (minute in 121L..125L) {
+      longitude += 0.13
+      detector.onFix(fix(minute * 60_000L, 0.0, longitude, 240.0))
+    }
+
+    assertFalse(detector.onFix(fix(60 * 60_000L, 0.0, longitude, 0.0)).flying)
+    assertFalse(detector.isFlying(61 * 60_000L))
+  }
 }

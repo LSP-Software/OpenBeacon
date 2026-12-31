@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.json.JSONObject
 
@@ -125,5 +126,25 @@ class DriveDetectorTest {
         check(case, run(case, replayAt = at))
       }
     }
+  }
+
+  @Test
+  fun aClockSetBackEndsTheDriveAndRecordsTheRest() {
+    val detector = DriveDetector()
+    var longitude = 0.0
+    val drive = { from: Long, seconds: Long, speed: Double ->
+      (1..seconds / 10).mapNotNull { step ->
+        longitude += speed * 10 / 111_320.0
+        detector.onFix(DriveFix((from + step * 10) * 1_000, 0.0, longitude, speed, 5.0, false)).finished
+      }
+    }
+
+    assertEquals(0, drive(7_200, 600, 15.0).size)
+    val beforeChange = drive(3_600, 600, 15.0)
+    val afterChange = drive(4_200, 600, 0.0)
+
+    assertEquals(listOf(7_210_000L), beforeChange.map { it.start.timeMillis })
+    assertEquals(listOf(3_610_000L), afterChange.map { it.start.timeMillis })
+    assertFalse(detector.recording)
   }
 }

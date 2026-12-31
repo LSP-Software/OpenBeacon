@@ -65,8 +65,14 @@ class DriveDetector {
     get() = previous?.takeIf { it != stretch.lastOrNull() && !it.rough }?.let { stretch + it } ?: stretch.toList()
 
   fun onFix(fix: DriveFix, replay: Boolean = false): DriveStep {
+    val clockSetBack = previous?.let { it.timeMillis - fix.timeMillis > CLOCK_SET_BACK_MILLIS } == true
     val finished =
-      if (recording && fix.timeMillis - lastDrivingMillis >= END_AFTER_MILLIS) finish() else null
+      if (recording && (clockSetBack || fix.timeMillis - lastDrivingMillis >= END_AFTER_MILLIS)) finish() else null
+    if (clockSetBack) {
+      reset()
+      previous = null
+      beforePrevious = null
+    }
     if (candidate?.let { fix.timeMillis - it.atMillis >= CANDIDATE_TIMEOUT_MILLIS } == true) candidate = null
     val accuracy = fix.accuracy
     if (accuracy == null || accuracy > MAX_ROUGH_ACCURACY_METERS || !fix.latitude.isFinite() || !fix.longitude.isFinite()) {
@@ -243,6 +249,7 @@ class DriveDetector {
     const val MAX_ACCURACY_METERS = 20.0
     const val MAX_ROUGH_ACCURACY_METERS = 100.0
     const val BACK_DATE_LIMIT_MILLIS = 600_000L
+    const val CLOCK_SET_BACK_MILLIS = 600_000L
     private const val MAX_DERIVED_SPEED_GAP_SECONDS = 60.0
     private const val EARTH_RADIUS_METERS = 6_371_008.8
   }

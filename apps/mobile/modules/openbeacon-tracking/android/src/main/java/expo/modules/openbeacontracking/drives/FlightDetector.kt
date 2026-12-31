@@ -49,6 +49,7 @@ class FlightDetector(
   }
 
   fun onFix(fix: DriveFix): FlightStep {
+    if (state.last?.let { it.timeMillis - fix.timeMillis > DriveDetector.CLOCK_SET_BACK_MILLIS } == true) state = FlightState()
     val accuracy = fix.accuracy
     val last = state.last
     if (

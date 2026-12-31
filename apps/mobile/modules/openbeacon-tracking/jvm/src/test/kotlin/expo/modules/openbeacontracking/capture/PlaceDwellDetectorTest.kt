@@ -198,4 +198,12 @@ class PlaceDwellDetectorTest {
     val meters = PlaceDwellDetector.distanceMeters(51.5007, -0.1246, 48.8584, 2.2945)
     assertTrue(meters in 340_000.0..342_000.0)
   }
+
+  @Test
+  fun anArrivalAfterTheClockIsSetBackStillFires() {
+    val detector = PlaceDwellDetector()
+    detector.fix(1_000.0, 7_200)
+    assertTrue(detector.fix(0.0, 3_600).isEmpty())
+    assertEquals(listOf(PlaceCrossing(home, arrived = true, occurredAt = 3_600_000)), detector.fix(0.0, 3_720))
+  }
 }

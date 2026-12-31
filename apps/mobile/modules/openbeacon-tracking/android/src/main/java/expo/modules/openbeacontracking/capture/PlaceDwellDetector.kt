@@ -1,5 +1,6 @@
 package expo.modules.openbeacontracking.capture
 
+import expo.modules.openbeacontracking.drives.DriveDetector
 import expo.modules.openbeacontracking.places.PlaceGeofence
 import kotlin.math.asin
 import kotlin.math.cos
@@ -37,7 +38,8 @@ class PlaceDwellDetector {
     val crossings = mutableListOf<PlaceCrossing>()
     for (place in places) {
       if (accuracyMeters != null && accuracyMeters > min(MAX_ACCURACY_METERS, 2 * place.radiusMeters)) continue
-      val previous = states[place.placeId]?.takeIf { it.place == place } ?: DwellState(place)
+      val known = states[place.placeId]?.takeIf { it.place == place } ?: DwellState(place)
+      val previous = if (known.lastFixAt > timestampMillis + DriveDetector.CLOCK_SET_BACK_MILLIS) DwellState(place, inside = known.inside) else known
       if (timestampMillis <= previous.lastFixAt) continue
       val distance = distanceMeters(place.latitude, place.longitude, latitude, longitude)
       val observedInside =
