@@ -80,15 +80,17 @@ export const readGroupHistory = async ({
   now: Date;
 }) => {
   const since = new Date(Math.max(now.getTime() - HISTORY_RETENTION_MS, memberSince.getTime()));
-  const eventTypes = categories?.flatMap((category) => categoryEventTypes[category]);
+  const eventTypes =
+    categories?.flatMap((category) => categoryEventTypes[category]) ??
+    Object.values(GroupEventType);
   const includeArrivals = !categories || categories.includes("arrivals");
   const [events, transitions] = await Promise.all([
-    eventTypes?.length === 0
+    eventTypes.length === 0
       ? []
       : db.groupEvent.findMany({
           where: {
             groupId,
-            ...(eventTypes ? { type: { in: eventTypes } } : {}),
+            type: { in: eventTypes },
             createdAt: { gte: since, ...(before ? { lte: before.at } : {}) },
             ...(before
               ? { OR: [{ createdAt: { lt: before.at } }, { id: { lt: before.id } }] }

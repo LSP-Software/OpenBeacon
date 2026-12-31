@@ -1,5 +1,10 @@
 import { groupNoticeSettings, noticeLookbackMs, noticeSettleMs } from "@openbeacon/auth/push.ts";
-import { GroupEventType, type PrismaClient, readDatabaseTime } from "@openbeacon/database";
+import {
+  AccountNoticeType,
+  GroupEventType,
+  type PrismaClient,
+  readDatabaseTime,
+} from "@openbeacon/database";
 import { groupEventSelect, toGroupEventView } from "./groupHistory.ts";
 import { readNotificationSettings } from "./notificationSettings.ts";
 import { decodeAlertsCursor, encodeAlertsCursor } from "./placeTransitions.ts";
@@ -69,6 +74,7 @@ export const readAccountNotices = ({
           where: {
             ...window,
             userId,
+            type: { in: Object.values(AccountNoticeType) },
             AND: [
               { createdAt: { gte: sessionCreatedAt } },
               { OR: [{ excludeDeviceId: null }, { excludeDeviceId: { not: deviceId } }] },

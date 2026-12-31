@@ -32,7 +32,10 @@ export const findAlertRecipient = async (
       },
       email: true,
       id: true,
-      notificationSettings: { select: { type: true, email: true, phone: true } },
+      notificationSettings: {
+        select: { type: true, email: true, phone: true },
+        where: { type: { in: notificationTypeSchema.options } },
+      },
       timezone: true,
     },
     where: { id: userId },
