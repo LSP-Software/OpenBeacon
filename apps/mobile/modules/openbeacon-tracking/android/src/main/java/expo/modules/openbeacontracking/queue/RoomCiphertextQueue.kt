@@ -60,10 +60,11 @@ class RoomCiphertextQueue(
     afterId: Long,
     exceptRole: String?,
   ): List<CiphertextQueueRow> {
-    val before = System.currentTimeMillis() - 120_000L
+    val now = System.currentTimeMillis()
+    val before = now - 120_000L
     database.runInTransaction {
-      dao.deleteSupersededInterrupted(before)
-      dao.recoverInterrupted(before)
+      dao.deleteSupersededInterrupted(before, now)
+      dao.recoverInterrupted(before, now)
     }
     return dao.listByStatus(status, limit.coerceAtLeast(0), owner, afterId, exceptRole).map { it.toRow() }
   }

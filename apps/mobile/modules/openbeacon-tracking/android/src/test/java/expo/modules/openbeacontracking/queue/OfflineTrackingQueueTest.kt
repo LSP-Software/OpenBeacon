@@ -131,6 +131,16 @@ class OfflineTrackingQueueTest {
   }
 
   @Test
+  fun anUploadInterruptedBeforeTheClockWasSetBackIsTriedAgain() {
+    queue.insertAll(listOf(row("interrupted"), row("uploading")))
+    val (interrupted, uploading) = queue.listByStatus(CiphertextQueueRow.STATUS_PENDING, 10)
+    queue.markInFlight(listOf(interrupted.id), System.currentTimeMillis() + 3_600_000)
+    queue.markInFlight(listOf(uploading.id), System.currentTimeMillis())
+
+    assertEquals(listOf("interrupted"), queue.listByStatus(CiphertextQueueRow.STATUS_PENDING, 10).map { it.clientPointId })
+  }
+
+  @Test
   fun replacesPendingStayAndLiveRowsButKeepsOnesBeingUploaded() {
     val owner = "server-a/user-a"
     assertEquals(1, queue.insertAll(listOf(row("stay", owner).copy(role = CiphertextQueueRow.ROLE_STAY, ciphertext = "first"))))
