@@ -38,6 +38,7 @@ class TrackingBootReceiver : BroadcastReceiver() {
       ContextCompat.startForegroundService(context, Intent(context, TrackingCaptureService::class.java))
     } catch (error: Exception) {
       Log.e(TAG, "Failed to restart location capture after ${intent.action}.", error)
+      Notices.show(context, Notice.SHARING_STOPPED)
     }
   }
 

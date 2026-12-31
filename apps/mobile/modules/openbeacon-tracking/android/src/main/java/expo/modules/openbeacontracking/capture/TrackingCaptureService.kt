@@ -258,7 +258,7 @@ class TrackingCaptureService : Service() {
       Log.e(TAG, "Android didn't allow location capture to start in the background.", error)
       stopCapture()
       stopSelf()
-      if (resumingSharing) SharingResumeWorker.showNotice(this)
+      if (resumingSharing) SharingResumeWorker.showNotice(this) else Notices.show(this, Notice.SHARING_STOPPED)
     }
   }
 

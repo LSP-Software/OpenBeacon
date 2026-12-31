@@ -25,6 +25,8 @@
   <string name="openbeacon_notice_signed_out_body">This phone has stopped sharing your location. Sign in again to keep sharing.</string>
   <string name="openbeacon_notice_sharing_resumed_title">Location sharing turned back on</string>
   <string name="openbeacon_notice_sharing_resumed_body">You turned sharing on from another device. Tap to start sharing from this phone.</string>
+  <string name="openbeacon_notice_sharing_stopped_title">Location sharing stopped</string>
+  <string name="openbeacon_notice_sharing_stopped_body">Android closed OpenBeacon in the background. Tap to start it again.</string>
   <string name="openbeacon_notice_sharing_changed_title">Location sharing changed</string>
   <string name="openbeacon_notice_sharing_changed_body">Sharing was changed from another device. Tap to update this phone.</string>
   <string name="openbeacon_place_alerts_channel">Place alerts</string>
