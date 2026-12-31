@@ -5,20 +5,18 @@ const env = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !(name in emailEnvSchema)),
 );
 
-test("requires a PostgreSQL database URL", () => {
-  for (const [databaseUrl, valid] of [
-    ["postgresql://localhost:5432/test", true],
-    ["postgres://localhost/test", true],
-    ["https://example.com", false],
-    ["not-a-url", false],
-    ["", false],
-  ] as const) {
-    const result = Bun.spawnSync({
-      cmd: [process.execPath, `${import.meta.dir}/env.ts`],
-      env: { ...env, DATABASE_URL: databaseUrl },
-    });
-    expect(result.exitCode === 0).toBe(valid);
-  }
+test.each([
+  ["postgresql://localhost:5432/test", true],
+  ["postgres://localhost/test", true],
+  ["https://example.com", false],
+  ["not-a-url", false],
+  ["", false],
+] as const)("requires a PostgreSQL database URL: %p", (databaseUrl, valid) => {
+  const result = Bun.spawnSync({
+    cmd: [process.execPath, `${import.meta.dir}/env.ts`],
+    env: { ...env, DATABASE_URL: databaseUrl },
+  });
+  expect(result.exitCode === 0).toBe(valid);
 });
 
 test("lists each setting by name without printing its value", () => {
