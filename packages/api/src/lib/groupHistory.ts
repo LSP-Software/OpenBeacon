@@ -132,6 +132,10 @@ export const readGroupHistory = async ({
   };
 };
 
+const unreadEventTypes = Object.values(GroupEventType).filter(
+  (type) => type !== GroupEventType.LOCATION_UPDATE_REQUESTED,
+);
+
 export const readGroupHistoryLatest = async ({
   db,
   now,
@@ -148,7 +152,7 @@ export const readGroupHistoryLatest = async ({
         AND e."createdAt" >= m."createdAt"
         AND e."createdAt" >= (${new Date(now.getTime() - HISTORY_RETENTION_MS).toISOString()}::timestamptz AT TIME ZONE 'UTC')
         AND COALESCE(e."actorUserId", e."subjectUserId") IS DISTINCT FROM ${userId}
-        AND e."type" <> ${GroupEventType.LOCATION_UPDATE_REQUESTED}::"GroupEventType"
+        AND e."type"::text = ANY(${unreadEventTypes})
     ) AS "latestAt"
     FROM "GroupMember" m
     WHERE m."userId" = ${userId}

@@ -12,7 +12,7 @@ await Bun.write(
   `#!/bin/sh
 case "$*" in
   *validateEnv*) echo validated ;;
-  *"migrate deploy"*) echo migrating; sleep 0.5; echo migrated ;;
+  *"migrate deploy"*) echo migrating; until [ -e "$RELEASE" ]; do sleep 0.05; done; echo migrated ;;
   *index.ts*) trap 'echo drained; exit 0' TERM; echo serving; while :; do sleep 0.05; done ;;
 esac
 `,
@@ -20,16 +20,23 @@ esac
 await chmod(fakeBun, 0o755);
 
 const stopAfter = async (line: string) => {
+  const release = join(directory, `release-${line}`);
   const entrypoint = Bun.spawn(["sh", `${import.meta.dir}/../docker-entrypoint.sh`], {
-    env: { PATH: `${directory}:${process.env["PATH"]}` },
+    env: { PATH: `${directory}:${process.env["PATH"]}`, RELEASE: release },
     stdout: "pipe",
     stderr: "ignore",
   });
   const lines: string[] = [];
   const decoder = new TextDecoder();
+  let partial = "";
   for await (const chunk of entrypoint.stdout) {
-    lines.push(...decoder.decode(chunk).split("\n").filter(Boolean));
-    if (lines.at(-1) === line) entrypoint.kill("SIGTERM");
+    const complete = (partial + decoder.decode(chunk, { stream: true })).split("\n");
+    partial = complete.pop() ?? "";
+    for (const received of complete) {
+      lines.push(received);
+      if (received === line) entrypoint.kill("SIGTERM");
+      if (received === "migrating") await Bun.write(release, "");
+    }
   }
   return { lines, exitCode: await entrypoint.exited };
 };

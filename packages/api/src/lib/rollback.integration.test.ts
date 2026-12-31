@@ -4,7 +4,7 @@ import { findAlertRecipient } from "@openbeacon/auth/securityAlerts.ts";
 import { createPrismaClient, type PrismaClient } from "@openbeacon/database";
 import { SQL } from "bun";
 import { readAccountNotices, readGroupNotices } from "./accountNotices.ts";
-import { readGroupHistory } from "./groupHistory.ts";
+import { readGroupHistory, readGroupHistoryLatest } from "./groupHistory.ts";
 import { readNotificationSettings } from "./notificationSettings.ts";
 import { encodeAlertsCursor } from "./placeTransitions.ts";
 
@@ -43,7 +43,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
         INSERT INTO "AccountNotice" ("id", "userId", "type", "turnedOffPhone", "turnedOffEmail", "createdAt") VALUES
           ('turned-off', 'user', 'ALERTS_TURNED_OFF', '{FROM_A_NEWER_RELEASE,NEW_SIGN_IN}', '{FROM_A_NEWER_RELEASE}', now() - interval '30 minutes');
         INSERT INTO "GroupEvent" ("id", "groupId", "type", "createdAt") VALUES
-          ('newer', 'group', 'FROM_A_NEWER_RELEASE', now() - interval '1 hour'),
+          ('newer', 'group', 'FROM_A_NEWER_RELEASE', now() - interval '30 minutes'),
           ('known', 'group', 'MEMBER_LEFT', now() - interval '1 hour');
       `);
       await sql.close();
@@ -100,6 +100,10 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
         now: new Date(),
       });
       expect(history.items.map(({ id }) => id)).toEqual(["known"]);
+      // Reading everything shown clears the unread marker.
+      expect(await readGroupHistoryLatest({ db, now: new Date(), userId: "user" })).toEqual([
+        { groupId: "group", latestAt: history.items[0]?.at ?? null },
+      ]);
     });
   },
 );
