@@ -2,12 +2,35 @@ import { groupNoticeSettings, noticeLookbackMs, noticeSettleMs } from "@openbeac
 import {
   AccountNoticeType,
   GroupEventType,
+  Prisma,
   type PrismaClient,
   readDatabaseTime,
 } from "@openbeacon/database";
+import { notificationTypeSchema } from "@openbeacon/schemas";
 import { groupEventSelect, toGroupEventView } from "./groupHistory.ts";
 import { readNotificationSettings } from "./notificationSettings.ts";
 import { decodeAlertsCursor, encodeAlertsCursor } from "./placeTransitions.ts";
+
+const readTurnedOff = async (db: PrismaClient, noticeIds: string[]) => {
+  const rows = await db.$queryRaw<Array<{ id: string; phone: string[]; email: string[] }>>(
+    Prisma.sql`
+      SELECT "id", "turnedOffPhone"::text[] AS "phone", "turnedOffEmail"::text[] AS "email"
+      FROM "AccountNotice"
+      WHERE "id" IN (${Prisma.join(noticeIds)})
+    `,
+  );
+  const known = (types: string[]) =>
+    types.flatMap((type) => notificationTypeSchema.safeParse(type).data ?? []);
+  return new Map(
+    rows.map(({ id, phone, email }) => [
+      id,
+      [
+        ...known(phone).map((type) => ({ type, channel: "phone" as const })),
+        ...known(email).map((type) => ({ type, channel: "email" as const })),
+      ],
+    ]),
+  );
+};
 
 const readNoticePage = async <Notice extends { at: Date; id: string }>({
   cursor,
@@ -68,33 +91,35 @@ export const readAccountNotices = ({
   readNoticePage({
     cursor,
     db,
-    read: async (window, limit) =>
-      (
-        await db.accountNotice.findMany({
-          where: {
-            ...window,
-            userId,
-            type: { in: Object.values(AccountNoticeType) },
-            AND: [
-              { createdAt: { gte: sessionCreatedAt } },
-              { OR: [{ excludeDeviceId: null }, { excludeDeviceId: { not: deviceId } }] },
-            ],
-          },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          take: limit,
-          select: {
-            id: true,
-            type: true,
-            deviceName: true,
-            deviceModel: true,
-            devicePlatform: true,
-            deletionDate: true,
-            turnedOffEmail: true,
-            turnedOffPhone: true,
-            createdAt: true,
-          },
-        })
-      ).map((notice) => ({
+    read: async (window, limit) => {
+      const notices = await db.accountNotice.findMany({
+        where: {
+          ...window,
+          userId,
+          type: { in: Object.values(AccountNoticeType) },
+          AND: [
+            { createdAt: { gte: sessionCreatedAt } },
+            { OR: [{ excludeDeviceId: null }, { excludeDeviceId: { not: deviceId } }] },
+          ],
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: limit,
+        select: {
+          id: true,
+          type: true,
+          deviceName: true,
+          deviceModel: true,
+          devicePlatform: true,
+          deletionDate: true,
+          createdAt: true,
+        },
+      });
+      if (notices.length === 0) return [];
+      const turnedOff = await readTurnedOff(
+        db,
+        notices.map(({ id }) => id),
+      );
+      return notices.map((notice) => ({
         kind: "account" as const,
         id: notice.id,
         at: notice.createdAt,
@@ -110,11 +135,9 @@ export const readAccountNotices = ({
                 platform: notice.devicePlatform,
               },
         deletionDate: notice.deletionDate,
-        turnedOff: [
-          ...notice.turnedOffPhone.map((type) => ({ type, channel: "phone" as const })),
-          ...notice.turnedOffEmail.map((type) => ({ type, channel: "email" as const })),
-        ],
-      })),
+        turnedOff: turnedOff.get(notice.id) ?? [],
+      }));
+    },
   });
 
 export const readGroupNotices = ({

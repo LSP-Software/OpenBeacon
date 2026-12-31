@@ -40,6 +40,8 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
         INSERT INTO "AccountNotice" ("id", "userId", "type", "createdAt") VALUES
           ('newer', 'user', 'FROM_A_NEWER_RELEASE', now() - interval '1 hour'),
           ('known', 'user', 'PASSWORD_CHANGED', now() - interval '1 hour');
+        INSERT INTO "AccountNotice" ("id", "userId", "type", "turnedOffPhone", "turnedOffEmail", "createdAt") VALUES
+          ('turned-off', 'user', 'ALERTS_TURNED_OFF', '{FROM_A_NEWER_RELEASE,NEW_SIGN_IN}', '{FROM_A_NEWER_RELEASE}', now() - interval '30 minutes');
         INSERT INTO "GroupEvent" ("id", "groupId", "type", "createdAt") VALUES
           ('newer', 'group', 'FROM_A_NEWER_RELEASE', now() - interval '1 hour'),
           ('known', 'group', 'MEMBER_LEFT', now() - interval '1 hour');
@@ -80,7 +82,10 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
         sessionCreatedAt: new Date(0),
         userId: "user",
       });
-      expect(account.notices.map(({ id }) => id)).toEqual(["known"]);
+      expect(account.notices.map(({ id, turnedOff }) => ({ id, turnedOff }))).toEqual([
+        { id: "known", turnedOff: [] },
+        { id: "turned-off", turnedOff: [{ type: "NEW_SIGN_IN", channel: "phone" }] },
+      ]);
       const group = await readGroupNotices({ cursor, db, userId: "user" });
       expect(group.notices.map(({ id }) => id)).toEqual(["known"]);
     });
