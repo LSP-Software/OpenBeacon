@@ -117,6 +117,21 @@ class CrashAlertOutboxTest {
   }
 
   @Test
+  fun anOkHeldBackAfterALostReplyIsSentOnceTheCrashIsFoundOnTheServer() {
+    val outbox = outbox()
+    val alertId = outbox.queueCrash(suspicion, null, keys, "phone", crashAt + 60_000)
+    outbox.queueOk(alertId, suspicion, null, keys, crashAt + 120_000)
+
+    val held = outbox.heldOks(crashAt + 121_000)
+    assertEquals(setOf(alertId to "family", alertId to "work"), held.map { it.alertId to it.groupId }.toSet())
+    outbox.markSent(listOf(alertId to "family"), crashAt + 61_000)
+
+    assertEquals(listOf("family"), outbox.waiting(crashAt + 122_000).map { it.groupId })
+    assertEquals(listOf("work"), outbox.heldOks(crashAt + 122_000).map { it.groupId })
+    assertEquals(emptyList(), outbox.heldOks(crashAt + 2 * 3_600_000))
+  }
+
+  @Test
   fun aRefusedCopyLeavesTheQueue() {
     val outbox = outbox()
     outbox.queueCrash(suspicion, null, keys, "phone", crashAt + 60_000)

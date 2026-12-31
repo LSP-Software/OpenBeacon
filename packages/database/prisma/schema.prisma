@@ -457,6 +457,7 @@ model PersonalGroupNickname {
   ciphertext String
 
   @@id([ownerId, targetId])
+  @@index([targetId])
 }
 
 model PersonalGroupColor {

@@ -480,6 +480,20 @@ class CaptureSamplingPolicyTest {
     assertEquals(CaptureSamplingPolicy.BATTERY_SAVER_DEFAULT_INTERVAL_MS, evaluate(false).intervalMs)
   }
 
+  @Test
+  fun aClockSetBackQueuesAStillFixInsteadOfWaitingForItToCatchUp() {
+    val decision =
+      CaptureSamplingPolicy.evaluate(
+        battery = battery(level = 80),
+        speedMetersPerSecond = 0.0,
+        accuracyMeters = 5.0,
+        distanceFromLastQueuedMeters = 0.0,
+        timeSinceLastQueuedMs = -3_600_000L,
+      )
+
+    assertTrue(decision.shouldQueue)
+  }
+
   private fun battery(
     level: Int,
     charging: Boolean = false,

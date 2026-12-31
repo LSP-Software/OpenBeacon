@@ -127,6 +127,7 @@ let networkConnected = true;
 let captureRunning = false;
 let startCaptureCalls = 0;
 let stopCaptureCalls = 0;
+let captureResumesAfterUpdate = false;
 let onStopCapture: (() => void) | null = null;
 let refreshCaptureCalls = 0;
 let failRefreshCapture = false;
@@ -650,8 +651,9 @@ mock.module("../modules/openbeacon-tracking/index.ts", () => ({
       refreshCaptureCalls += 1;
       if (failRefreshCapture) throw new Error("refresh failed");
     },
-    stopCapture: async () => {
+    stopCapture: async (resumeAfterUpdate = false) => {
       stopCaptureCalls += 1;
+      captureResumesAfterUpdate = resumeAfterUpdate;
       captureRunning = false;
       onStopCapture?.();
     },
@@ -1212,6 +1214,13 @@ describe("tracking service", () => {
       ).toEqual([new Date(1_200_000)]);
     });
 
+    test("an arrival noted while the clock was fast is sent as now, not in the future", async () => {
+      queuedTransitions = [{ ...transition(t1), occurredAt: Date.now() + 3_600_000 }];
+      await flushPendingTrackingPoints();
+      const [sent] = uploadCalls.flatMap((call) => call.placeTransitions ?? []);
+      expect(sent?.occurredAt?.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
     test("transitions ride with their group's points and the cursor goes on one upload", async () => {
       storedPlaceCursor = "2026-11-15T09:00:00.000Z|";
       pendingCiphertexts = [
@@ -1631,6 +1640,20 @@ describe("tracking service", () => {
     expect(deleted[0]).toEqual([1, 2]);
     expect(markedInFlight).toEqual([[4, 5]]);
     expect(requeued).toEqual([]);
+  });
+
+  test("retries a point whose last attempt is in the future because the clock was set back", async () => {
+    pendingCiphertexts = [
+      {
+        ...createQueueItem({ clientPointId: "point-1", groupId: "group-1", id: 1 }),
+        attemptCount: 1,
+        lastAttemptAt: Date.now() + 3_600_000,
+      },
+    ];
+
+    await flushPendingTrackingPoints();
+
+    expect(markedInFlight).toEqual([[1]]);
   });
 
   test("deletes queued points the server would refuse instead of uploading them", async () => {
@@ -2876,6 +2899,7 @@ describe("tracking service", () => {
 
       expect(stopCaptureCalls).toBe(1);
       expect(captureRunning).toBe(false);
+      expect(captureResumesAfterUpdate).toBe(true);
       expect(uploadCalls).toEqual([]);
     },
   );
@@ -2965,6 +2989,7 @@ describe("tracking service", () => {
     expect(stopCaptureCalls).toBe(1);
     expect(revokedGroups).toEqual([undefined]);
     expect(captureRunning).toBe(false);
+    expect(captureResumesAfterUpdate).toBe(false);
     expect(deviceKeyPair.privateKey.expose()).toBeDefined();
     expect(notices).toEqual([{ kind: "signedOut" }]);
   });

@@ -13,11 +13,11 @@ interface CiphertextQueueDao {
   @Query("UPDATE ciphertext_queue SET owner = :owner WHERE owner IS NULL AND senderDeviceId = :senderDeviceId")
   fun assignUnassigned(senderDeviceId: String, owner: String)
 
-  @Query("DELETE FROM ciphertext_queue WHERE status = 'IN_FLIGHT' AND lastAttemptAt < :before AND $SUPERSEDED")
-  fun deleteSupersededInterrupted(before: Long)
+  @Query("DELETE FROM ciphertext_queue WHERE status = 'IN_FLIGHT' AND (lastAttemptAt < :before OR lastAttemptAt > :now) AND $SUPERSEDED")
+  fun deleteSupersededInterrupted(before: Long, now: Long)
 
-  @Query("UPDATE ciphertext_queue SET status = 'PENDING' WHERE status = 'IN_FLIGHT' AND lastAttemptAt < :before")
-  fun recoverInterrupted(before: Long)
+  @Query("UPDATE ciphertext_queue SET status = 'PENDING' WHERE status = 'IN_FLIGHT' AND (lastAttemptAt < :before OR lastAttemptAt > :now)")
+  fun recoverInterrupted(before: Long, now: Long)
 
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   fun insertAll(entities: List<CiphertextQueueEntity>): List<Long>

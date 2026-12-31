@@ -19,7 +19,7 @@ Turning email off on a server locks accounts with sign-in codes on out of passwo
 ## Health checks
 
 - `GET /health` returns the status, backend version and server name (`SERVER_NAME`), plus any announcements showing now. It never touches Redis or waits on PostgreSQL, so the app can always read it. Announcements are loaded from PostgreSQL every 30 seconds in the background.
-- `GET /ready` returns 200 while Redis answers and 503 while it doesn't. It's for monitoring, not the container health check: the backend reconnects to Redis by itself.
+- `GET /ready` returns 200 while both Redis and PostgreSQL answer and 503 while either doesn't, naming the one that didn't. It waits at most 2 seconds for PostgreSQL. It's for monitoring, not the container health check: the backend reconnects to both by itself.
 
 ## Announcements
 

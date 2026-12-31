@@ -59,6 +59,11 @@ class UploadRequestPolicyTest {
     assertFalse(decide(pointQueued = true, paused = true, msSinceLastRequest = 600_000L))
   }
 
+  @Test
+  fun aClockSetBackDoesNotHoldUploadsUntilItCatchesUp() {
+    assertTrue(decide(pointQueued = true, msSinceLastRequest = -3_600_000L))
+  }
+
   private fun decide(
     generationCurrent: Boolean = true,
     online: Boolean = true,

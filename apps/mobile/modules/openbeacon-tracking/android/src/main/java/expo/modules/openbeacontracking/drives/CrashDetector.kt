@@ -28,6 +28,7 @@ class CrashDetector(
     inDrive: Boolean,
   ): CrashSuspicion? {
     if (fix.speed == null) return null
+    if (fixes.isNotEmpty() && fixes.last().fix.timeMillis - fix.timeMillis > DriveDetector.CLOCK_SET_BACK_MILLIS) reset()
     if (fixes.isNotEmpty() && fix.timeMillis <= fixes.last().fix.timeMillis) return null
     val accuracy = fix.accuracy
     fixes.addLast(SeenFix(fix, inDrive, accurate = accuracy != null && accuracy <= DriveDetector.MAX_ACCURACY_METERS))

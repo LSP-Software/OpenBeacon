@@ -39,8 +39,6 @@ mock.module("@openbeacon/shared", () => ({
   checkServices: async (services: typeof checks) => {
     checks = services;
   },
-}));
-mock.module("./checkOptionalServices.ts", () => ({
   checkOptionalServices: async (services: typeof optionalChecks) => {
     optionalChecks = services;
   },

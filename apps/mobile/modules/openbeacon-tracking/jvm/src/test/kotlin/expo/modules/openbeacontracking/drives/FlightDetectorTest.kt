@@ -106,7 +106,40 @@ class FlightDetectorTest {
   fun ignoresFixesOlderThanTheLastOne() {
     val detector = FlightDetector()
     detector.onFix(fix(600_000L, 0.0, 0.0, 0.0))
-    assertFalse(detector.onFix(fix(1_000L, 0.0, 10.0, 0.0)).flying)
+    assertFalse(detector.onFix(fix(597_000L, 0.0, 10.0, 0.0)).flying)
     assertEquals(600_000L, detector.state.last?.timeMillis)
+  }
+
+  @Test
+  fun aClockSetBackInTheAirKeepsTheSameFlightUntilItLands() {
+    val detector = FlightDetector()
+    var longitude = 0.0
+    val events = mutableListOf<FlightEvent>()
+    val fly = { minutes: LongRange, speed: Double ->
+      for (minute in minutes) {
+        longitude += speed * 60 / 111_320.0
+        detector.onFix(fix(minute * 60_000L, 0.0, longitude, speed)).event?.let { events += it }
+      }
+    }
+
+    fly(600L..610L, 240.0)
+    fly(430L..440L, 240.0)
+    assertTrue(detector.isFlying(440 * 60_000L))
+    fly(441L..445L, 0.0)
+
+    assertEquals(listOf(FlightEventType.TAKEOFF, FlightEventType.LANDED), events.map { it.type })
+    assertEquals(442 * 60_000L, events.last().at.timeMillis)
+    assertEquals(422 * 60_000L - 1_000L, events.last().departure.timeMillis)
+    assertFalse(detector.isFlying(453 * 60_000L))
+  }
+
+  @Test
+  fun aClockSetBackOnTheGroundNeverLooksLikeAFlight() {
+    val detector = FlightDetector()
+    detector.onFix(fix(600 * 60_000L, 0.0, 0.0, 0.0))
+
+    val step = detector.onFix(fix(500 * 60_000L, 0.0, 2.0, null))
+
+    assertEquals(FlightStep(false), step)
   }
 }

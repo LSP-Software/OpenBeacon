@@ -106,7 +106,7 @@ object CaptureSamplingPolicy {
     if (distanceFromLastQueuedMeters == null || timeSinceLastQueuedMs == null) {
       return true
     }
-    if (timeSinceLastQueuedMs >= MAX_STATIONARY_SKIP_MS) {
+    if (timeSinceLastQueuedMs < 0 || timeSinceLastQueuedMs >= MAX_STATIONARY_SKIP_MS) {
       return true
     }
     if (moving) {

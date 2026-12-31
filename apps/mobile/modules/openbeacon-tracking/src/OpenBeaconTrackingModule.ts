@@ -174,7 +174,7 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
   forgetPushToken(scope: string | null): boolean;
   startCapture(intervalMs?: number | null): Promise<void>;
   refreshCapture(): Promise<void>;
-  stopCapture(): Promise<void>;
+  stopCapture(resumeAfterUpdate?: boolean): Promise<void>;
   isCaptureRunning(): boolean;
   isLowPowerMode(): boolean;
   setLowPowerMode(enabled: boolean): void;
@@ -253,6 +253,7 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
   listQueuedDrives(owner: string): Promise<QueuedDrive[]>;
   deleteQueuedDrives(ids: number[]): Promise<void>;
   listQueuedCrashAlerts(): Promise<QueuedCrashAlert[]>;
+  listHeldCrashOks(): Promise<{ alertId: string; groupId: string; senderDeviceId: string }[]>;
   markCrashAlertsSent(
     copies: { messageId: string; groupId: string }[],
     sentAt: number,

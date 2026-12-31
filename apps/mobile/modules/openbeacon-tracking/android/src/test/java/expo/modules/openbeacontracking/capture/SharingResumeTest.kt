@@ -311,6 +311,29 @@ class SharingResumeTest {
     assertNull(checkState())
   }
 
+  @Test
+  fun sharingStoppedForAnUpdateStartsAgainOnceTheAppIsUpdated() {
+    TrackingRuntime.setCaptureEnabled(application, false, resumeAfterUpdate = true)
+    TrackingBootReceiver().onReceive(application, Intent(Intent.ACTION_BOOT_COMPLETED))
+    assertNull(shadowOf(application).nextStartedService)
+
+    TrackingBootReceiver().onReceive(application, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+
+    assertEquals(ComponentName(application, TrackingCaptureService::class.java), shadowOf(application).nextStartedService.component)
+    assertTrue(TrackingRuntime.isCaptureEnabled(application))
+    assertFalse(TrackingRuntime.resumesAfterUpdate(application))
+  }
+
+  @Test
+  fun signingOutWhileWaitingForAnUpdateKeepsSharingOff() {
+    TrackingRuntime.setCaptureEnabled(application, false, resumeAfterUpdate = true)
+    TrackingRuntime.setCaptureEnabled(application, false)
+    TrackingBootReceiver().onReceive(application, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+
+    assertNull(shadowOf(application).nextStartedService)
+    assertFalse(TrackingRuntime.isCaptureEnabled(application))
+  }
+
   private fun park() {
     TrackingRuntime.setSharingState(application, indefinitePause)
     SharingResumeWorker.schedule(application)

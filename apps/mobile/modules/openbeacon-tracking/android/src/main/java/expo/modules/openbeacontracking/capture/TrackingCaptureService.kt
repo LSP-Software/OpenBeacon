@@ -258,7 +258,7 @@ class TrackingCaptureService : Service() {
       Log.e(TAG, "Android didn't allow location capture to start in the background.", error)
       stopCapture()
       stopSelf()
-      if (resumingSharing) SharingResumeWorker.showNotice(this)
+      if (resumingSharing) SharingResumeWorker.showNotice(this) else Notices.show(this, Notice.SHARING_STOPPED)
     }
   }
 
@@ -375,7 +375,7 @@ class TrackingCaptureService : Service() {
   private fun requestUploadIfDue(generation: Long) {
     val nowMs = System.currentTimeMillis()
     val worthChecking =
-      synchronized(captureStateLock) { placeUploadWaiting || nowMs - lastUploadRequestMs >= currentUploadIntervalMs }
+      synchronized(captureStateLock) { placeUploadWaiting || UploadRequestPolicy.intervalPassed(nowMs - lastUploadRequestMs, currentUploadIntervalMs) }
     if (!worthChecking || TrackingRuntime.sharingState(this).isPaused(nowMs) || !hasPendingUploads()) return
     synchronized(captureStateLock) {
       val startUpload =

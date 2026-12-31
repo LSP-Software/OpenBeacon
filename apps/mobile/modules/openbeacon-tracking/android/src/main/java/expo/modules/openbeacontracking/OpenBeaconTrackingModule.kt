@@ -178,6 +178,12 @@ class OpenBeaconTrackingModule : Module() {
         }
       }
 
+      AsyncFunction("listHeldCrashOks") {
+        TrackingRuntime.crashAlertOutbox(requireContext()).heldOks(System.currentTimeMillis()).map {
+          mapOf("alertId" to it.alertId, "groupId" to it.groupId, "senderDeviceId" to it.senderDeviceId)
+        }
+      }
+
       AsyncFunction("markCrashAlertsSent") { copies: List<Map<String, String>>, sentAt: Double ->
         val context = requireContext()
         TrackingRuntime.crashAlertOutbox(context).markSent(copies.alertCopies(), sentAt.toLong())
@@ -303,11 +309,11 @@ class OpenBeaconTrackingModule : Module() {
         Unit
       }
 
-      AsyncFunction("stopCapture") {
+      AsyncFunction("stopCapture") { resumeAfterUpdate: Boolean? ->
         synchronized(TrackingRuntime.captureLock) {
           TrackingRuntime.captureCommands.stop()
           TrackingRuntime.isCaptureRunning = false
-          TrackingRuntime.setCaptureEnabled(requireContext(), false)
+          TrackingRuntime.setCaptureEnabled(requireContext(), false, resumeAfterUpdate = resumeAfterUpdate == true)
         }
         val intent = Intent(requireContext(), TrackingCaptureService::class.java)
         requireContext().stopService(intent)

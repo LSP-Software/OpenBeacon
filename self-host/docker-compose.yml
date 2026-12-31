@@ -28,6 +28,7 @@ services:
   backend:
     image: lspsoftware/openbeacon-backend:latest-stable
     restart: unless-stopped
+    stop_grace_period: 2m
     environment:
       BETTER_AUTH_URL: https://${OPENBEACON_DOMAIN:?}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}

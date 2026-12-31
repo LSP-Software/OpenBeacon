@@ -184,7 +184,7 @@ public class OpenBeaconTrackingModule: Module {
       LocationCapture.shared.refresh()
     }.runOnQueue(.main)
 
-    AsyncFunction("stopCapture") {
+    AsyncFunction("stopCapture") { (_: Bool?) in
       TrackingRuntime.locked {
         TrackingRuntime.commands.stop()
         TrackingRuntime.isCaptureRunning = false
@@ -246,6 +246,10 @@ public class OpenBeaconTrackingModule: Module {
     }
 
     AsyncFunction("listQueuedCrashAlerts") { () -> [[String: Any]] in
+      []
+    }
+
+    AsyncFunction("listHeldCrashOks") { () -> [[String: Any]] in
       []
     }
 
