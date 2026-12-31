@@ -12,6 +12,22 @@ export const boundsAround = (
 export const longitudeNearest = (longitude: number, centre: number) =>
   longitude + 360 * Math.round((centre - longitude) / 360);
 
+export const boundsAlong = (
+  path: readonly { latitude: number; longitude: number }[],
+): [west: number, south: number, east: number, north: number] | null => {
+  const [first] = path;
+  if (!first) return null;
+  let longitude = first.longitude;
+  let [west, east] = [longitude, longitude];
+  for (const position of path) {
+    longitude = longitudeNearest(position.longitude, longitude);
+    west = Math.min(west, longitude);
+    east = Math.max(east, longitude);
+  }
+  const latitudes = path.map(({ latitude }) => latitude);
+  return [west, Math.min(...latitudes), east, Math.max(...latitudes)];
+};
+
 export const fitPadding = ({
   bottomInset,
   height,

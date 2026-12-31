@@ -29,6 +29,17 @@ export const timelineFetchWindow = (day: TimelineDay) => ({
   toHour: Math.ceil(day.end / HOUR_MS),
 });
 
+export const timelineRepairWaiting = ({
+  day,
+  held,
+  loadedAt,
+}: {
+  day: TimelineDay;
+  held: Pick<TimelineDayHeld, "fetchedHour">;
+  loadedAt: number;
+}) =>
+  held.fetchedHour < Math.min(Math.floor(loadedAt / HOUR_MS), timelineFetchWindow(day).toHour - 1);
+
 const fetchHistoryRows = async ({
   cursor: firstCursor,
   fetchRange,

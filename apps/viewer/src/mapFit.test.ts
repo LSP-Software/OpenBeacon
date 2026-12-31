@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { boundsAround, fitPadding, longitudeNearest } from "./mapFit.ts";
+import { boundsAlong, boundsAround, fitPadding, longitudeNearest } from "./mapFit.ts";
 
 const pinRadius = 22;
 const mapCreditsHeight = 34;
@@ -33,6 +33,16 @@ test("positions on both sides of the date line are framed the short way round", 
     ]),
   ).toEqual([-0.1, 48.9, 2.4, 51.5]);
   expect(boundsAround([])).toBeNull();
+});
+
+test("a route is framed along the way it was travelled", () => {
+  const along = (...longitudes: number[]) =>
+    boundsAlong(longitudes.map((longitude) => ({ latitude: 10, longitude })));
+
+  expect(along(0, 150, -120)).toEqual([0, 10, 240, 10]);
+  expect(along(-170, 170)).toEqual([-190, 10, -170, 10]);
+  expect(along(-0.1, 2.4)).toEqual([-0.1, 10, 2.4, 10]);
+  expect(along()).toBeNull();
 });
 
 test("a pin over the date line is placed beside the map's centre", () => {

@@ -9,7 +9,7 @@ import {
   buildTimelineDayPicker,
   timelineWindowStart,
 } from "@openbeacon/client-core/timelineDays.ts";
-import { refreshTimelineDay } from "@openbeacon/client-core/timelineLoad.ts";
+import { refreshTimelineDay, timelineRepairWaiting } from "@openbeacon/client-core/timelineLoad.ts";
 import type { TimelineDay, TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -31,6 +31,9 @@ const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number; isErr
 
 type LoadedDay = Awaited<ReturnType<typeof refreshTimelineDay>> & { loadedAt: number };
 type DayQuery = { state: { data: LoadedDay | undefined; status: string } };
+
+const mayStillChange = (day: TimelineDay, { held, loadedAt }: LoadedDay) =>
+  loadedAt < day.end + LATE_UPLOADS_MS || timelineRepairWaiting({ day, held, loadedAt });
 
 export type DayRow = {
   blocks: BoardBlock[];
@@ -75,17 +78,11 @@ export const useDayRows = ({
           days !== undefined && userIds.length > 0 && (reload || query.state.data === undefined),
         queryKey: ["viewerDay", group.id, day.key, userIds, shares],
         refetchInterval: ({ state }: DayQuery) =>
-          (
-            state.data
-              ? reload && state.data.loadedAt < day.end + LATE_UPLOADS_MS
-              : state.status === "error"
-          )
+          (state.data ? reload && mayStillChange(day, state.data) : state.status === "error")
             ? ROWS_RELOAD_MS
             : false,
         staleTime: ({ state }: DayQuery) =>
-          state.data && state.data.loadedAt >= day.end + LATE_UPLOADS_MS
-            ? Infinity
-            : ROWS_RELOAD_MS,
+          state.data && !mayStillChange(day, state.data) ? Infinity : ROWS_RELOAD_MS,
         queryFn: async ({ queryKey, signal }: { queryKey: unknown[]; signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
           const previous = queryClient.getQueryData<LoadedDay>(queryKey);

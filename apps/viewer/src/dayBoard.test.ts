@@ -141,6 +141,7 @@ const loadedFor = (userIds: string[], hours = [8, 9, 10], loadedAt = day.end) =>
     undecryptable: 0,
     userId,
   })),
+  held: { fetchedHour: Math.floor(loadedAt / HOUR) },
   joinStart: null,
   loadedAt,
 });
@@ -311,6 +312,23 @@ describe("day board rows", () => {
     }
     expect(query?.staleTime(loadedAt(15))).toBe(Infinity);
     expect(query?.refetchInterval(loadedAt(15))).toBe(false);
+  });
+
+  test("keep loading a finished day until a late upload has been filled in", () => {
+    historyDays.set("family", daysFor([{ points: 3, userId: "bob" }]));
+    rowsFor({ groups: [{ id: "family", members: [{ userId: "bob" }] }] });
+    const [query] = dayQueries;
+    const loadedFrom = (fetchedHour: number) => ({
+      state: {
+        data: { ...loadedFor(["bob"], [8], day.end + 15 * 60_000), held: { fetchedHour } },
+        status: "success",
+      },
+    });
+
+    expect(query?.staleTime(loadedFrom(dayHour + 9))).toBe(60_000);
+    expect(query?.refetchInterval(loadedFrom(dayHour + 9))).toBe(60_000);
+    expect(query?.staleTime(loadedFrom(dayHour + 23))).toBe(Infinity);
+    expect(query?.refetchInterval(loadedFrom(dayHour + 23))).toBe(false);
   });
 
   test("reload today from the last loaded hour, keeping the day already loaded", async () => {

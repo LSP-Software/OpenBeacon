@@ -3,6 +3,7 @@ package expo.modules.openbeacontracking.queue
 class RoomCiphertextQueue(
   private val database: CiphertextQueueDatabase,
   private val maxDatabaseBytes: Long = CiphertextQueueDatabase.MAX_DATABASE_BYTES,
+  private val clock: () -> Long = System::currentTimeMillis,
 ) : CiphertextQueue {
   private val dao = database.ciphertextQueueDao()
 
@@ -60,9 +61,9 @@ class RoomCiphertextQueue(
     afterId: Long,
     exceptRole: String?,
   ): List<CiphertextQueueRow> {
-    val now = System.currentTimeMillis()
-    val before = now - 120_000L
     database.runInTransaction {
+      val now = clock()
+      val before = now - 120_000L
       dao.deleteSupersededInterrupted(before, now)
       dao.recoverInterrupted(before, now)
     }

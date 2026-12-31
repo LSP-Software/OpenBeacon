@@ -51,7 +51,7 @@ class FlightAlertOutbox(
       FlightAlertMessage(
         type = type,
         messageId = FlightAlertCodec.newId(),
-        flightId = FlightAlertCodec.flightId(departure),
+        flightId = FlightAlertCodec.flightId(FlightAlertPoint(event.identity.timeMillis, event.identity.latitude, event.identity.longitude)),
         departure = departure,
         at = FlightAlertPoint(event.at.timeMillis, event.at.latitude, event.at.longitude),
       )

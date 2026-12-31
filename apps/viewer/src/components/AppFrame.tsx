@@ -11,7 +11,7 @@ import { useEscape } from "../escape.ts";
 import { FrameContext, placeKey } from "../frame.tsx";
 import { useMapData } from "../mapData.ts";
 import { updateSettings, useSettings } from "../settings.ts";
-import { boundsAround, fitPadding } from "../mapFit.ts";
+import { boundsAlong, fitPadding } from "../mapFit.ts";
 import { usePausedDeviceIds } from "../pausedDevices.ts";
 import { firstLocatedStart, peopleAt, personAt } from "../timelineDay.ts";
 import { useViewer } from "../viewer.tsx";
@@ -120,7 +120,7 @@ export const AppFrame = () => {
           ? []
           : [segment.from, segment.to],
     );
-    const bounds = boundsAround(coordinates);
+    const bounds = boundsAlong(coordinates);
     if (!map || !bounds) return;
     const container = map.getContainer();
     map.fitBounds(bounds, {
