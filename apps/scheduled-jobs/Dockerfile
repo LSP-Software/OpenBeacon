@@ -1,4 +1,5 @@
 FROM oven/bun:1.4.4 AS base
+ARG RELEASE
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
 FROM base AS prisma

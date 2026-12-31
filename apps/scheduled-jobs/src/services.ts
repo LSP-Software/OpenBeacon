@@ -4,8 +4,17 @@ import { s3Client } from "@openbeacon/api/s3client.ts";
 import { createSecurityAlerts } from "@openbeacon/auth/securityAlerts.ts";
 import { closeSharedCache } from "@openbeacon/cache";
 import { prisma } from "@openbeacon/database";
-import { checkEmail, emailEnabled, sendSecurityAlertEmail } from "@openbeacon/email";
-import { checkServices as checkConnections } from "@openbeacon/shared";
+import {
+  checkEmail,
+  emailEnabled,
+  emailUnreachableCode,
+  sendSecurityAlertEmail,
+} from "@openbeacon/email";
+import {
+  checkServices as checkConnections,
+  checkOptionalServices,
+  errorCode,
+} from "@openbeacon/shared";
 
 const pendingAlerts = new Set<Promise<unknown>>();
 
@@ -27,12 +36,17 @@ export const waitForSecurityAlerts = async () => {
 };
 
 export const checkServices = async () => {
-  const checks = {
+  await checkConnections({
     PostgreSQL: () => services.db.$queryRaw`SELECT 1`,
     "Image storage": checkImageStorage,
-    ...(emailEnabled ? { Email: checkEmail } : {}),
-  };
-  await checkConnections(checks);
+  });
+  if (!emailEnabled) return;
+  await checkOptionalServices({
+    Email: {
+      check: checkEmail,
+      isUnreachable: (error) => errorCode(error) === emailUnreachableCode,
+    },
+  });
 };
 
 export const closeServices = async () => {
