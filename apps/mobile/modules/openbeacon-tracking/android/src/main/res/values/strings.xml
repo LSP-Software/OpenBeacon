@@ -21,7 +21,7 @@
   <string name="openbeacon_notice_self_hosted_server_too_old_body">Your server needs updating before this phone can share its location again.</string>
   <string name="openbeacon_notice_out_of_sync_body">The app and your server don\'t match. Open the app for details.</string>
   <string name="openbeacon_notice_location_permission_title">Location sharing stopped</string>
-  <string name="openbeacon_notice_location_permission_body">OpenBeacon can no longer use your location all the time. Tap to turn it back on.</string>
+  <string name="openbeacon_notice_location_permission_body">OpenBeacon needs your precise location all the time to share it. Tap to turn it back on.</string>
   <string name="openbeacon_notice_location_services_title">This phone\'s location is switched off</string>
   <string name="openbeacon_notice_location_services_body">Your groups can\'t see where you are until you turn it back on.</string>
   <string name="openbeacon_notice_location_services_crash_alerts_body">Your groups can\'t see where you are until you turn it back on, and Crash alerts may not work.</string>

@@ -227,7 +227,7 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
   }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    if waitingForLocationServices {
+    if waitingForLocationServices, !TrackingRuntime.locked({ TrackingRuntime.isCaptureRunning }) {
       if TrackingRuntime.shouldRestoreCapture() {
         start(intervalMs: nil, generation: nil)
       } else {

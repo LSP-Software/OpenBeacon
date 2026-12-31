@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.core.app.NotificationCompat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -27,6 +28,7 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import expo.modules.openbeacontracking.Notice
+import expo.modules.openbeacontracking.NoticeSlot
 import expo.modules.openbeacontracking.Notices
 import expo.modules.openbeacontracking.R
 import expo.modules.openbeacontracking.TrackingRuntime
@@ -969,12 +971,19 @@ class TrackingCaptureServiceTest {
   }
 
   @Test
-  fun changingCrashAlertsWhileLocationIsOffAsksTheServiceToUpdateTheNotice() {
-    startSharing()
-    while (shadowOf(application).nextStartedService != null) Unit
+  fun changingCrashAlertsWhileLocationIsOffQuietlyUpdatesTheNotice() {
+    val service = startSharing()
+    switchLocation(on = false)
+    drainStartedServices()
     TrackingRuntime.setCrashAlerts(application, false)
+    val update = drainStartedServices().single()
+    assertEquals(TrackingCaptureService.ACTION_SHOW_NOTICE, update.action)
+    service.onStartCommand(update, 0, 2)
 
-    assertEquals(TrackingCaptureService::class.java.name, shadowOf(application).nextStartedService?.component?.className)
+    assertFalse(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+    assertTrue(hasNotice(R.string.openbeacon_notice_location_services_body))
+    val notice = application.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == NoticeSlot.LOCATION_SERVICES.id }.notification
+    assertEquals(NotificationCompat.GROUP_KEY_SILENT, notice.group)
     TrackingRuntime.setCrashAlerts(application, true)
   }
 

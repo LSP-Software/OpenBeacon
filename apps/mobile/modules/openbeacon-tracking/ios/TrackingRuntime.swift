@@ -116,6 +116,7 @@ enum TrackingRuntime {
   private static var syncListener: ((String) -> Void)?
   private static var pendingSyncReason: String?
   private static var firstUnlockObserver: NSObjectProtocol?
+  private static let locationServicesQueue = DispatchQueue(label: "net.openbeacon.tracking.location-services", qos: .userInitiated)
 
   static func locked<T>(_ body: () throws -> T) rethrows -> T {
     lock.lock()
@@ -339,7 +340,8 @@ enum TrackingRuntime {
 
   static func showLostLocationNotice() {
     guard hasLostLocationPermission() else { return }
-    DispatchQueue.global(qos: .userInitiated).async {
+    LocationCapture.shared.waitForLocationServices()
+    locationServicesQueue.async {
       let servicesOn = CLLocationManager.locationServicesEnabled()
       DispatchQueue.main.async {
         guard hasLostLocationPermission() else {
@@ -353,7 +355,6 @@ enum TrackingRuntime {
           _ = Notices.show(.locationPermission)
           return
         }
-        LocationCapture.shared.waitForLocationServices()
         if !locked({ sharingState() }).isPaused(now: nowMillis()) { _ = Notices.show(.locationServices) }
       }
     }

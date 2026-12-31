@@ -49,7 +49,7 @@ enum Notice: String {
     case .serverTooOld: return "We're updating OpenBeacon's servers. Sharing will start again shortly."
     case .selfHostedServerTooOld: return "Your server needs updating before this phone can share its location again."
     case .outOfSync: return "The app and your server don't match. Open the app for details."
-    case .locationPermission: return "OpenBeacon can no longer use your location all the time. Tap to turn it back on."
+    case .locationPermission: return "OpenBeacon needs your precise location all the time to share it. Tap to turn it back on."
     case .locationServices: return "Your groups can't see where you are until you turn it back on. In Settings, go to Privacy & Security, then Location Services."
     case .deviceRemoved: return "This phone was removed from your account and has stopped sharing your location."
     case .signedOut: return "This phone has stopped sharing your location. Sign in again to keep sharing."
