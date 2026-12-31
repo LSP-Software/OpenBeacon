@@ -178,6 +178,12 @@ class OpenBeaconTrackingModule : Module() {
         }
       }
 
+      AsyncFunction("listHeldCrashOks") {
+        TrackingRuntime.crashAlertOutbox(requireContext()).heldOks(System.currentTimeMillis()).map {
+          mapOf("alertId" to it.alertId, "groupId" to it.groupId, "senderDeviceId" to it.senderDeviceId)
+        }
+      }
+
       AsyncFunction("markCrashAlertsSent") { copies: List<Map<String, String>>, sentAt: Double ->
         val context = requireContext()
         TrackingRuntime.crashAlertOutbox(context).markSent(copies.alertCopies(), sentAt.toLong())

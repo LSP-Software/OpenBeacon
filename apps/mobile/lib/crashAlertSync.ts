@@ -149,6 +149,19 @@ export const sendQueuedCrashAlerts = async ({
 }) => {
   const trackingModule = await loadTrackingModule();
   if (!trackingModule) return;
+  const heldOks = (await tryCatch(trackingModule.listHeldCrashOks())).data ?? [];
+  for (const { alertId, groupId, senderDeviceId } of heldOks) {
+    if (senderDeviceId !== deviceId) continue;
+    const stored = await tryCatch(
+      trpcClient.crashAlerts.group.query({ groupId }, accountRequest(round)),
+    );
+    const crash = stored.data?.alerts.find(({ messageId }) => messageId === alertId);
+    if (!crash) continue;
+    await trackingModule.markCrashAlertsSent(
+      [{ groupId, messageId: alertId }],
+      new Date(crash.receivedAt).getTime(),
+    );
+  }
   const queued = (await tryCatch(trackingModule.listQueuedCrashAlerts())).data ?? [];
   const mine = queued.filter((alert) => alert.senderDeviceId === deviceId);
   const pair = ({ groupId, messageId }: Pick<QueuedCrashAlert, "groupId" | "messageId">) => ({

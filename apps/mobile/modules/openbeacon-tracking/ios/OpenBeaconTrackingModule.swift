@@ -249,6 +249,10 @@ public class OpenBeaconTrackingModule: Module {
       []
     }
 
+    AsyncFunction("listHeldCrashOks") { () -> [[String: Any]] in
+      []
+    }
+
     AsyncFunction("markCrashAlertsSent") { (_: [[String: String]], _: Double) in
     }
 

@@ -253,6 +253,7 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
   listQueuedDrives(owner: string): Promise<QueuedDrive[]>;
   deleteQueuedDrives(ids: number[]): Promise<void>;
   listQueuedCrashAlerts(): Promise<QueuedCrashAlert[]>;
+  listHeldCrashOks(): Promise<{ alertId: string; groupId: string; senderDeviceId: string }[]>;
   markCrashAlertsSent(
     copies: { messageId: string; groupId: string }[],
     sentAt: number,

@@ -14,6 +14,10 @@ let queuedAlerts: {
   messageId: string;
   senderDeviceId: string;
 }[] = [];
+let heldOks: { alertId: string; groupId: string; senderDeviceId: string }[] = [];
+let storedCrashes: { messageId: string; receivedAt: Date }[] = [];
+const groupReads: string[] = [];
+const marked: { groupId: string; messageId: string }[][] = [];
 const sends: { groupId: string; messageId: string }[][] = [];
 
 mock.module("./storage.ts", () => ({
@@ -35,6 +39,12 @@ mock.module("./epochKeys.ts", () => ({ resolveEpochKey: () => resolveKey() }));
 mock.module("./api.ts", () => ({
   trpcClient: {
     crashAlerts: {
+      group: {
+        query: async ({ groupId }: { groupId: string }) => {
+          groupReads.push(groupId);
+          return { alerts: storedCrashes };
+        },
+      },
       send: {
         mutate: async ({ copies }: { copies: { groupId: string; messageId: string }[] }) => {
           sends.push(copies.map(({ groupId, messageId }) => ({ groupId, messageId })));
@@ -71,7 +81,10 @@ mock.module("./trackingModule.ts", () => ({
         epochId: "e",
         nonce: "n",
       })),
-    markCrashAlertsSent: async () => {},
+    listHeldCrashOks: async () => heldOks,
+    markCrashAlertsSent: async (copies: { groupId: string; messageId: string }[]) => {
+      marked.push(copies);
+    },
     dropCrashAlerts: async () => {},
   }),
 }));
@@ -141,6 +154,10 @@ beforeEach(() => {
   shown.length = 0;
   resolveKey = async () => epochKey;
   queuedAlerts = [];
+  heldOks = [];
+  storedCrashes = [];
+  groupReads.length = 0;
+  marked.length = 0;
   sends.length = 0;
 });
 
@@ -167,6 +184,20 @@ describe("sending queued Crash alerts", () => {
       ],
       [{ groupId: "family", messageId: "ok" }],
     ]);
+  });
+
+  test("an I'm OK held back because the crash's reply was lost is released once the server says it has the crash", async () => {
+    heldOks = [{ alertId: "crash", groupId: "family", senderDeviceId: "device-1" }];
+    const send = () =>
+      sendQueuedCrashAlerts({ deviceId: "device-1", round: startAccountRound("viewer") });
+
+    await send();
+    expect(marked).toEqual([]);
+
+    storedCrashes = [{ messageId: "crash", receivedAt: new Date("2026-11-29T12:00:00.000Z") }];
+    await send();
+    expect(marked).toEqual([[{ groupId: "family", messageId: "crash" }]]);
+    expect(groupReads).toEqual(["family", "family"]);
   });
 
   test("more than 20 groups are split into sends of at most 20", async () => {
