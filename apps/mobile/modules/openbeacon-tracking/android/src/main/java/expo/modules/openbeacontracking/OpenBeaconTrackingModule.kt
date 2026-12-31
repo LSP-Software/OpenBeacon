@@ -309,11 +309,11 @@ class OpenBeaconTrackingModule : Module() {
         Unit
       }
 
-      AsyncFunction("stopCapture") {
+      AsyncFunction("stopCapture") { resumeAfterUpdate: Boolean? ->
         synchronized(TrackingRuntime.captureLock) {
           TrackingRuntime.captureCommands.stop()
           TrackingRuntime.isCaptureRunning = false
-          TrackingRuntime.setCaptureEnabled(requireContext(), false)
+          TrackingRuntime.setCaptureEnabled(requireContext(), false, resumeAfterUpdate = resumeAfterUpdate == true)
         }
         val intent = Intent(requireContext(), TrackingCaptureService::class.java)
         requireContext().stopService(intent)

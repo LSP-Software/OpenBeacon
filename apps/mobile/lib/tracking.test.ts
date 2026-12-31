@@ -127,6 +127,7 @@ let networkConnected = true;
 let captureRunning = false;
 let startCaptureCalls = 0;
 let stopCaptureCalls = 0;
+let captureResumesAfterUpdate = false;
 let onStopCapture: (() => void) | null = null;
 let refreshCaptureCalls = 0;
 let failRefreshCapture = false;
@@ -650,8 +651,9 @@ mock.module("../modules/openbeacon-tracking/index.ts", () => ({
       refreshCaptureCalls += 1;
       if (failRefreshCapture) throw new Error("refresh failed");
     },
-    stopCapture: async () => {
+    stopCapture: async (resumeAfterUpdate = false) => {
       stopCaptureCalls += 1;
+      captureResumesAfterUpdate = resumeAfterUpdate;
       captureRunning = false;
       onStopCapture?.();
     },
@@ -2890,6 +2892,7 @@ describe("tracking service", () => {
 
       expect(stopCaptureCalls).toBe(1);
       expect(captureRunning).toBe(false);
+      expect(captureResumesAfterUpdate).toBe(true);
       expect(uploadCalls).toEqual([]);
     },
   );
@@ -2979,6 +2982,7 @@ describe("tracking service", () => {
     expect(stopCaptureCalls).toBe(1);
     expect(revokedGroups).toEqual([undefined]);
     expect(captureRunning).toBe(false);
+    expect(captureResumesAfterUpdate).toBe(false);
     expect(deviceKeyPair.privateKey.expose()).toBeDefined();
     expect(notices).toEqual([{ kind: "signedOut" }]);
   });

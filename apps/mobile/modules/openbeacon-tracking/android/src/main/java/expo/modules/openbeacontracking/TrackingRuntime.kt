@@ -466,11 +466,21 @@ object TrackingRuntime {
     Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
       ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+  fun resumesAfterUpdate(context: Context): Boolean =
+    context.getSharedPreferences("openbeacon_tracking_capture", Context.MODE_PRIVATE).getBoolean("resumeAfterUpdate", false)
+
   fun setCaptureEnabled(
     context: Context,
     enabled: Boolean,
+    resumeAfterUpdate: Boolean = false,
   ) {
-    check(context.getSharedPreferences("openbeacon_tracking_capture", Context.MODE_PRIVATE).edit().putBoolean("enabled", enabled).commit())
+    check(
+      context.getSharedPreferences("openbeacon_tracking_capture", Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean("enabled", enabled)
+        .putBoolean("resumeAfterUpdate", resumeAfterUpdate)
+        .commit(),
+    )
     if (!enabled) {
       SharingResumeWorker.cancel(context)
       Notices.dismiss(context, NoticeSlot.LOCATION_PERMISSION)

@@ -174,7 +174,7 @@ declare class OpenBeaconTrackingModule extends NativeModule<{
   forgetPushToken(scope: string | null): boolean;
   startCapture(intervalMs?: number | null): Promise<void>;
   refreshCapture(): Promise<void>;
-  stopCapture(): Promise<void>;
+  stopCapture(resumeAfterUpdate?: boolean): Promise<void>;
   isCaptureRunning(): boolean;
   isLowPowerMode(): boolean;
   setLowPowerMode(enabled: boolean): void;

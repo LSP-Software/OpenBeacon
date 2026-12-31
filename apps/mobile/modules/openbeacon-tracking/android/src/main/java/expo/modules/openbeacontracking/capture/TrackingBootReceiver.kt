@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
 import expo.modules.openbeacontracking.Notice
+import expo.modules.openbeacontracking.NoticeSlot
 import expo.modules.openbeacontracking.Notices
 import expo.modules.openbeacontracking.TrackingRuntime
 
@@ -18,6 +19,10 @@ class TrackingBootReceiver : BroadcastReceiver() {
 
     val shouldRestart =
       synchronized(TrackingRuntime.captureLock) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED && TrackingRuntime.resumesAfterUpdate(context)) {
+          TrackingRuntime.setCaptureEnabled(context, true)
+          Notices.dismiss(context, NoticeSlot.COMPATIBILITY)
+        }
         TrackingRuntime.shouldRestoreCapture(context)
       }
     if (!shouldRestart) {

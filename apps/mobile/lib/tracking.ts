@@ -217,7 +217,7 @@ const isBlockedAsTooOld = () => {
 export const parkCaptureWhileBlocked = async () => {
   if (!isBlockedAsTooOld()) return;
   const trackingModule = await loadTrackingModule();
-  if (trackingModule?.isCaptureRunning()) await trackingModule.stopCapture();
+  if (trackingModule?.isCaptureRunning()) await trackingModule.stopCapture(true);
 };
 
 const applyCaptureState = async ({
@@ -232,7 +232,7 @@ const applyCaptureState = async ({
   trackingModule: NonNullable<Awaited<ReturnType<typeof loadTrackingModule>>>;
 }) => {
   if (!hasKeys || isBlockedAsTooOld()) {
-    if (trackingModule.isCaptureRunning()) await trackingModule.stopCapture();
+    if (trackingModule.isCaptureRunning()) await trackingModule.stopCapture(hasKeys);
     return;
   }
   if (!isCurrent() || (onlyIfRunning && !trackingModule.isCaptureRunning())) return;
