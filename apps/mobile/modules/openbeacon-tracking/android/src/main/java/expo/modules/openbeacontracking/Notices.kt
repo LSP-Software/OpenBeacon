@@ -55,6 +55,7 @@ enum class Notice(
   DEVICE_REMOVED("deviceRemoved", NoticeSlot.SIGNED_OUT, R.string.openbeacon_notice_signed_out_title, R.string.openbeacon_notice_device_removed_body),
   SIGNED_OUT("signedOut", NoticeSlot.SIGNED_OUT, R.string.openbeacon_notice_signed_out_title, R.string.openbeacon_notice_signed_out_body),
   SHARING_RESUMED("sharingResumed", NoticeSlot.SHARING_CHANGED, R.string.openbeacon_notice_sharing_resumed_title, R.string.openbeacon_notice_sharing_resumed_body),
+  SHARING_STOPPED("sharingStopped", NoticeSlot.SHARING_CHANGED, R.string.openbeacon_notice_sharing_stopped_title, R.string.openbeacon_notice_sharing_stopped_body),
   SHARING_CHANGED("sharingChanged", NoticeSlot.SHARING_CHANGED, R.string.openbeacon_notice_sharing_changed_title, R.string.openbeacon_notice_sharing_changed_body),
   ;
 

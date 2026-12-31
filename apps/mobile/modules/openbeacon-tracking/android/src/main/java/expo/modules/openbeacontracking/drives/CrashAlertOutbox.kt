@@ -99,6 +99,10 @@ class CrashAlertOutbox(
     store.load().filter { it.sentAtMillis == null && !it.held && nowMillis < it.crashTimeMillis + GIVE_UP_MILLIS }
 
   @Synchronized
+  fun heldOks(nowMillis: Long): List<QueuedCrashAlert> =
+    store.load().filter { it.held && nowMillis < it.crashTimeMillis + GIVE_UP_MILLIS }
+
+  @Synchronized
   fun markSent(
     copies: List<Pair<String, String>>,
     sentAtMillis: Long,

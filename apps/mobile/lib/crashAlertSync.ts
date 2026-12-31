@@ -140,15 +140,15 @@ export const applyCrashAlerts = async ({
   }
 };
 
-export const sendQueuedCrashAlerts = async ({
+const sendWaitingCrashAlerts = async ({
   deviceId,
   round,
+  trackingModule,
 }: {
   deviceId: string;
   round: AccountRound;
+  trackingModule: NonNullable<Awaited<ReturnType<typeof loadTrackingModule>>>;
 }) => {
-  const trackingModule = await loadTrackingModule();
-  if (!trackingModule) return;
   const queued = (await tryCatch(trackingModule.listQueuedCrashAlerts())).data ?? [];
   const mine = queued.filter((alert) => alert.senderDeviceId === deviceId);
   const pair = ({ groupId, messageId }: Pick<QueuedCrashAlert, "groupId" | "messageId">) => ({
@@ -192,6 +192,43 @@ export const sendQueuedCrashAlerts = async ({
       await trackingModule.dropCrashAlerts([...discarded, ...expired].map(pair));
     }
   }
+};
+
+export const sendQueuedCrashAlerts = async ({
+  deviceId,
+  round,
+}: {
+  deviceId: string;
+  round: AccountRound;
+}) => {
+  const trackingModule = await loadTrackingModule();
+  if (!trackingModule) return;
+  await sendWaitingCrashAlerts({ deviceId, round, trackingModule });
+  const heldOks = ((await tryCatch(trackingModule.listHeldCrashOks())).data ?? []).filter(
+    ({ senderDeviceId }) => senderDeviceId === deviceId,
+  );
+  // Together, so a slow server holds up the uploads after this for one request's time limit at most.
+  const stored = new Map(
+    await Promise.all(
+      [...new Set(heldOks.map(({ groupId }) => groupId))].map(async (groupId) => {
+        const group = await tryCatch(
+          trpcClient.crashAlerts.group.query({ groupId }, accountRequest(round)),
+        );
+        return [groupId, group.data?.alerts ?? []] as const;
+      }),
+    ),
+  );
+  let released = false;
+  for (const { alertId, groupId } of heldOks) {
+    const crash = stored.get(groupId)?.find(({ messageId }) => messageId === alertId);
+    if (!crash) continue;
+    await trackingModule.markCrashAlertsSent(
+      [{ groupId, messageId: alertId }],
+      new Date(crash.receivedAt).getTime(),
+    );
+    released = true;
+  }
+  if (released) await sendWaitingCrashAlerts({ deviceId, round, trackingModule });
 };
 
 const subscribe = (listener: () => void) => {

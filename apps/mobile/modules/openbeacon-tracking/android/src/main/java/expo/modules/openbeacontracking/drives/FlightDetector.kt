@@ -50,17 +50,14 @@ class FlightDetector(
 
   fun onFix(fix: DriveFix): FlightStep {
     val accuracy = fix.accuracy
-    val last = state.last
-    if (
-      accuracy == null ||
-      accuracy > MAX_ACCURACY_METERS ||
-      !fix.latitude.isFinite() ||
-      !fix.longitude.isFinite() ||
-      (last != null && fix.timeMillis <= last.timeMillis)
-    ) {
+    if (accuracy == null || accuracy > MAX_ACCURACY_METERS || !fix.latitude.isFinite() || !fix.longitude.isFinite()) {
       return FlightStep(isFlying(fix.timeMillis))
     }
-    val seconds = last?.let { (fix.timeMillis - it.timeMillis) / 1_000.0 }
+    val setBackMillis = state.last?.let { it.timeMillis - fix.timeMillis }?.takeIf { it > DriveDetector.CLOCK_SET_BACK_MILLIS }
+    if (setBackMillis != null) state = state.movedBack(setBackMillis + 1_000L)
+    val last = state.last
+    if (last != null && fix.timeMillis <= last.timeMillis) return FlightStep(isFlying(fix.timeMillis))
+    val seconds = last?.takeIf { setBackMillis == null }?.let { (fix.timeMillis - it.timeMillis) / 1_000.0 }
     val meters = last?.let { distanceMeters(it, fix) }
     val speed =
       fix.speed?.takeIf { it.isFinite() && it >= 0.0 }
@@ -117,6 +114,18 @@ class FlightDetector(
         walkingSince = walkingSince,
       )
     return FlightStep(true, landedEvent)
+  }
+
+  private fun FlightState.movedBack(millis: Long): FlightState {
+    val move = { position: FlightPosition -> position.copy(timeMillis = position.timeMillis - millis) }
+    return copy(
+      last = last?.let(move),
+      ground = ground?.let(move),
+      lastAirborneMillis = lastAirborneMillis?.minus(millis),
+      departure = departure?.let(move),
+      landedMillis = landedMillis?.minus(millis),
+      walkingSince = walkingSince?.minus(millis),
+    )
   }
 
   private fun distanceMeters(
