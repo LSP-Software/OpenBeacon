@@ -10,7 +10,9 @@ import {
   sealDriveRecord,
 } from "@openbeacon/encryption";
 import { deleteAccountRecords } from "../../lib/account-deletion.ts";
+import { holdRowLock } from "../../lib/databaseLocks.testUtil.ts";
 import { withDeviceActive } from "../../lib/deviceContext.testUtil.ts";
+import { deleteDrives, MAX_DELETED_DRIVES_PER_USER } from "../../lib/drives.ts";
 import { createTRPCRouter } from "../../trpcRuntime.ts";
 import { drivesRouter } from "../drivesRouter.ts";
 import { groupMembershipRouter } from "./groupMembershipRouter.ts";
@@ -357,6 +359,138 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
     expect((await listDrives()).map(({ driveId }) => driveId)).toEqual([kept.driveId]);
   });
 
+  test("a deleted Drive stays deleted when any of the account's phones sends a copy of it later", async () => {
+    const drive = record();
+    const forFamily = copy(drive);
+    const forWork = copy(drive, { groupId: workId });
+    await upload([forFamily]);
+    await caller(driverId, tabletDeviceId).drives.delete({ driveIds: [drive.driveId] });
+
+    expect((await upload([forFamily])).drives).toEqual({
+      accepted: [],
+      discarded: [drive.driveId],
+      duplicates: [],
+      expired: [],
+    });
+    expect((await upload([forWork], { groupId: workId })).drives?.discarded).toEqual([
+      drive.driveId,
+    ]);
+    expect(
+      (
+        await upload([copy(drive, { senderDeviceId: tabletDeviceId })], {
+          deviceId: tabletDeviceId,
+        })
+      ).drives?.discarded,
+    ).toEqual([drive.driveId]);
+    expect(await listDrives()).toEqual([]);
+    expect(await listDrives(workId)).toEqual([]);
+
+    const other = copy(record());
+    expect((await upload([forFamily, other])).drives).toMatchObject({
+      accepted: [other.driveId],
+      discarded: [drive.driveId],
+    });
+  });
+
+  test("a Drive deleted before its first upload is never stored", async () => {
+    const drive = record();
+    expect(
+      await caller(driverId, driverDeviceId).drives.delete({ driveIds: [drive.driveId] }),
+    ).toEqual({ deleted: 0 });
+    expect((await upload([copy(drive)])).drives?.discarded).toEqual([drive.driveId]);
+    expect(await listDrives()).toEqual([]);
+  });
+
+  test("an upload waiting on a deletion sees it", async () => {
+    const drive = record();
+    const lock = await holdRowLock({
+      db: prisma,
+      id: driverId,
+      mode: "FOR NO KEY UPDATE",
+      table: "User",
+      beforeCommit: (tx) => deleteDrives({ db: tx, driveIds: [drive.driveId], userId: driverId }),
+    });
+    const uploading = upload([copy(drive)]);
+    try {
+      await lock.waitForWaiters(1);
+    } finally {
+      await lock.release();
+    }
+    expect((await uploading).drives?.discarded).toEqual([drive.driveId]);
+    expect(await listDrives()).toEqual([]);
+  });
+
+  test("a deletion waits for an upload already under way and removes what it stored", async () => {
+    const drive = record();
+    const sent = copy(drive);
+    const lock = await holdRowLock({
+      db: prisma,
+      id: driverId,
+      mode: "FOR SHARE",
+      table: "User",
+      beforeCommit: (tx) =>
+        tx.driveCopy.create({
+          data: {
+            groupId: familyId,
+            driveId: sent.driveId,
+            epochId: sent.epochId,
+            senderDeviceId: sent.senderDeviceId,
+            senderUserId: driverId,
+            startHour: sent.startHour,
+            payload: Buffer.from(sent.ciphertext, "base64"),
+            receivedAt: new Date(),
+          },
+        }),
+    });
+    const deleting = caller(driverId, driverDeviceId).drives.delete({ driveIds: [drive.driveId] });
+    try {
+      await lock.waitForWaiters(1);
+    } finally {
+      await lock.release();
+    }
+    expect(await deleting).toEqual({ deleted: 1 });
+    expect(await listDrives()).toEqual([]);
+  });
+
+  test("deleting a Drive ID never blocks another account's Drive with the same ID", async () => {
+    const drive = record();
+    await caller(viewerId, viewerDeviceId).drives.delete({ driveIds: [drive.driveId] });
+    expect((await upload([copy(drive)])).drives?.accepted).toEqual([drive.driveId]);
+    expect(await listDrives()).toHaveLength(1);
+  });
+
+  test("a deletion remembers only the account, the Drive ID and the hour", async () => {
+    const { driveId } = record();
+    await caller(driverId, driverDeviceId).drives.delete({ driveIds: [driveId] });
+    const remembered = await prisma.deletedDrive.findFirstOrThrow({ where: { driveId } });
+    expect(remembered).toEqual({
+      userId: driverId,
+      driveId,
+      deletedHour: expect.any(Number),
+    });
+    expect(Math.abs(remembered.deletedHour - nowHour())).toBeLessThanOrEqual(1);
+  });
+
+  test("an account's oldest remembered deletions make way for new ones", async () => {
+    const { driveId } = record();
+    await prisma.deletedDrive.createMany({
+      data: Array.from({ length: MAX_DELETED_DRIVES_PER_USER }, (_, index) => ({
+        userId: outsiderId,
+        driveId: `old-${String(index).padStart(5, "0")}`,
+        deletedHour: nowHour() - (index === 0 ? 20 : 10),
+      })),
+    });
+    await caller(outsiderId, outsiderDeviceId).drives.delete({ driveIds: [driveId] });
+    expect(await prisma.deletedDrive.count({ where: { userId: outsiderId } })).toBe(
+      MAX_DELETED_DRIVES_PER_USER,
+    );
+    expect(
+      await prisma.deletedDrive.count({
+        where: { userId: outsiderId, driveId: { in: [driveId, "old-00000"] } },
+      }),
+    ).toBe(1);
+  });
+
   test("a passenger mark replaces every copy under the same Epoch and Drive ID", async () => {
     const drive = record();
     const family = copy(drive, { epoch: 1 });
@@ -608,6 +742,8 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
     await store(soloId, deleterId, deleterDeviceId);
     await store(sharedId, deleterId, deleterDeviceId);
     await store(sharedId, driverId, driverDeviceId);
+    await caller(deleterId, deleterDeviceId).drives.delete({ driveIds: [record().driveId] });
+    expect(await prisma.deletedDrive.count({ where: { userId: deleterId } })).toBe(1);
     await prisma.user.update({
       where: { id: deleterId },
       data: { pendingDeletion: true, deletionDate: new Date(Date.now() - 60_000) },
@@ -620,6 +756,7 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("drives with Post
         securityAlerts: null,
       }),
     ).toBe(true);
+    expect(await prisma.deletedDrive.count({ where: { userId: deleterId } })).toBe(0);
     expect(await prisma.group.count({ where: { id: soloId } })).toBe(0);
     expect(
       (await prisma.driveCopy.findMany({ where: { groupId: sharedId } })).map(

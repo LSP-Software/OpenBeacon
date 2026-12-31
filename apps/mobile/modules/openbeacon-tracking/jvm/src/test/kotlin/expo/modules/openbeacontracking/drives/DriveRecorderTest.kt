@@ -270,6 +270,67 @@ class DriveRecorderTest {
     assertEquals(2, queue.list("owner", 10).size)
   }
 
+  private fun finishDriveThenLoseTheAppBeforeItsLogIsCleared(): DriveRecord {
+    val recorder = recorder()
+    recorder.onFixes("owner", fixes(15.0, 200))
+    val unfinished = log.read()!!
+    val finished = recorder.onFixes("owner", fixes(0.0, 300)).single()
+    log.save(unfinished)
+    return finished
+  }
+
+  @Test
+  fun aDriveThatFinishedJustBeforeTheAppWasKilledIsNotFoundAgain() {
+    val finished = finishDriveThenLoseTheAppBeforeItsLogIsCleared()
+    queue.deleteByOwner("owner")
+
+    assertNull(recorder().interrupt("owner"))
+    assertEquals(emptyList(), queue.list("owner", 10))
+    assertEquals(listOf(finished), records.list("owner"))
+  }
+
+  @Test
+  fun aDeletedDriveIsNotFoundAgainFromTheFixesOfAnAppThatWasKilled() {
+    val finished = finishDriveThenLoseTheAppBeforeItsLogIsCleared()
+    val restarted = recorder()
+    restarted.deleteDrives("owner", listOf(finished.driveId))
+
+    assertNull(log.read())
+    assertNull(restarted.interrupt("owner"))
+    assertEquals(emptyList(), queue.list("owner", 10))
+    assertEquals(emptyList(), records.list("owner"))
+  }
+
+  @Test
+  fun aDriveKeepsItsIdWhenTheAppIsKilledWhileItIsRecorded() {
+    recorder().onFixes("owner", fixes(15.0, 200))
+    val driveId = log.read()!!.driveId
+    val restarted = recorder()
+    restarted.onFixes("owner", fixes(15.0, 20))
+    assertEquals(driveId, restarted.interrupt("owner")?.driveId)
+  }
+
+  @Test
+  fun deletingAnotherDriveKeepsTheOneInProgress() {
+    val recorder = recorder()
+    recorder.onFixes("owner", fixes(15.0, 200))
+    val earlier = recorder.onFixes("owner", fixes(0.0, 300)).single()
+    recorder.onFixes("owner", fixes(15.0, 200))
+    recorder.deleteDrives("owner", listOf(earlier.driveId))
+
+    val later = recorder.onFixes("owner", fixes(0.0, 300)).single()
+    assertTrue(later.driveId != earlier.driveId)
+    assertEquals(listOf(later), records.list("owner"))
+  }
+
+  @Test
+  fun aLogFromAnOlderAppStillFinishesItsDrive() {
+    recorder().onFixes("owner", fixes(15.0, 200))
+    log.save(log.read()!!.copy(driveId = null))
+    assertEquals(32, recorder().interrupt("owner")?.driveId?.length)
+    assertEquals(2, queue.list("owner", 10).size)
+  }
+
   @Test
   fun aDriveGoingOnLongAfterARotationStaysSealedUnderItsStartEpoch() {
     val recorder = recorder()

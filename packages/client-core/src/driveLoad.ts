@@ -67,6 +67,7 @@ export const loadGroupDrives = async ({
   fetchDrives,
   fromHour,
   groupId,
+  signal,
   toHour,
   yieldToUi = () => new Promise((resolve) => setTimeout(resolve, 0)),
 }: {
@@ -75,6 +76,7 @@ export const loadGroupDrives = async ({
   fetchDrives: (input: RouterInputs["groupTracking"]["drives"]) => Promise<DrivesPage>;
   fromHour: number;
   groupId: string;
+  signal?: AbortSignal;
   toHour: number;
   yieldToUi?: () => Promise<void>;
 }) => {
@@ -132,6 +134,7 @@ export const loadGroupDrives = async ({
     }
     loaded.push({ ...drive, groupId, record });
   }
+  if (signal?.aborted) throw new Error("A newer load replaced this one.");
   cache.replaceHours(groupId, { fromHour, toHour }, loaded);
   return loaded.map(({ nonce: _nonce, ...drive }) => drive).sort(newestFirst);
 };
@@ -143,6 +146,7 @@ export const refreshGroupDrives = async ({
   fromHour,
   groupId,
   now,
+  signal,
 }: {
   cache: ReturnType<typeof createDriveCache>;
   epochKeyFor: (epochId: string) => Promise<EpochKeyMaterial | null>;
@@ -150,6 +154,7 @@ export const refreshGroupDrives = async ({
   fromHour: number;
   groupId: string;
   now: number;
+  signal?: AbortSignal;
 }) => {
   const toHour = Math.floor(now / HOUR_MS) + 1;
   const recentFromHour = Math.max(fromHour, Math.floor(now / HOUR_MS) - RECENT_HOURS);
@@ -166,6 +171,7 @@ export const refreshGroupDrives = async ({
     fromHour: full ? fromHour : recentFromHour,
     groupId,
     toHour,
+    ...(signal ? { signal } : {}),
   });
   if (full) cache.setLoadedHours(groupId, { fromHour, fullAt: now, toHour });
   else cache.extendLoadedHours(groupId, toHour);

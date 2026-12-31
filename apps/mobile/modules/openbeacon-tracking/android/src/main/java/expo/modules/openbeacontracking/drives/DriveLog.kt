@@ -2,6 +2,7 @@ package expo.modules.openbeacontracking.drives
 
 data class DriveLogEntry(
   val owner: String,
+  val driveId: String?,
   val startEpochs: Map<String, String>,
   val fixes: List<DriveFix>,
 )

@@ -17,6 +17,8 @@ import { ReasonError } from "./reasonError.ts";
 export const DRIVES_PER_DEVICE_GROUP_DAY = 50;
 const HOUR_MS = 3_600_000;
 const HISTORY_RETENTION_HOURS = HISTORY_RETENTION_MS / HOUR_MS;
+export const DELETED_DRIVE_KEEP_HOURS = HISTORY_RETENTION_HOURS + 1;
+export const MAX_DELETED_DRIVES_PER_USER = 10_000;
 
 export const uploadDriveCopies = async ({
   db,
@@ -60,9 +62,23 @@ export const uploadDriveCopies = async ({
       (drive.startHour < Math.max(firstHour, nowHour - HISTORY_RETENTION_HOURS) ||
         drive.startHour > nowHour + 1),
   );
-  const inWindow = current.filter(
+  const allowed = current.filter(
     (drive) => !sharingStopped.includes(drive) && !outsideWindow.includes(drive),
   );
+  const deletedIds =
+    allowed.length === 0
+      ? new Set<string>()
+      : new Set(
+          (
+            await db.$queryRaw<Array<{ driveId: string }>>(Prisma.sql`
+              SELECT "driveId" FROM "DeletedDrive"
+              WHERE "userId" = ${userId}
+                AND "driveId" = ANY(${allowed.map(({ driveId }) => driveId)}::text[])
+            `)
+          ).map(({ driveId }) => driveId),
+        );
+  const deleted = allowed.filter((drive) => deletedIds.has(drive.driveId));
+  const inWindow = allowed.filter((drive) => !deletedIds.has(drive.driveId));
   const stored =
     inWindow.length === 0
       ? new Set<string>()
@@ -117,7 +133,7 @@ export const uploadDriveCopies = async ({
   }
   return {
     accepted: charged.filter((drive) => inserted.has(drive.driveId)).map(({ driveId }) => driveId),
-    discarded: [...sharingStopped, ...outsideWindow, ...overAllowance].map(
+    discarded: [...sharingStopped, ...outsideWindow, ...deleted, ...overAllowance].map(
       ({ driveId }) => driveId,
     ),
     duplicates: [...inWindow.filter((drive) => stored.has(drive.driveId)), ...raced].map(
@@ -245,6 +261,47 @@ export const replaceDriveCopies = async ({
   `);
   return { replaced: storedGroupIds };
 };
+
+export const deleteDrives = async ({
+  db,
+  driveIds,
+  userId,
+}: {
+  db: Prisma.TransactionClient;
+  driveIds: string[];
+  userId: string;
+}) => {
+  await db.$queryRaw(Prisma.sql`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`);
+  const deletedHour = Math.floor((await readDatabaseTime(db)).getTime() / HOUR_MS);
+  await db.deletedDrive.createMany({
+    data: driveIds.map((driveId) => ({ userId, driveId, deletedHour })),
+    skipDuplicates: true,
+  });
+  await db.$executeRaw(Prisma.sql`
+    DELETE FROM "DeletedDrive"
+    WHERE "userId" = ${userId} AND "driveId" IN (
+      SELECT "driveId" FROM "DeletedDrive"
+      WHERE "userId" = ${userId}
+      ORDER BY "deletedHour" DESC, "driveId"
+      OFFSET ${MAX_DELETED_DRIVES_PER_USER}
+    )
+  `);
+  const { count } = await db.driveCopy.deleteMany({
+    where: { driveId: { in: driveIds }, senderUserId: userId },
+  });
+  return { deleted: count };
+};
+
+export const deleteExpiredDeletedDrives = ({
+  db,
+  nowHour,
+}: {
+  db: Pick<Prisma.TransactionClient, "$executeRaw">;
+  nowHour: number;
+}) =>
+  db.$executeRaw(Prisma.sql`
+    DELETE FROM "DeletedDrive" WHERE "deletedHour" < ${nowHour - DELETED_DRIVE_KEEP_HOURS}
+  `);
 
 export const deleteExpiredDriveCopies = async ({
   db,
