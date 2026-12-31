@@ -838,6 +838,17 @@ class TrackingCaptureServiceTest {
   }
 
   @Test
+  fun aStickyRestartWithOnlyApproximateLocationSharesNothingAndTellsTheOwner() {
+    shadowOf(application).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+    shadowOf(application).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+    val service = createService()
+
+    assertEquals(Service.START_NOT_STICKY, service.onStartCommand(null, 0, 1))
+    assertFalse(TrackingRuntime.isCaptureRunning)
+    assertTrue(hasNotice(expo.modules.openbeacontracking.R.string.openbeacon_notice_location_permission_body))
+  }
+
+  @Test
   fun aStickyRestartAfterSharingWasTurnedOffSaysNothing() {
     TrackingRuntime.setCaptureEnabled(application, false)
     shadowOf(application).denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
