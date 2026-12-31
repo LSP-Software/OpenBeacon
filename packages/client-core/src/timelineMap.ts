@@ -249,7 +249,10 @@ export const timelineArrows = ({
     });
 
   for (const run of runs) {
-    const points = run.map(toPixel);
+    const longitudes = run.map(([longitude]) => longitude);
+    const middle = (Math.min(...longitudes) + Math.max(...longitudes)) / 2;
+    const turns = Math.round(((west + east) / 2 - middle) / 360);
+    const points = run.map(([longitude, latitude]) => toPixel([longitude + turns * 360, latitude]));
     const legs = points.slice(1).map((to, index) => {
       const from = points[index] ?? to;
       return { from, to, length: Math.hypot(to.x - from.x, to.y - from.y) };

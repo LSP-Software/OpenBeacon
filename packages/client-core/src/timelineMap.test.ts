@@ -186,6 +186,21 @@ describe("timelineArrows", () => {
     expect(westbound.length).toBeGreaterThan(0);
   });
 
+  test("marks a line over the date line on whichever side the map shows", () => {
+    const overDateLine: Coordinate[] = [
+      [179, 0],
+      [180, 0],
+      [181, 0],
+    ];
+    const longitudesIn = (west: number, east: number) =>
+      arrows([overDateLine], 8, [west, -1, east, 1])
+        .map(([, tip]) => tip?.[0] ?? 0)
+        .filter((longitude) => longitude >= west && longitude <= east);
+    expect(longitudesIn(179, 180).length).toBeGreaterThan(0);
+    expect(longitudesIn(-180, -179).length).toBeGreaterThan(0);
+    expect(longitudesIn(-181, -179)).toHaveLength(longitudesIn(179, 181).length);
+  });
+
   const degreesPerPixel = 360 / (512 * 2 ** 8);
   const pointsEast = ([arm, tip]: Coordinate[]) => (tip?.[0] ?? 0) > (arm?.[0] ?? 0);
   const twoWayHalves = (marks: Coordinate[][]) =>
