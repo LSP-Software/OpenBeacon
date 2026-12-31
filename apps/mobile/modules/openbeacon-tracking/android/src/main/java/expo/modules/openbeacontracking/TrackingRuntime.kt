@@ -4,10 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import expo.modules.openbeacontracking.capture.CapturePipeline
 import expo.modules.openbeacontracking.capture.CaptureCommandState
 import expo.modules.openbeacontracking.capture.CaptureHistoryShare
@@ -458,6 +460,9 @@ object TrackingRuntime {
       epochKeyStore(context).list().isNotEmpty() &&
       !(hasLocationPermission(context) && hasBackgroundLocationPermission(context))
 
+  fun isLocationSwitchedOff(context: Context): Boolean =
+    context.getSystemService(LocationManager::class.java)?.let { !LocationManagerCompat.isLocationEnabled(it) } ?: false
+
   private fun hasLocationPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -483,6 +488,7 @@ object TrackingRuntime {
     if (!enabled) {
       SharingResumeWorker.cancel(context)
       Notices.dismiss(context, NoticeSlot.LOCATION_PERMISSION)
+      Notices.dismiss(context, NoticeSlot.LOCATION_SERVICES)
       Notices.dismiss(context, NoticeSlot.SHARING_CHANGED)
     }
   }

@@ -60,7 +60,7 @@ export const LocationSharingCard = ({
   const thisDevice = !device || device.isCurrent;
   const { permissionState } = useLocationPermissions();
   const missingPermission =
-    thisDevice && permissionState && !permissionState.isReadyForSharing ? permissionState : null;
+    thisDevice && permissionState?.shouldShowAccountWarning ? permissionState : null;
   const compatibilityProblem = useApiCompatibility()?.problem;
   const groups = useQuery({
     ...trpc.groupMembership.list.queryOptions(),

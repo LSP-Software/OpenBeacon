@@ -6,10 +6,13 @@ import android.app.NotificationManager
 import android.app.Service
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
@@ -72,6 +75,7 @@ class TrackingCaptureService : Service() {
   private var locationCallback: LocationCallback? = null
   private var locateCancellation: CancellationTokenSource? = null
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
+  private var locationSwitchReceiver: BroadcastReceiver? = null
   @Volatile
   private var minimumFixElapsedRealtimeNanos = 0L
   private val newestFixes = NewestFixes()
@@ -244,6 +248,7 @@ class TrackingCaptureService : Service() {
       Notices.dismiss(this, NoticeSlot.SHARING_CHANGED)
       currentIntervalMs = intervalMs
       watchConnectivity()
+      watchLocationSwitch()
       captureScope.launch { finishStaleDrive() }
       CrashCountdownController.resume(this)
       updateSharing()
@@ -374,6 +379,21 @@ class TrackingCaptureService : Service() {
     }
   }
 
+  private fun watchLocationSwitch() {
+    if (locationSwitchReceiver != null) return
+    var wasOff = TrackingRuntime.isLocationSwitchedOff(this)
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) {
+        val off = TrackingRuntime.isLocationSwitchedOff(context)
+        if (off == wasOff) return
+        wasOff = off
+        if (off) showNotice() else updateSharing()
+      }
+    }
+    ContextCompat.registerReceiver(this, receiver, IntentFilter(LocationManager.MODE_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    locationSwitchReceiver = receiver
+  }
+
   private fun requestUploadIfDue(generation: Long) {
     val nowMs = System.currentTimeMillis()
     val worthChecking =
@@ -417,6 +437,8 @@ class TrackingCaptureService : Service() {
     driveSensors.update(false)
     networkCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
     networkCallback = null
+    locationSwitchReceiver?.let { unregisterReceiver(it) }
+    locationSwitchReceiver = null
     sharingHandler.removeCallbacks(resumeSharing)
     getSystemService(AlarmManager::class.java)?.cancel(resumeSharingIntent)
     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -431,6 +453,7 @@ class TrackingCaptureService : Service() {
       TrackingRuntime.flightTracker(this).clear()
       TrackingRuntime.flightAlertOutbox(this).clear()
       stopCapture()
+      Notices.dismiss(this, NoticeSlot.LOCATION_SERVICES)
       parkCapture()
       return
     }
@@ -471,8 +494,16 @@ class TrackingCaptureService : Service() {
   }
 
   private fun showNotice() {
+    if (isHiddenByLocationSwitch()) {
+      Notices.show(this, if (TrackingRuntime.areCrashAlertsActive(this)) Notice.LOCATION_SERVICES_CRASH_ALERTS else Notice.LOCATION_SERVICES)
+    } else {
+      Notices.dismiss(this, NoticeSlot.LOCATION_SERVICES)
+    }
     getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification())
   }
+
+  private fun isHiddenByLocationSwitch() =
+    !TrackingRuntime.sharingState(this).isPaused(System.currentTimeMillis()) && TrackingRuntime.isLocationSwitchedOff(this)
 
   private fun stopAfterFailedStart() {
     if (TrackingRuntime.hasLostLocationPermission(this)) Notices.show(this, Notice.LOCATION_PERMISSION)
@@ -836,11 +867,13 @@ class TrackingCaptureService : Service() {
   private fun buildNotification(): Notification {
     val sharing = TrackingRuntime.sharingState(this)
     val paused = sharing.isPaused(System.currentTimeMillis())
-    val recordingDrive = !paused && TrackingRuntime.isDriveDetectionOn(this) && TrackingRuntime.driveRecorder(this).recording
+    val locationOff = isHiddenByLocationSwitch()
+    val recordingDrive = !paused && !locationOff && TrackingRuntime.isDriveDetectionOn(this) && TrackingRuntime.driveRecorder(this).recording
     val pausedUntil = sharing.pausedUntil
     val crashSharingUntil = TrackingRuntime.crashSharingUntil(this)?.takeIf { !paused && it > System.currentTimeMillis() }
     val body =
       when {
+        locationOff -> getString(R.string.openbeacon_tracking_notification_location_off_body)
         crashSharingUntil != null ->
           getString(
             R.string.openbeacon_crash_sharing_body,
@@ -866,6 +899,7 @@ class TrackingCaptureService : Service() {
         getString(
           when {
             paused -> R.string.openbeacon_tracking_notification_paused_title
+            locationOff -> R.string.openbeacon_tracking_notification_location_off_title
             crashSharingUntil != null -> R.string.openbeacon_crash_sharing_title
             recordingDrive -> R.string.openbeacon_tracking_notification_drive_title
             else -> R.string.openbeacon_tracking_notification_title

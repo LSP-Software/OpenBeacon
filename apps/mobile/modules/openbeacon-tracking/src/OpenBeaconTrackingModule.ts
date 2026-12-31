@@ -137,7 +137,8 @@ export type NoticeKind =
   | "deviceRemoved"
   | "signedOut";
 
-export type NoticeSlot = "compatibility" | "locationPermission" | "signedOut" | "sharingChanged";
+export type NoticeSlot =
+  "compatibility" | "locationPermission" | "locationServices" | "signedOut" | "sharingChanged";
 
 declare class OpenBeaconTrackingModule extends NativeModule<{
   onSync: (event: { reason: "upload" | "sharing" | "parked" }) => void;

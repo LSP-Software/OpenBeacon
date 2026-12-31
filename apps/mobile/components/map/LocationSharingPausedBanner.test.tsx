@@ -28,10 +28,11 @@ const preference = (paused: boolean): SharingPreference => ({
 });
 const Host = ({ children, ...props }: { children?: React.ReactNode; [key: string]: unknown }) =>
   React.createElement("host", props, children);
-mock.module("react-native", () => ({ View: Host }));
+mock.module("react-native", () => ({ Linking: {}, Platform: { OS: "android" }, View: Host }));
 mock.module("lucide-react-native", () => ({ MapPinOffIcon: () => null, PauseIcon: () => null }));
 let permissionState: {
-  isReadyForSharing: boolean;
+  locationServicesOn: boolean;
+  shouldShowAccountWarning: boolean;
   missing: ("foreground" | "precise" | "background")[];
 } | null = null;
 let permissionSettingsOpened = 0;
@@ -39,6 +40,7 @@ mock.module("expo-location", () => ({
   enableNetworkProviderAsync: async () => undefined,
   getBackgroundPermissionsAsync: async () => ({}),
   getForegroundPermissionsAsync: async () => ({}),
+  hasServicesEnabledAsync: async () => true,
   requestBackgroundPermissionsAsync: async () => ({}),
   requestForegroundPermissionsAsync: async () => ({}),
 }));
@@ -145,7 +147,11 @@ test("stays hidden while this device is sharing", async () => {
 });
 
 test("says this device isn't sharing when a location permission is missing", async () => {
-  permissionState = { isReadyForSharing: false, missing: ["background"] };
+  permissionState = {
+    locationServicesOn: true,
+    shouldShowAccountWarning: true,
+    missing: ["background"],
+  };
   const banner = await render();
   expect(banner).toContain("You’re not sharing your location");
   expect(banner).toContain("Background location is off");
@@ -153,8 +159,24 @@ test("says this device isn't sharing when a location permission is missing", asy
   expect(permissionSettingsOpened).toBe(1);
 });
 
+test("says so when the phone's location is switched off, unless sharing is paused", async () => {
+  permissionState = { locationServicesOn: false, shouldShowAccountWarning: true, missing: [] };
+  const banner = await render();
+  expect(banner).toContain("You’re not sharing your location");
+  expect(banner).toContain("Location is switched off");
+  await pressResume();
+  expect(permissionSettingsOpened).toBe(1);
+
+  locallyPaused = true;
+  expect(await render()).not.toContain("Location is switched off");
+});
+
 test("the paused banner takes the place of the not-sharing banner", async () => {
-  permissionState = { isReadyForSharing: false, missing: ["precise"] };
+  permissionState = {
+    locationServicesOn: true,
+    shouldShowAccountWarning: true,
+    missing: ["precise"],
+  };
   locallyPaused = true;
   const banner = await render();
   expect(banner).toContain("Your location sharing is paused");
@@ -163,7 +185,7 @@ test("the paused banner takes the place of the not-sharing banner", async () => 
 
 test("no not-sharing banner once every permission is granted, or before they're known", async () => {
   expect(await render()).not.toContain("not sharing");
-  permissionState = { isReadyForSharing: true, missing: [] };
+  permissionState = { locationServicesOn: true, shouldShowAccountWarning: false, missing: [] };
   expect(await render()).not.toContain("not sharing");
 });
 

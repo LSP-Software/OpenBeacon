@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.location.LocationManager
 import android.location.Location
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -27,6 +28,7 @@ import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import expo.modules.openbeacontracking.Notice
 import expo.modules.openbeacontracking.Notices
+import expo.modules.openbeacontracking.R
 import expo.modules.openbeacontracking.TrackingRuntime
 import expo.modules.openbeacontracking.drives.DriveFix
 import expo.modules.openbeacontracking.drives.DriveRecorder
@@ -89,6 +91,7 @@ class TrackingCaptureServiceTest {
     keysField.set(null, keys)
     shadowOf(application).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION, Manifest.permission.POST_NOTIFICATIONS)
     locateWakesField.set(null, LocateWakePolicy { locateClockMs })
+    shadowOf(application.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
   }
 
   @After
@@ -937,6 +940,107 @@ class TrackingCaptureServiceTest {
       time = System.currentTimeMillis()
       elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() + 1
     }
+
+  @Test
+  fun switchingLocationOffWhileSharingTellsTheOwnerUntilItIsBackOn() {
+    val service = startSharing()
+    assertFalse(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+
+    switchLocation(on = false)
+    assertTrue(TrackingRuntime.isCaptureRunning)
+    assertTrue(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+    assertEquals(application.getString(R.string.openbeacon_tracking_notification_location_off_title), sharingNoticeTitle())
+
+    switchLocation(on = true)
+    assertFalse(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+    assertEquals(application.getString(R.string.openbeacon_tracking_notification_title), sharingNoticeTitle())
+    assertFalse(TrackingCaptureService.isNoticeMissing(application))
+    assertFalse(shadowOf(service).isStoppedBySelf)
+  }
+
+  @Test
+  fun theLocationOffNoticeLeavesOutCrashAlertsWhenTheyAreOff() {
+    TrackingRuntime.setCrashAlerts(application, false)
+    startSharing()
+    switchLocation(on = false)
+
+    assertTrue(hasNotice(R.string.openbeacon_notice_location_services_body))
+    TrackingRuntime.setCrashAlerts(application, true)
+  }
+
+  @Test
+  fun startingToShareWithLocationAlreadyOffTellsTheOwner() {
+    switchLocation(on = false)
+    startSharing()
+
+    assertTrue(TrackingRuntime.isCaptureRunning)
+    assertTrue(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+  }
+
+  @Test
+  fun switchingLocationOffDuringAPauseSaysNothingUntilThePauseEnds() {
+    val service = createService()
+    service.onStartCommand(checkSharingIntent(), 0, 1)
+    switchLocation(on = false)
+    assertFalse(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+    assertEquals(application.getString(R.string.openbeacon_tracking_notification_paused_title), sharingNoticeTitle())
+
+    assertTrue(TrackingRuntime.applySharingState(application, "test-owner", "tablet", SharingCaptureState(revisionPrefix = "s0.2:")))
+    service.onStartCommand(sharingChangedIntent(), 0, 2)
+    assertTrue(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+  }
+
+  @Test
+  fun pausingWhileLocationIsOffClearsTheNotice() {
+    val service = startSharing()
+    switchLocation(on = false)
+
+    val pause = SharingCaptureState(revisionPrefix = "s0.3:", paused = true, pausedUntil = System.currentTimeMillis() + 3_600_000L)
+    assertTrue(TrackingRuntime.applySharingState(application, "test-owner", "tablet", pause))
+    service.onStartCommand(sharingChangedIntent(), 0, 2)
+    assertFalse(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+
+    assertTrue(TrackingRuntime.applySharingState(application, "test-owner", "tablet", SharingCaptureState(revisionPrefix = "s0.4:")))
+    service.onStartCommand(sharingChangedIntent(), 0, 3)
+    assertTrue(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+    assertTrue(TrackingRuntime.applySharingState(application, "test-owner", "tablet", SharingCaptureState(revisionPrefix = "s0.5:", paused = true)))
+    service.onStartCommand(sharingChangedIntent(), 0, 4)
+    assertFalse(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+  }
+
+  @Test
+  fun turningSharingOffClearsTheLocationOffNotice() {
+    startSharing()
+    switchLocation(on = false)
+    TrackingRuntime.setCaptureEnabled(application, false)
+
+    assertFalse(hasNotice(R.string.openbeacon_notice_location_services_crash_alerts_body))
+  }
+
+  private fun startSharing(): TrackingCaptureService {
+    TrackingRuntime.setSharingState(application, SharingCaptureState(revisionPrefix = "s0.2:"))
+    val service = createService()
+    service.onStartCommand(startIntent(TrackingRuntime.captureCommands.start()), 0, 1)
+    return service
+  }
+
+  private fun switchLocation(on: Boolean) {
+    shadowOf(application.getSystemService(LocationManager::class.java)).setLocationEnabled(on)
+    application.sendBroadcast(Intent(LocationManager.MODE_CHANGED_ACTION))
+    shadowOf(Looper.getMainLooper()).idle()
+  }
+
+  private fun sharingNoticeTitle() =
+    application
+      .getSystemService(NotificationManager::class.java)
+      .activeNotifications
+      .single { it.id == 7260 }
+      .notification.extras
+      .getCharSequence(android.app.Notification.EXTRA_TITLE)
+      .toString()
+
+  private fun sharingChangedIntent() =
+    Intent(application, TrackingCaptureService::class.java).apply { action = TrackingCaptureService.ACTION_SHARING_CHANGED }
 
   private fun drainStartedServices(): List<Intent> = generateSequence { shadowOf(application).nextStartedService }.toList()
 

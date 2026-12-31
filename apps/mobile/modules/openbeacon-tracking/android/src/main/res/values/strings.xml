@@ -5,6 +5,8 @@
   <string name="openbeacon_tracking_notification_title">Sharing your location</string>
   <string name="openbeacon_tracking_notification_drive_title">Recording a drive</string>
   <string name="openbeacon_tracking_notification_body">Your location is end-to-end encrypted. Your groups can see it.</string>
+  <string name="openbeacon_tracking_notification_location_off_title">Location is switched off</string>
+  <string name="openbeacon_tracking_notification_location_off_body">Your groups can\'t see where you are until you turn it back on.</string>
   <string name="openbeacon_tracking_notification_paused_title">Location sharing paused</string>
   <string name="openbeacon_tracking_notification_paused_body">Your groups can\'t see where you are.</string>
   <string name="openbeacon_tracking_notification_paused_until_body">Sharing starts again at %1$s.</string>
@@ -20,6 +22,10 @@
   <string name="openbeacon_notice_out_of_sync_body">The app and your server don\'t match. Open the app for details.</string>
   <string name="openbeacon_notice_location_permission_title">Location sharing stopped</string>
   <string name="openbeacon_notice_location_permission_body">OpenBeacon can no longer use your location all the time. Tap to turn it back on.</string>
+  <string name="openbeacon_notice_location_services_title">This phone\'s location is switched off</string>
+  <string name="openbeacon_notice_location_services_body">Your groups can\'t see where you are until you turn it back on.</string>
+  <string name="openbeacon_notice_location_services_crash_alerts_body">Your groups can\'t see where you are until you turn it back on, and Crash alerts may not work.</string>
+  <string name="openbeacon_notice_location_services_turn_on">Turn on location</string>
   <string name="openbeacon_notice_signed_out_title">Signed out of OpenBeacon</string>
   <string name="openbeacon_notice_device_removed_body">This phone was removed from your account and has stopped sharing your location.</string>
   <string name="openbeacon_notice_signed_out_body">This phone has stopped sharing your location. Sign in again to keep sharing.</string>

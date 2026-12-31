@@ -3,7 +3,7 @@ import { tryCatch } from "@openbeacon/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import type React from "react";
 import { useCallback, useEffect, useRef } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { useAppForeground } from "../hooks/useAppForeground.ts";
 import { authClient } from "../lib/auth-client.ts";
 import { useThisDeviceState } from "../lib/deviceActivation.ts";
@@ -52,7 +52,13 @@ export const TrackingProvider = ({
   const forceFlushRef = useRef(false);
   const forceKeyCheckRef = useRef(false);
   const recoveryCheckedUserRef = useRef<string | null>(null);
-  const startCapture = permissionState ? permissionState.isReadyForSharing : null;
+  const hiddenByLocationServices =
+    Platform.OS === "ios" &&
+    permissionState?.locationServicesOn === false &&
+    permissionState.foregroundStatus !== "undetermined";
+  const startCapture = permissionState
+    ? permissionState.isReadyForSharing || hiddenByLocationServices
+    : null;
   const startCaptureRef = useRef(startCapture);
   const userId = session?.user.id ?? null;
   const sessionUnknown = isPending && !session;

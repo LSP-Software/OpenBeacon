@@ -63,7 +63,7 @@ const OnboardingDoneScreen = () => {
           },
     permissionState === null
       ? { label: "Location", tone: "off", value: "Checking…" }
-      : permissionState.isReadyForSharing
+      : !permissionState.shouldShowAccountWarning
         ? { label: "Location", tone: "on", value: "Always, precise" }
         : {
             label: "Location",
@@ -145,7 +145,7 @@ const OnboardingDoneScreen = () => {
       }
       title="You’re ready"
       description={
-        permissionState?.isReadyForSharing === false
+        permissionState?.shouldShowAccountWarning
           ? `This ${noun} won’t share until location is on. Fix it below.`
           : `This ${noun} is set up. Here’s where things stand.`
       }
@@ -163,7 +163,7 @@ const OnboardingDoneScreen = () => {
             {whoCanSeeYou({
               groups: groups.data,
               hasPendingInvite: hasInvite,
-              locationReady: permissionState.isReadyForSharing,
+              locationReady: !permissionState.shouldShowAccountWarning,
               noun,
               userId,
             })}

@@ -30,6 +30,9 @@ let revokeCalls = 0;
 let revokeInputs: Array<{ keepDeviceRegistration: boolean }> = [];
 let sessionLossChecks = 0;
 let isReadyForSharing: boolean | null = true;
+let locationServicesOn = true;
+let foregroundStatus = "granted";
+const platform: { OS: "ios" | "android" } = { OS: "android" };
 let failFlush = false;
 let failReconcile = false;
 let alerts = 0;
@@ -99,8 +102,8 @@ mock.module("react-native", () => ({
         };
       },
     },
-    platformOS: "android",
   }),
+  Platform: platform,
 }));
 
 mock.module("../lib/alert.ts", () => ({
@@ -128,7 +131,10 @@ mock.module("@tanstack/react-query", () => ({
 
 mock.module("./LocationPermissionProvider.tsx", () => ({
   useLocationPermissions: () => ({
-    permissionState: isReadyForSharing === null ? null : { isReadyForSharing },
+    permissionState:
+      isReadyForSharing === null
+        ? null
+        : { foregroundStatus, isReadyForSharing, locationServicesOn },
   }),
 }));
 
@@ -175,6 +181,9 @@ describe("TrackingProvider", () => {
     revokeInputs = [];
     sessionLossChecks = 0;
     isReadyForSharing = true;
+    locationServicesOn = true;
+    foregroundStatus = "granted";
+    platform.OS = "android";
     failFlush = false;
     failReconcile = false;
     alerts = 0;
@@ -422,6 +431,24 @@ describe("TrackingProvider", () => {
 
     await renderProvider();
 
+    expect(reconcileCalls).toEqual([{ startCapture: false, force: true }]);
+  });
+
+  test("Location Services being off on iOS, which reads as denied, doesn't turn sharing off for good", async () => {
+    platform.OS = "ios";
+    isReadyForSharing = false;
+    locationServicesOn = false;
+    foregroundStatus = "denied";
+    await renderProvider();
+    expect(reconcileCalls).toEqual([{ startCapture: true, force: true }]);
+  });
+
+  test("Location Services being off never starts sharing before location was asked for", async () => {
+    platform.OS = "ios";
+    isReadyForSharing = false;
+    locationServicesOn = false;
+    foregroundStatus = "undetermined";
+    await renderProvider();
     expect(reconcileCalls).toEqual([{ startCapture: false, force: true }]);
   });
 

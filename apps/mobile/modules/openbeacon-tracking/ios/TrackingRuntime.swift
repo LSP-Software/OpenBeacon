@@ -255,6 +255,7 @@ enum TrackingRuntime {
     if changed && locked({ isCaptureRunning }) {
       DispatchQueue.main.async { LocationCapture.shared.updateSharing() }
     }
+    if state.isPaused(now: nowMillis()) { Notices.dismiss(.locationServices) }
     return true
   }
 
@@ -286,6 +287,7 @@ enum TrackingRuntime {
     if !enabled {
       cancelParkedCheck()
       Notices.dismiss(.locationPermission)
+      Notices.dismiss(.locationServices)
       Notices.dismiss(.sharingChanged)
     }
   }
@@ -330,8 +332,24 @@ enum TrackingRuntime {
       scheduleParkedCheck()
     } else if shouldRestoreCapture() {
       LocationCapture.shared.start(intervalMs: nil, generation: nil)
-    } else if hasLostLocationPermission() {
-      _ = Notices.show(.locationPermission)
+    } else {
+      showLostLocationNotice()
+    }
+  }
+
+  static func showLostLocationNotice() {
+    guard hasLostLocationPermission() else { return }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let servicesOn = CLLocationManager.locationServicesEnabled()
+      DispatchQueue.main.async {
+        guard hasLostLocationPermission() else { return }
+        if servicesOn {
+          _ = Notices.show(.locationPermission)
+          return
+        }
+        LocationCapture.shared.waitForLocationServices()
+        if !locked({ sharingState() }).isPaused(now: nowMillis()) { _ = Notices.show(.locationServices) }
+      }
     }
   }
 
@@ -355,11 +373,11 @@ enum TrackingRuntime {
   }
 
   static func showResumeNotice() {
-    _ = Notices.show(
-      hasLostLocationPermission()
-        ? .locationPermission
-        : sharingState().isPaused(now: nowMillis()) ? .sharingChanged : .sharingResumed
-    )
+    if hasLostLocationPermission() {
+      showLostLocationNotice()
+      return
+    }
+    _ = Notices.show(sharingState().isPaused(now: nowMillis()) ? .sharingChanged : .sharingResumed)
   }
 
   private static let parkedCheckIdentifier = (Bundle.main.bundleIdentifier ?? "net.openbeacon.app") + ".sharing-check"

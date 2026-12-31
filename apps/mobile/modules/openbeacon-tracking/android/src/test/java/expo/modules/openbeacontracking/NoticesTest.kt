@@ -5,7 +5,10 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,6 +114,37 @@ class NoticesTest {
 
     assertEquals(listOf(application.getString(R.string.openbeacon_notice_location_permission_body)), texts())
   }
+
+  @Test
+  fun theLocationOffNoticeOpensTheLocationSettingsAndTheAccountScreen() {
+    Notices.show(application, Notice.LOCATION_SERVICES)
+    val notification = shadowOf(manager).allNotifications.single()
+
+    assertEquals(Uri.parse("openbeacon:///account/overview"), shadowOf(notification.contentIntent).savedIntent.data)
+    val action = notification.actions.single()
+    assertEquals(application.getString(R.string.openbeacon_notice_location_services_turn_on), action.title.toString())
+    assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, shadowOf(action.actionIntent).savedIntent.action)
+  }
+
+  @Test
+  fun aSwipedLocationOffNoticeStaysAwayWhileLocationIsOffAndComesBackQuietlyWithinTheHour() {
+    Notices.show(application, Notice.LOCATION_SERVICES)
+    assertFalse(isSilent())
+    manager.cancelAll()
+    Notices.show(application, Notice.LOCATION_SERVICES)
+    assertTrue(texts().isEmpty())
+
+    Notices.dismiss(application, NoticeSlot.LOCATION_SERVICES)
+    Notices.show(application, Notice.LOCATION_SERVICES)
+    assertTrue(isSilent())
+
+    Notices.dismiss(application, NoticeSlot.LOCATION_SERVICES)
+    application.getSharedPreferences("openbeacon_notices", Context.MODE_PRIVATE).edit().putLong("locationServices.alertedAt", System.currentTimeMillis() - 3_600_001L).commit()
+    Notices.show(application, Notice.LOCATION_SERVICES)
+    assertFalse(isSilent())
+  }
+
+  private fun isSilent() = shadowOf(manager).allNotifications.single().group == NotificationCompat.GROUP_KEY_SILENT
 
   @Test
   fun bridgeKindsAndSlotsResolveToTheirNotices() {
