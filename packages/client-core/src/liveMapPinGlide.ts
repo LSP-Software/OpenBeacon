@@ -6,7 +6,7 @@ const MAX_MERCATOR_LATITUDE = 85.05112878;
 const METERS_PER_DEGREE = 111_320;
 const SHORTEST_GLIDE_METERS = 5;
 
-const wrapLongitude = (longitude: number) => {
+export const wrapLongitude = (longitude: number) => {
   "worklet";
   return longitude >= 180 ? longitude - 360 : longitude < -180 ? longitude + 360 : longitude;
 };

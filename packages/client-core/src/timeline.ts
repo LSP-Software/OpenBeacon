@@ -1,5 +1,6 @@
 import type { PlaceGeometryV1 } from "@openbeacon/encryption";
 import { senderHistoryStart } from "./historyShare.ts";
+import { wrapLongitude } from "./liveMapPinGlide.ts";
 import { metersBetween } from "./places.ts";
 import type {
   TimelineDay,
@@ -75,7 +76,9 @@ const interpolate = (
   return {
     accuracy: between(from.accuracy, to.accuracy),
     latitude: from.latitude + (to.latitude - from.latitude) * fraction,
-    longitude: from.longitude + (to.longitude - from.longitude) * fraction,
+    longitude: wrapLongitude(
+      from.longitude + wrapLongitude(to.longitude - from.longitude) * fraction,
+    ),
     speed: between(from.speed, to.speed) ?? from.speed ?? to.speed,
   };
 };

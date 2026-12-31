@@ -51,6 +51,31 @@ describe("timelineRoute", () => {
     expect(gap?.to).toBeCloseTo(5 / 6, 3);
   });
 
+  test("keeps a line that crosses the date line in one piece, there and back", () => {
+    const flight = (
+      start: number,
+      from: TimelinePosition,
+      to: TimelinePosition,
+    ): TimelineSegment => ({ kind: "flight", start, end: start + 1, from, to });
+    const route = timelineRoute([
+      moving(0, at(-37, 174), at(-37, 175)),
+      flight(1, at(-37, 175), at(-10, -175)),
+      flight(2, at(-10, -175), at(21, -158)),
+      moving(3, at(21, -158), at(21, -157)),
+      flight(4, at(21, -157), at(-37, 175)),
+      moving(5, at(-37, 175), at(-37, 174)),
+    ]);
+    expect(route.flights.map((line) => line.map(([longitude]) => longitude))).toEqual([
+      [175, 185, 202],
+      [-157, -185],
+    ]);
+    expect(route.runs.map((line) => line.map(([longitude]) => longitude))).toEqual([
+      [174, 175],
+      [-158, -157],
+      [175, 174],
+    ]);
+  });
+
   test("draws a pause only when its ends are apart", () => {
     const route = timelineRoute([
       { kind: "pause", start: 0, end: 1, from: at(0), to: at(0.0001) },

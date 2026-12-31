@@ -1,3 +1,4 @@
+import { wrapLongitude } from "./liveMapPinGlide.ts";
 import type { TimelineSegment } from "./timelineTypes.ts";
 
 export type TimelineTrack = {
@@ -92,7 +93,10 @@ export const timelineTrackCoordinateAt = (
   const start = track.start[index] ?? 0;
   const fraction = (time - start) / ((track.end[index] ?? start) - start);
   return [
-    fromLongitude + ((track.toLongitude[index] ?? fromLongitude) - fromLongitude) * fraction,
+    wrapLongitude(
+      fromLongitude +
+        wrapLongitude((track.toLongitude[index] ?? fromLongitude) - fromLongitude) * fraction,
+    ),
     fromLatitude + ((track.toLatitude[index] ?? fromLatitude) - fromLatitude) * fraction,
   ];
 };

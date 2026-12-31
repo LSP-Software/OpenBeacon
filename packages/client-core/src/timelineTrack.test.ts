@@ -61,6 +61,24 @@ test("the packed track finds the same place as the Timeline model at every momen
   }
 });
 
+test("a flight over the date line takes the short way round", () => {
+  for (const [from, to] of [
+    [at(-37, 175), at(21, -158)],
+    [at(21, -158), at(-37, 175)],
+  ] as const) {
+    const flight: TimelineSegment[] = [{ kind: "flight", start: 0, end: 10 * MIN, from, to }];
+    const track = packTimelineTrack(flight);
+    for (const [time, longitude] of [
+      [0, from.longitude],
+      [5 * MIN, -171.5],
+      [10 * MIN, to.longitude],
+    ] as const) {
+      expect(timelinePositionAt(flight, time).position?.longitude).toBeCloseTo(longitude, 10);
+      expect(timelineTrackCoordinateAt(track, 0, time)[0]).toBeCloseTo(longitude, 10);
+    }
+  }
+});
+
 test("back-to-back moving segments share one status so scrubbing through a trip doesn't churn", () => {
   const track = packTimelineTrack(segments);
   expect([...track.status]).toEqual([0, 1, 1, 3, 4, 5, 6, 7, 8]);
