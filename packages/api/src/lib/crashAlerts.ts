@@ -255,7 +255,7 @@ export const readCrashAlertsSince = async ({
       notify = effectiveNotificationSetting("CRASH_ALERTS", setting ?? undefined).phone;
       const memberships = await db.groupMember.findMany({
         where: { userId },
-        select: { groupId: true, createdAt: true },
+        select: { groupId: true, createdAt: true, joinedEpochNumber: true },
       });
       if (memberships.length === 0) return [];
       const windows = await readSenderWindows(
@@ -273,6 +273,7 @@ export const readCrashAlertsSince = async ({
                   {
                     groupId: window.groupId,
                     senderUserId: window.senderUserId,
+                    epoch: { epochNumber: { gte: membership.joinedEpochNumber } },
                     receivedAt: {
                       gte: new Date(
                         Math.max(since.getTime(), membership.createdAt.getTime(), window.from),
@@ -295,10 +296,12 @@ export const readCrashAlertsSince = async ({
 export const readGroupCrashAlerts = async ({
   db,
   groupId,
+  joinedEpochNumber,
   memberSince,
 }: {
   db: PrismaClient;
   groupId: string;
+  joinedEpochNumber: number;
   memberSince: Date;
 }) => {
   const now = await readDatabaseTime(db);
@@ -306,6 +309,7 @@ export const readGroupCrashAlerts = async ({
   const rows = await db.crashAlert.findMany({
     where: {
       groupId,
+      epoch: { epochNumber: { gte: joinedEpochNumber } },
       ...activeSenderDevice,
       OR: windows.map((window) => ({
         senderUserId: window.senderUserId,

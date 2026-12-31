@@ -1,4 +1,5 @@
-import { errorCode, tryCatch } from "@openbeacon/shared";
+import { errorCode } from "./errorCode.ts";
+import { tryCatch } from "./tryCatch.ts";
 
 const checkTimedOut = "SERVICE_CHECK_TIMED_OUT";
 

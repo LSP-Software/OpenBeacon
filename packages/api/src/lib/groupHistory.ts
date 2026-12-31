@@ -80,15 +80,17 @@ export const readGroupHistory = async ({
   now: Date;
 }) => {
   const since = new Date(Math.max(now.getTime() - HISTORY_RETENTION_MS, memberSince.getTime()));
-  const eventTypes = categories?.flatMap((category) => categoryEventTypes[category]);
+  const eventTypes =
+    categories?.flatMap((category) => categoryEventTypes[category]) ??
+    Object.values(GroupEventType);
   const includeArrivals = !categories || categories.includes("arrivals");
   const [events, transitions] = await Promise.all([
-    eventTypes?.length === 0
+    eventTypes.length === 0
       ? []
       : db.groupEvent.findMany({
           where: {
             groupId,
-            ...(eventTypes ? { type: { in: eventTypes } } : {}),
+            type: { in: eventTypes },
             createdAt: { gte: since, ...(before ? { lte: before.at } : {}) },
             ...(before
               ? { OR: [{ createdAt: { lt: before.at } }, { id: { lt: before.id } }] }
@@ -130,6 +132,10 @@ export const readGroupHistory = async ({
   };
 };
 
+const unreadEventTypes = Object.values(GroupEventType).filter(
+  (type) => type !== GroupEventType.LOCATION_UPDATE_REQUESTED,
+);
+
 export const readGroupHistoryLatest = async ({
   db,
   now,
@@ -146,7 +152,7 @@ export const readGroupHistoryLatest = async ({
         AND e."createdAt" >= m."createdAt"
         AND e."createdAt" >= (${new Date(now.getTime() - HISTORY_RETENTION_MS).toISOString()}::timestamptz AT TIME ZONE 'UTC')
         AND COALESCE(e."actorUserId", e."subjectUserId") IS DISTINCT FROM ${userId}
-        AND e."type" <> ${GroupEventType.LOCATION_UPDATE_REQUESTED}::"GroupEventType"
+        AND e."type"::text = ANY(${unreadEventTypes})
     ) AS "latestAt"
     FROM "GroupMember" m
     WHERE m."userId" = ${userId}

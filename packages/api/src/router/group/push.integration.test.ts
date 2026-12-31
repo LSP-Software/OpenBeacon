@@ -640,6 +640,68 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("push wake-ups", 
       errors.mockRestore();
     });
 
+    test("a failed database read is tried once more, so a Crash alert still wakes the Group", async () => {
+      const f = await setup();
+      const errors = spyOn(console, "error").mockImplementation(() => {});
+      const failures = { crashAlert: 0, pushToken: 0 };
+      const failing = async <Result>(model: keyof typeof failures, read: () => Promise<Result>) => {
+        if (failures[model] === 0) return read();
+        failures[model] -= 1;
+        throw new Error("Connection terminated");
+      };
+      const flakyPush = createPushSender({
+        db: prisma.$extends({
+          query: {
+            crashAlert: { findMany: ({ args, query }) => failing("crashAlert", () => query(args)) },
+            pushToken: { findMany: ({ args, query }) => failing("pushToken", () => query(args)) },
+          },
+        }) as unknown as typeof prisma,
+        fcm: fakeFcm,
+        setTimer: (run, ms) => timers.push({ ms, run }),
+        runInBackground: (task) => tasks.push(task),
+      });
+      const alert = await prisma.crashAlert.create({
+        data: {
+          groupId: f.groupId,
+          messageId: crypto.randomUUID(),
+          epochId: `${f.groupId}-epoch`,
+          senderDeviceId: `${f.alice}-phone`,
+          senderUserId: f.alice,
+          payload: new Uint8Array(168),
+          receivedAt: new Date(),
+        },
+      });
+      const everyoneElse = [
+        `${f.bob}-phone`,
+        `${f.bob}-tablet`,
+        `${f.carol}-phone`,
+        `${f.dave}-phone`,
+      ];
+
+      Object.assign(failures, { crashAlert: 1, pushToken: 1 });
+      flakyPush.crashAlerts([alert.id]);
+      await settle();
+      await runTimers(5_000);
+      await runTimers(1_000);
+      expect(sent).toEqual([]);
+      await runTimers(5_000);
+      expect(f.woken()).toEqual(everyoneElse);
+      expect(timers).toEqual([]);
+      expect(errors).not.toHaveBeenCalled();
+
+      sent.length = 0;
+      failures.crashAlert = 2;
+      flakyPush.crashAlerts([alert.id]);
+      await settle();
+      await runTimers(5_000);
+      expect(timers).toEqual([]);
+      expect(sent).toEqual([]);
+      expect(errors.mock.calls.map(([message]) => String(message).replace(/^\S+ /, ""))).toEqual([
+        "[push] could not choose who to wake for a crash alert",
+      ]);
+      errors.mockRestore();
+    });
+
     test("every message to the FCM endpoint is a content-free wake-up", async () => {
       const f = await setup();
       const key = await crypto.subtle.generateKey(

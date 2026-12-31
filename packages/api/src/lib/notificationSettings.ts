@@ -1,14 +1,18 @@
 import type { SecurityAlerts } from "@openbeacon/auth";
 import { type NotificationType, Prisma, type PrismaClient } from "@openbeacon/database";
 import type { TurnedOffNotification } from "@openbeacon/email";
-import { effectiveNotificationSetting, notificationTypes } from "@openbeacon/schemas";
+import {
+  effectiveNotificationSetting,
+  notificationTypeSchema,
+  notificationTypes,
+} from "@openbeacon/schemas";
 
 export const readNotificationSettings = async (
   db: Pick<Prisma.TransactionClient, "notificationSetting">,
   userId: string,
 ) => {
   const stored = await db.notificationSetting.findMany({
-    where: { userId },
+    where: { userId, type: { in: notificationTypeSchema.options } },
     select: { type: true, email: true, phone: true },
   });
   return (Object.keys(notificationTypes) as NotificationType[]).map((type) => ({
