@@ -19,6 +19,7 @@ import { type DayEntry, dayEntries } from "./timelineDay.ts";
 import { useViewer } from "./viewer.tsx";
 
 const ROWS_RELOAD_MS = 60_000;
+const LATE_UPLOADS_MS = 15 * 60_000;
 
 const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number; isError: boolean }[]) =>
   results.map((result) => ({
@@ -74,11 +75,17 @@ export const useDayRows = ({
           days !== undefined && userIds.length > 0 && (reload || query.state.data === undefined),
         queryKey: ["viewerDay", group.id, day.key, userIds, shares],
         refetchInterval: ({ state }: DayQuery) =>
-          (state.data ? reload && state.data.loadedAt < day.end : state.status === "error")
+          (
+            state.data
+              ? reload && state.data.loadedAt < day.end + LATE_UPLOADS_MS
+              : state.status === "error"
+          )
             ? ROWS_RELOAD_MS
             : false,
         staleTime: ({ state }: DayQuery) =>
-          state.data && state.data.loadedAt >= day.end ? Infinity : ROWS_RELOAD_MS,
+          state.data && state.data.loadedAt >= day.end + LATE_UPLOADS_MS
+            ? Infinity
+            : ROWS_RELOAD_MS,
         queryFn: async ({ queryKey, signal }: { queryKey: unknown[]; signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
           const previous = queryClient.getQueryData<LoadedDay>(queryKey);

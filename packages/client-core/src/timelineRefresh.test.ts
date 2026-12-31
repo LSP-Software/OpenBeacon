@@ -430,6 +430,16 @@ describe("refreshTimelineDay", () => {
     expect(server.ranges[0]?.fromHour).toBe(day.start / HOUR_MS + 9);
   });
 
+  test("picks up the end of the day's last stop when it is uploaded after midnight", async () => {
+    const server = startedServer();
+    const pointId = server.send("10", at(23, 20), 51.5, { until: at(23, 52) });
+    const first = await refresh(server, undefined, at(24, 0.5));
+    server.send("10", at(23, 20), 51.5, { pointId, until: at(24) });
+    const next = await refresh(server, first.held, at(24, 5));
+    expect(server.ranges.at(-1)?.fromHour).toBe(day.start / HOUR_MS + 23);
+    await expectSameAsFullLoad(server, next, at(24, 5));
+  });
+
   test("picks up a stop closed between asking for the hour counts and asking for the points", async () => {
     const server = startedServer();
     const pointId = server.send("10", at(8, 31), 51.5, { until: at(8, 56) });

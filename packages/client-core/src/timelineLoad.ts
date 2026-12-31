@@ -454,7 +454,7 @@ export const refreshTimelineDay = async ({
         })
       : { rows: [], streams: new Map<string, RangeStream>() };
 
-  let fetchedHour = Math.floor(now / HOUR_MS);
+  let fetchedHour = Math.min(Math.floor(now / HOUR_MS), dayWindow.toHour - 1);
   const lastHeldHour = lastHeldHours(held?.streams ?? new Map());
   for (const { capturedHour, streamId } of fetched.rows) {
     const stream = fetched.streams.get(streamId);

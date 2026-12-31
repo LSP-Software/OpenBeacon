@@ -294,17 +294,23 @@ describe("day board rows", () => {
     expect(shown?.enabled({ state: { data: today } })).toBe(true);
   });
 
-  test("load a day again that was last loaded before it ended, then leave it alone", () => {
+  test("keep loading a day until phones have had time to upload its end, then leave it alone", () => {
     historyDays.set("family", daysFor([{ points: 3, userId: "bob" }]));
     rowsFor({ groups: [{ id: "family", members: [{ userId: "bob" }] }] });
     const [query] = dayQueries;
-    const beforeMidnight = { data: loadedFor(["bob"], [8], day.end - 60_000), status: "success" };
-    const afterMidnight = { data: loadedFor(["bob"], [8], day.end), status: "success" };
+    const loadedAt = (minutesAfterMidnight: number) => ({
+      state: {
+        data: loadedFor(["bob"], [8], day.end + minutesAfterMidnight * 60_000),
+        status: "success",
+      },
+    });
 
-    expect(query?.staleTime({ state: beforeMidnight })).toBe(60_000);
-    expect(query?.refetchInterval({ state: beforeMidnight })).toBe(60_000);
-    expect(query?.staleTime({ state: afterMidnight })).toBe(Infinity);
-    expect(query?.refetchInterval({ state: afterMidnight })).toBe(false);
+    for (const minutes of [-1, 0, 1, 14]) {
+      expect(query?.staleTime(loadedAt(minutes))).toBe(60_000);
+      expect(query?.refetchInterval(loadedAt(minutes))).toBe(60_000);
+    }
+    expect(query?.staleTime(loadedAt(15))).toBe(Infinity);
+    expect(query?.refetchInterval(loadedAt(15))).toBe(false);
   });
 
   test("reload today from the last loaded hour, keeping the day already loaded", async () => {
