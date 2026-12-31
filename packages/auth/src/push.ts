@@ -55,6 +55,12 @@ export const createPushSender = ({
       }),
     );
 
+  const backgroundWithRetry = (task: () => Promise<unknown>, failure: string) =>
+    background(async () => {
+      const { error } = await tryCatch(task());
+      if (error) setTimer(() => background(task, failure), 5_000);
+    }, failure);
+
   const usersWithPhoneOn = async (userIds: string[], type: NotificationType) => {
     const stored = await db.notificationSetting.findMany({
       where: { userId: { in: userIds }, type },
@@ -329,10 +335,10 @@ export const createPushSender = ({
     if (fresh.length === 0) return;
     const startBatch = queued.size === 0;
     for (const deviceId of fresh) queued.set(deviceId, kind);
-    if (startBatch) setTimer(() => background(flush, "could not send wakes"), batchMs);
+    if (startBatch) setTimer(flush, batchMs);
   };
 
-  const flush = async () => {
+  const flush = () => {
     const at = now();
     for (const woken of [lastWokenAt, lastLocatedAt]) {
       for (const [deviceId, wokenAt] of woken) {
@@ -363,7 +369,10 @@ export const createPushSender = ({
       lastWokenAt.set(deviceId, at);
       if (kind === "locate") lastLocatedAt.set(deviceId, at);
     }
-    const kinds = new Map(due);
+    backgroundWithRetry(() => wake(new Map(due)), "could not send wakes");
+  };
+
+  const wake = async (kinds: Map<string, WakeKind>) => {
     const tokens = await db.pushToken.findMany({
       where: {
         deviceId: { in: [...kinds.keys()] },
@@ -383,7 +392,7 @@ export const createPushSender = ({
   const wakeAfterSettle = (pick: () => Promise<string[]>) => {
     if (!fcm) return;
     setTimer(
-      () => background(async () => queue(await pick()), "could not choose who to wake"),
+      () => backgroundWithRetry(async () => queue(await pick()), "could not choose who to wake"),
       settleMs,
     );
   };
@@ -404,7 +413,7 @@ export const createPushSender = ({
     accountNotice: (noticeId: string) => wakeAfterSettle(() => accountNoticeRecipients(noticeId)),
     crashAlerts: (rowIds: string[]) => {
       if (!fcm || rowIds.length === 0) return;
-      background(
+      backgroundWithRetry(
         async () => queue(await crashAlertRecipients(rowIds), "sync", true),
         "could not choose who to wake for a crash alert",
       );
