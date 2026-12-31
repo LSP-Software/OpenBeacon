@@ -1,4 +1,4 @@
-import { afterAll, expect, mock, test } from "bun:test";
+import { afterAll, expect, mock, spyOn, test } from "bun:test";
 import { tryCatch } from "@openbeacon/shared";
 
 const query = mock(async () => []);
@@ -16,6 +16,7 @@ mock.module("@openbeacon/api/s3client.ts", () => ({ s3Client: { destroy: destroy
 mock.module("@openbeacon/email", () => ({
   checkEmail,
   emailEnabled: true,
+  emailUnreachableCode: "EMAIL_UNREACHABLE",
   sendSecurityAlertEmail: mock(async () => {}),
 }));
 mock.module("@openbeacon/auth/securityAlerts.ts", () => ({
@@ -74,6 +75,20 @@ test("fails startup when the email provider check fails", async () => {
   console.error = error;
   const result = await tryCatch(checkServices());
   console.error = original;
-  expect(result.error?.message).toBe("Service connectivity validation failed");
+  expect(result.error?.message).toBe("Service configuration validation failed");
   expect(error).toHaveBeenCalledWith("  Email: failed");
+});
+
+test("starts while the email provider is down, so clean-up and account deletion keep running", async () => {
+  checkEmail.mockImplementationOnce(async () => {
+    throw Object.assign(new Error("SMTP server could not be reached"), {
+      code: "EMAIL_UNREACHABLE",
+    });
+  });
+  const warnings = spyOn(console, "warn").mockImplementation(() => {});
+  await checkServices();
+  expect(warnings).toHaveBeenCalledWith(
+    "  Email: unreachable (EMAIL_UNREACHABLE), starting anyway; it is tried again each time it is needed",
+  );
+  warnings.mockRestore();
 });

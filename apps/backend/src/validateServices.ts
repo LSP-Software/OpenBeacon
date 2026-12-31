@@ -2,10 +2,9 @@ import { checkImageStorage } from "@openbeacon/api/checkStorage.ts";
 import { checkMapStorage } from "@openbeacon/api/mapStorage.ts";
 import { checkGoogleSignIn, fcm } from "@openbeacon/auth";
 import { checkEmail, emailEnabled, emailUnreachableCode } from "@openbeacon/email";
-import { checkServices, errorCode } from "@openbeacon/shared";
+import { checkOptionalServices, checkServices, errorCode } from "@openbeacon/shared";
 import { pingRedis } from "@openbeacon/cache";
 import { cache } from "./cache.ts";
-import { checkOptionalServices } from "./checkOptionalServices.ts";
 import { db } from "./db.ts";
 import { env } from "./env.ts";
 

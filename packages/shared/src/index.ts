@@ -8,6 +8,7 @@ export type {
 } from "./locationSharingTypes.ts";
 export { logRateLimit } from "./utils/logRateLimit.ts";
 export { checkServices } from "./utils/checkServices.ts";
+export { checkOptionalServices } from "./utils/checkOptionalServices.ts";
 export { validateEnv } from "./utils/validateEnv.ts";
 export {
   apiCompatibilityLevel,
