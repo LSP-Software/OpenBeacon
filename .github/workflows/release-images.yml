@@ -90,7 +90,7 @@ jobs:
           provenance: mode=max
           sbom: true
           tags: docker.io/lspsoftware/openbeacon-backend:${{ steps.version.outputs.version }}
-          no-cache-filters: base
+          build-args: RELEASE=${{ github.run_id }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
       - name: Build and push scheduled jobs
@@ -112,7 +112,7 @@ jobs:
           provenance: mode=max
           sbom: true
           tags: docker.io/lspsoftware/openbeacon-scheduled-jobs:${{ steps.version.outputs.version }}
-          no-cache-filters: base
+          build-args: RELEASE=${{ github.run_id }}
           cache-from: type=gha,scope=scheduled-jobs
           cache-to: type=gha,mode=max,scope=scheduled-jobs
       - name: Build and push map tiles
@@ -134,7 +134,7 @@ jobs:
           provenance: mode=max
           sbom: true
           tags: docker.io/lspsoftware/openbeacon-map-tiles:${{ steps.version.outputs.version }}
-          no-cache-filters: base
+          build-args: RELEASE=${{ github.run_id }}
           cache-from: type=gha,scope=map-tiles
           cache-to: type=gha,mode=max,scope=map-tiles
       - name: Build and push web viewer
