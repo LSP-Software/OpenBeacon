@@ -375,7 +375,7 @@ class TrackingCaptureService : Service() {
   private fun requestUploadIfDue(generation: Long) {
     val nowMs = System.currentTimeMillis()
     val worthChecking =
-      synchronized(captureStateLock) { placeUploadWaiting || nowMs - lastUploadRequestMs >= currentUploadIntervalMs }
+      synchronized(captureStateLock) { placeUploadWaiting || UploadRequestPolicy.intervalPassed(nowMs - lastUploadRequestMs, currentUploadIntervalMs) }
     if (!worthChecking || TrackingRuntime.sharingState(this).isPaused(nowMs) || !hasPendingUploads()) return
     synchronized(captureStateLock) {
       val startUpload =

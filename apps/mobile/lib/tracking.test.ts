@@ -1633,6 +1633,20 @@ describe("tracking service", () => {
     expect(requeued).toEqual([]);
   });
 
+  test("retries a point whose last attempt is in the future because the clock was set back", async () => {
+    pendingCiphertexts = [
+      {
+        ...createQueueItem({ clientPointId: "point-1", groupId: "group-1", id: 1 }),
+        attemptCount: 1,
+        lastAttemptAt: Date.now() + 3_600_000,
+      },
+    ];
+
+    await flushPendingTrackingPoints();
+
+    expect(markedInFlight).toEqual([[1]]);
+  });
+
   test("deletes queued points the server would refuse instead of uploading them", async () => {
     pendingCiphertexts = [
       {

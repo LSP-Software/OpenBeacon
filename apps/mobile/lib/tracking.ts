@@ -624,6 +624,7 @@ const getRetryDelayMs = (attemptCount: number) =>
 const isReadyForRetry = (item: CiphertextQueueItem, now: number) =>
   item.attemptCount === 0 ||
   item.lastAttemptAt === null ||
+  now < item.lastAttemptAt ||
   now - item.lastAttemptAt >= getRetryDelayMs(item.attemptCount);
 
 const getErrorCode = (error: unknown) => {
