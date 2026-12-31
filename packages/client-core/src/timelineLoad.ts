@@ -318,6 +318,23 @@ type TimelineDayHeld = {
   streams: HeldStreams;
 };
 
+const deviceKey = ({
+  senderDeviceId,
+  senderUserId,
+}: Pick<RangeStream, "senderDeviceId" | "senderUserId">) =>
+  JSON.stringify([senderUserId, senderDeviceId]);
+
+const lastHeldHours = (held: HeldStreams) => {
+  const lastHours = new Map<string, number>();
+  for (const { hours, stream } of held.values()) {
+    const device = deviceKey(stream);
+    for (const hour of hours.keys()) {
+      lastHours.set(device, Math.max(lastHours.get(device) ?? hour, hour));
+    }
+  }
+  return lastHours;
+};
+
 const firstChangedHour = ({
   dayFromHour,
   fromHour,
@@ -331,14 +348,12 @@ const firstChangedHour = ({
   serverHours: ServerHours;
   toHour: number;
 }) => {
-  const deviceKey = (userId: string, deviceId: string) => JSON.stringify([userId, deviceId]);
   const counts = new Map<string, { count: number; hour: number }>();
   const heldLookback = new Map<string, { count: number; hour: number }>();
-  const lastHeldHour = new Map<string, number>();
+  const lastHeldHour = lastHeldHours(held);
   for (const { hours, stream } of held.values()) {
-    const device = deviceKey(stream.senderUserId, stream.senderDeviceId);
+    const device = deviceKey(stream);
     for (const [hour, points] of hours) {
-      lastHeldHour.set(device, Math.max(lastHeldHour.get(device) ?? hour, hour));
       if (hour < dayFromHour) {
         const current = heldLookback.get(device);
         if (current && current.hour > hour) continue;
@@ -354,8 +369,8 @@ const firstChangedHour = ({
   }
   const serverLookback = new Map<string, { count: number; hour: number }>();
   let changed = fromHour;
-  for (const { hours, senderDeviceId, senderUserId } of serverHours) {
-    const device = deviceKey(senderUserId, senderDeviceId);
+  for (const { hours, ...sender } of serverHours) {
+    const device = deviceKey(sender);
     const lastHour = lastHeldHour.get(device);
     for (const { count, hour } of hours) {
       if (lastHour !== undefined && hour > lastHour && hour < toHour) {
@@ -438,6 +453,16 @@ export const refreshTimelineDay = async ({
           toHour: dayWindow.toHour,
         })
       : { rows: [], streams: new Map<string, RangeStream>() };
+
+  let fetchedHour = Math.floor(now / HOUR_MS);
+  const lastHeldHour = lastHeldHours(held?.streams ?? new Map());
+  for (const { capturedHour, streamId } of fetched.rows) {
+    const stream = fetched.streams.get(streamId);
+    const lastHour = stream && lastHeldHour.get(deviceKey(stream));
+    if (lastHour !== undefined && lastHour < fromHour && capturedHour > lastHour) {
+      fetchedHour = Math.min(fetchedHour, lastHour);
+    }
+  }
 
   const wanted = new Set(userIds);
   const streams = new Map<string, { hours: Map<number, HeldHour>; stream: RangeStream }>();
@@ -559,7 +584,7 @@ export const refreshTimelineDay = async ({
     held: {
       dayKey: day.key,
       epochKeys,
-      fetchedHour: Math.floor(now / HOUR_MS),
+      fetchedHour,
       joinStart,
       streams,
     },

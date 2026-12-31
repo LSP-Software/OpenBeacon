@@ -228,7 +228,13 @@ const fullLoad = (server: Server, loadDay = day) =>
     yieldToUi,
   });
 
-const refresh = (server: Server, held: Held | undefined, now: number, loadDay = day) =>
+const refresh = (
+  server: Server,
+  held: Held | undefined,
+  now: number,
+  loadDay = day,
+  serverHours = server.historyHours(),
+) =>
   refreshTimelineDay({
     day: loadDay,
     fetchRange: server.fetchRange,
@@ -236,7 +242,7 @@ const refresh = (server: Server, held: Held | undefined, now: number, loadDay = 
     held,
     listEpochs: server.listEpochs,
     now,
-    serverHours: server.historyHours(),
+    serverHours,
     unwrapEpoch: server.unwrapEpoch,
     userIds,
     yieldToUi,
@@ -421,6 +427,21 @@ describe("refreshTimelineDay", () => {
     await expectSameAsFullLoad(server, next, at(9, 3));
     server.resetCounts();
     await refresh(server, next.held, at(9, 4));
+    expect(server.ranges[0]?.fromHour).toBe(day.start / HOUR_MS + 9);
+  });
+
+  test("picks up a stop closed between asking for the hour counts and asking for the points", async () => {
+    const server = startedServer();
+    const pointId = server.send("10", at(8, 31), 51.5, { until: at(8, 56) });
+    const first = await refresh(server, undefined, at(9, 1));
+    const countsBeforeUpload = server.historyHours();
+    server.send("10", at(8, 31), 51.5, { pointId, until: at(9) });
+    server.send("10", at(9), 51.5, { until: at(9, 2) });
+    const second = await refresh(server, first.held, at(9, 2), day, countsBeforeUpload);
+    const third = await refresh(server, second.held, at(9, 3));
+    await expectSameAsFullLoad(server, third, at(9, 3));
+    server.resetCounts();
+    await refresh(server, third.held, at(9, 4));
     expect(server.ranges[0]?.fromHour).toBe(day.start / HOUR_MS + 9);
   });
 
