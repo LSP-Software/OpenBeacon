@@ -140,28 +140,15 @@ export const applyCrashAlerts = async ({
   }
 };
 
-export const sendQueuedCrashAlerts = async ({
+const sendWaitingCrashAlerts = async ({
   deviceId,
   round,
+  trackingModule,
 }: {
   deviceId: string;
   round: AccountRound;
+  trackingModule: NonNullable<Awaited<ReturnType<typeof loadTrackingModule>>>;
 }) => {
-  const trackingModule = await loadTrackingModule();
-  if (!trackingModule) return;
-  const heldOks = (await tryCatch(trackingModule.listHeldCrashOks())).data ?? [];
-  for (const { alertId, groupId, senderDeviceId } of heldOks) {
-    if (senderDeviceId !== deviceId) continue;
-    const stored = await tryCatch(
-      trpcClient.crashAlerts.group.query({ groupId }, accountRequest(round)),
-    );
-    const crash = stored.data?.alerts.find(({ messageId }) => messageId === alertId);
-    if (!crash) continue;
-    await trackingModule.markCrashAlertsSent(
-      [{ groupId, messageId: alertId }],
-      new Date(crash.receivedAt).getTime(),
-    );
-  }
   const queued = (await tryCatch(trackingModule.listQueuedCrashAlerts())).data ?? [];
   const mine = queued.filter((alert) => alert.senderDeviceId === deviceId);
   const pair = ({ groupId, messageId }: Pick<QueuedCrashAlert, "groupId" | "messageId">) => ({
@@ -205,6 +192,34 @@ export const sendQueuedCrashAlerts = async ({
       await trackingModule.dropCrashAlerts([...discarded, ...expired].map(pair));
     }
   }
+};
+
+export const sendQueuedCrashAlerts = async ({
+  deviceId,
+  round,
+}: {
+  deviceId: string;
+  round: AccountRound;
+}) => {
+  const trackingModule = await loadTrackingModule();
+  if (!trackingModule) return;
+  await sendWaitingCrashAlerts({ deviceId, round, trackingModule });
+  const heldOks = (await tryCatch(trackingModule.listHeldCrashOks())).data ?? [];
+  let released = false;
+  for (const { alertId, groupId, senderDeviceId } of heldOks) {
+    if (senderDeviceId !== deviceId) continue;
+    const stored = await tryCatch(
+      trpcClient.crashAlerts.group.query({ groupId }, accountRequest(round)),
+    );
+    const crash = stored.data?.alerts.find(({ messageId }) => messageId === alertId);
+    if (!crash) continue;
+    await trackingModule.markCrashAlertsSent(
+      [{ groupId, messageId: alertId }],
+      new Date(crash.receivedAt).getTime(),
+    );
+    released = true;
+  }
+  if (released) await sendWaitingCrashAlerts({ deviceId, round, trackingModule });
 };
 
 const subscribe = (listener: () => void) => {

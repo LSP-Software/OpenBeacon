@@ -17,6 +17,8 @@ let queuedAlerts: {
 let heldOks: { alertId: string; groupId: string; senderDeviceId: string }[] = [];
 let storedCrashes: { messageId: string; receivedAt: Date }[] = [];
 const groupReads: string[] = [];
+const steps: string[] = [];
+let sendFails = false;
 const marked: { groupId: string; messageId: string }[][] = [];
 const sends: { groupId: string; messageId: string }[][] = [];
 
@@ -42,11 +44,14 @@ mock.module("./api.ts", () => ({
       group: {
         query: async ({ groupId }: { groupId: string }) => {
           groupReads.push(groupId);
+          steps.push(`read ${groupId}`);
           return { alerts: storedCrashes };
         },
       },
       send: {
         mutate: async ({ copies }: { copies: { groupId: string; messageId: string }[] }) => {
+          steps.push(`send ${copies.map(({ messageId }) => messageId).join()}`);
+          if (sendFails) throw new Error("Network request timed out");
           sends.push(copies.map(({ groupId, messageId }) => ({ groupId, messageId })));
           return {
             accepted: copies,
@@ -84,6 +89,20 @@ mock.module("./trackingModule.ts", () => ({
     listHeldCrashOks: async () => heldOks,
     markCrashAlertsSent: async (copies: { groupId: string; messageId: string }[]) => {
       marked.push(copies);
+      for (const { groupId, messageId } of copies) {
+        queuedAlerts = queuedAlerts.filter(
+          (alert) => alert.groupId !== groupId || alert.messageId !== messageId,
+        );
+        const isReleased = (ok: { alertId: string; groupId: string }) =>
+          ok.alertId === messageId && ok.groupId === groupId;
+        queuedAlerts.push(
+          ...heldOks.filter(isReleased).map(({ alertId, ...ok }) => ({
+            ...ok,
+            messageId: `ok-${alertId}`,
+          })),
+        );
+        heldOks = heldOks.filter((ok) => !isReleased(ok));
+      }
     },
     dropCrashAlerts: async () => {},
   }),
@@ -157,6 +176,8 @@ beforeEach(() => {
   heldOks = [];
   storedCrashes = [];
   groupReads.length = 0;
+  steps.length = 0;
+  sendFails = false;
   marked.length = 0;
   sends.length = 0;
 });
@@ -196,8 +217,27 @@ describe("sending queued Crash alerts", () => {
 
     storedCrashes = [{ messageId: "crash", receivedAt: new Date("2026-11-29T12:00:00.000Z") }];
     await send();
-    expect(marked).toEqual([[{ groupId: "family", messageId: "crash" }]]);
+    expect(marked[0]).toEqual([{ groupId: "family", messageId: "crash" }]);
     expect(groupReads).toEqual(["family", "family"]);
+    expect(sends).toEqual([[{ groupId: "family", messageId: "ok-crash" }]]);
+  });
+
+  test("a new crash is sent before held I'm OKs are checked, and a released one still goes in the same run", async () => {
+    queuedAlerts = [{ groupId: "friends", messageId: "new-crash", senderDeviceId: "device-1" }];
+    heldOks = [{ alertId: "crash", groupId: "family", senderDeviceId: "device-1" }];
+    storedCrashes = [{ messageId: "crash", receivedAt: new Date("2026-11-29T12:00:00.000Z") }];
+    await sendQueuedCrashAlerts({ deviceId: "device-1", round: startAccountRound("viewer") });
+    expect(steps).toEqual(["send new-crash", "read family", "send ok-crash"]);
+  });
+
+  test("a failed send doesn't stop a held I'm OK being released for the next run", async () => {
+    sendFails = true;
+    queuedAlerts = [{ groupId: "friends", messageId: "new-crash", senderDeviceId: "device-1" }];
+    heldOks = [{ alertId: "crash", groupId: "family", senderDeviceId: "device-1" }];
+    storedCrashes = [{ messageId: "crash", receivedAt: new Date("2026-11-29T12:00:00.000Z") }];
+    await sendQueuedCrashAlerts({ deviceId: "device-1", round: startAccountRound("viewer") });
+    expect(queuedAlerts.map(({ messageId }) => messageId)).toEqual(["new-crash", "ok-crash"]);
+    expect(heldOks).toEqual([]);
   });
 
   test("more than 20 groups are split into sends of at most 20", async () => {
