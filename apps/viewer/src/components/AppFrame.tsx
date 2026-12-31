@@ -58,7 +58,6 @@ export const AppFrame = () => {
   const board = useDayRows({
     day: clock.day,
     groups: data.shownGroups,
-    isToday: clock.isToday,
     pausedDeviceIds,
     places: placesByGroupId,
     reload: !(folded && clock.live),

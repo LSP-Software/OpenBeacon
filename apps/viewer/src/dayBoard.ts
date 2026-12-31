@@ -28,6 +28,9 @@ const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number; isErr
     updatedAt: result.dataUpdatedAt,
   }));
 
+type LoadedDay = Awaited<ReturnType<typeof refreshTimelineDay>> & { loadedAt: number };
+type DayQuery = { state: { data: LoadedDay | undefined; status: string } };
+
 export type DayRow = {
   blocks: BoardBlock[];
   entries: DayEntry[];
@@ -40,14 +43,12 @@ export type DayRow = {
 export const useDayRows = ({
   day,
   groups,
-  isToday,
   pausedDeviceIds,
   places,
   reload,
 }: {
   day: TimelineDay;
   groups: readonly { id: string; members: readonly { userId: string }[] }[];
-  isToday: boolean;
   pausedDeviceIds: ReadonlySet<string>;
   places: ReadonlyMap<string, readonly GroupPlace[] | undefined>;
   reload: boolean;
@@ -72,16 +73,15 @@ export const useDayRows = ({
         enabled: (query: { state: { data: unknown } }) =>
           days !== undefined && userIds.length > 0 && (reload || query.state.data === undefined),
         queryKey: ["viewerDay", group.id, day.key, userIds, shares],
-        refetchInterval: (query: { state: { data: unknown; status: string } }) =>
-          (isToday && reload) || (query.state.status === "error" && query.state.data === undefined)
+        refetchInterval: ({ state }: DayQuery) =>
+          (state.data ? reload && state.data.loadedAt < day.end : state.status === "error")
             ? ROWS_RELOAD_MS
             : false,
-        staleTime: isToday ? ROWS_RELOAD_MS : Infinity,
+        staleTime: ({ state }: DayQuery) =>
+          state.data && state.data.loadedAt >= day.end ? Infinity : ROWS_RELOAD_MS,
         queryFn: async ({ queryKey, signal }: { queryKey: unknown[]; signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
-          const previous = queryClient.getQueryData<
-            Awaited<ReturnType<typeof refreshTimelineDay>> & { loadedAt: number }
-          >(queryKey);
+          const previous = queryClient.getQueryData<LoadedDay>(queryKey);
           const counts =
             daysState?.data &&
             !daysState.isError &&
