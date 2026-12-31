@@ -109,6 +109,7 @@ const executeRaw = mock(async (query: TemplateStringsArray | Prisma.Sql, ...args
     driveDeletes.push(values);
     return 0;
   }
+  if (strings.join("?").trimStart().startsWith('DELETE FROM "DeletedDrive"')) return 0;
   const tidyTable = (["TrackingLatestPoint", "TrackingStream"] as const).find((table) =>
     strings.join("?").trimStart().startsWith(`DELETE FROM "${table}"`),
   );

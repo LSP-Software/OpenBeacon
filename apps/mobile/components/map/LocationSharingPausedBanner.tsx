@@ -10,10 +10,10 @@ import { useLocationPermissions } from "../../providers/LocationPermissionProvid
 import {
   changeLocationSharing,
   getPendingSharingChanges,
-  hasLocallyPausedSharing,
   serverNow,
   syncLocationSharing,
 } from "../../lib/locationSharing.ts";
+import { isSharingPausedHere } from "../../lib/sharingPausedHere.ts";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
@@ -106,12 +106,8 @@ export const LocationSharingPausedBanner = ({
         queryClient.invalidateQueries({ queryKey: trpc.account.listDevices.queryKey() }),
       ]),
   });
-  const pending = userId.length > 0 ? getPendingSharingChanges(userId) : null;
-  const paused =
-    userId.length > 0 &&
-    (hasLocallyPausedSharing(userId) ||
-      (!pending?.account && !pending?.device && sharing.data?.paused === true));
-  if (!paused && permissionState && !permissionState.isReadyForSharing) {
+  const paused = isSharingPausedHere(userId, sharing.data?.paused);
+  if (!paused && permissionState?.shouldShowAccountWarning) {
     return (
       <View
         accessibilityLiveRegion="polite"

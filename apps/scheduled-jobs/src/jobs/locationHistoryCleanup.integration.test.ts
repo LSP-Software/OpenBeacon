@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { DELETED_DRIVE_KEEP_HOURS } from "@openbeacon/api/drives.ts";
 import { type Prisma, prisma } from "@openbeacon/database";
 import {
   createEpochCleanup,
@@ -591,6 +592,20 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")("Location history
     expect(await messageIds(shortened)).toEqual(["2h", "30m"]);
     expect(await messageIds(lastLocation)).toEqual(["30m"]);
     expect(await messageIds(departed)).toEqual([]);
+  });
+
+  test("remembers a deleted Drive for as long as a phone could still send it, then forgets it", async () => {
+    const nowHour = hourOf(databaseNow);
+    await prisma.deletedDrive.createMany({
+      data: [
+        { userId, driveId: "forgotten", deletedHour: nowHour - DELETED_DRIVE_KEEP_HOURS - 1 },
+        { userId, driveId: "remembered", deletedHour: nowHour - 14 * 24 - 2 },
+      ],
+    });
+    await createLocationHistoryCleanup()();
+    expect(
+      (await prisma.deletedDrive.findMany({ where: { userId } })).map(({ driveId }) => driveId),
+    ).toEqual(["remembered"]);
   });
 
   test("deletes Flight alerts after a day or once the sender left, and keeps their Epoch until then", async () => {

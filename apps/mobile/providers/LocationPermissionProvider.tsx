@@ -2,6 +2,7 @@ import { tryCatch } from "@openbeacon/shared";
 import { useGlobalSearchParams, usePathname } from "expo-router";
 import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 import { Button } from "../components/ui/Button.tsx";
 import {
   Dialog,
@@ -18,6 +19,7 @@ import { useThisDeviceState } from "../lib/deviceActivation.ts";
 import {
   getLocationPermissionState,
   type LocationPermissionState,
+  openLocationServicesSettings,
   openLocationSettings,
   requestBackgroundLocationPermissions,
   requestForegroundLocationPermissions,
@@ -76,17 +78,29 @@ export const LocationPermissionProvider = ({ children }: { children: React.React
   useAppForeground(() => void syncLocationPermissions());
 
   useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const subscription = AppState.addEventListener("focus", () => void syncLocationPermissions());
+    return () => subscription.remove();
+  }, [syncLocationPermissions]);
+
+  useEffect(() => {
+    if (permissionState?.locationServicesOn) void dismissNotice("locationServices");
+  }, [permissionState?.locationServicesOn]);
+
+  useEffect(() => {
     if (permissionState?.isReadyForSharing) void dismissNotice("locationPermission");
   }, [permissionState?.isReadyForSharing]);
 
   const refreshLocationPermissionState = async (): Promise<LocationPermissionState | null> =>
     syncLocationPermissions();
 
+  const servicesOff = permissionState?.locationServicesOn === false;
   const canAskInApp =
-    permissionState?.foregroundStatus === "undetermined" ||
-    (permissionState?.canRequestBackgroundInApp === true &&
-      permissionState.missing.length === 1 &&
-      permissionState.missing[0] === "background");
+    !servicesOff &&
+    (permissionState?.foregroundStatus === "undetermined" ||
+      (permissionState?.canRequestBackgroundInApp === true &&
+        permissionState.missing.length === 1 &&
+        permissionState.missing[0] === "background"));
 
   const continueToPermission = async () => {
     if (isRequestingPermission) {
@@ -95,7 +109,7 @@ export const LocationPermissionProvider = ({ children }: { children: React.React
 
     if (!canAskInApp) {
       setIsPermissionDialogOpen(false);
-      await openLocationSettings();
+      await (servicesOff ? openLocationServicesSettings() : openLocationSettings());
       return;
     }
 
@@ -118,6 +132,10 @@ export const LocationPermissionProvider = ({ children }: { children: React.React
   };
 
   const openLocationPermissionSettings = async (): Promise<void> => {
+    if (servicesOff && Platform.OS === "android") {
+      await openLocationServicesSettings();
+      return;
+    }
     setIsPermissionDialogOpen(true);
   };
 
@@ -137,17 +155,21 @@ export const LocationPermissionProvider = ({ children }: { children: React.React
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {permissionState?.missing.includes("foreground") ||
-              permissionState?.missing.includes("precise")
-                ? "Allow location access"
-                : "Allow background location"}
+              {servicesOff
+                ? "Turn on Location Services"
+                : permissionState?.missing.includes("foreground") ||
+                    permissionState?.missing.includes("precise")
+                  ? "Allow location access"
+                  : "Allow background location"}
             </DialogTitle>
             <DialogDescription>
-              OpenBeacon only shares your location once it has precise location all the time. Until
-              then, nothing is shared.{" "}
-              {canAskInApp
-                ? "The app will ask for that access next."
-                : `You can update location access in your ${thisDeviceNoun()} settings.`}
+              {servicesOff
+                ? "Your groups can’t see where you are until you turn it back on. In Settings, go to Privacy & Security, then Location Services."
+                : `OpenBeacon only shares your location once it has precise location all the time. Until then, nothing is shared. ${
+                    canAskInApp
+                      ? "The app will ask for that access next."
+                      : `You can update location access in your ${thisDeviceNoun()} settings.`
+                  }`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

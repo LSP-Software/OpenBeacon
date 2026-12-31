@@ -22,6 +22,7 @@ class DriveRecorder(
   @Volatile
   private var detector = DriveDetector()
   private var owner: String? = null
+  private var driveId: String? = null
   private var startKeys = emptyList<ProvisionedEpochKey>()
   private val events = DrivingEventFinder()
 
@@ -51,7 +52,10 @@ class DriveRecorder(
     for (fix in fixes) {
       val step = detector.onFix(fix)
       step.finished?.let { drive -> finish(owner, drive)?.let { finished += it } }
-      if (step.started) startKeys = detector.retainedFixes.firstOrNull()?.let { epochKeysAt(it.timeMillis) } ?: emptyList()
+      if (step.started) {
+        driveId = newDriveId()
+        startKeys = detector.retainedFixes.firstOrNull()?.let { epochKeysAt(it.timeMillis) } ?: emptyList()
+      }
     }
     (detector.retainedFixes.firstOrNull() ?: fixes.lastOrNull())?.let { events.trimBefore(it.timeMillis) }
     persist(owner)
@@ -85,6 +89,7 @@ class DriveRecorder(
   @Synchronized
   fun discard() {
     detector = DriveDetector()
+    driveId = null
     startKeys = emptyList()
     log.clear()
   }
@@ -98,6 +103,7 @@ class DriveRecorder(
   @Synchronized
   fun deleteDrives(owner: String, driveIds: List<String>) {
     queue.deleteByDrives(owner, driveIds)
+    if (log.read()?.let { it.owner == owner && it.driveId in driveIds } == true) discard()
     records.delete(owner, driveIds.toSet())
   }
 
@@ -110,20 +116,23 @@ class DriveRecorder(
   private fun restore(owner: String) {
     if (this.owner == owner) return
     detector = DriveDetector()
+    driveId = null
     startKeys = emptyList()
     this.owner = owner
     val entry = log.read() ?: return
-    if (entry.owner != owner) {
+    val alreadyFinished = entry.driveId != null && records.list(owner).any { it.driveId == entry.driveId }
+    if (entry.owner != owner || alreadyFinished) {
       log.clear()
       return
     }
+    driveId = entry.driveId ?: newDriveId()
     entry.fixes.forEach { detector.onFix(it, replay = true) }
     startKeys = entry.fixes.firstOrNull()?.let { start -> epochKeysAt(start.timeMillis).filter { entry.startEpochs[it.groupId] == it.epochId } } ?: emptyList()
   }
 
   private fun persist(owner: String) {
     if (detector.recording) {
-      log.save(DriveLogEntry(owner, startKeys.associate { it.groupId to it.epochId }, detector.retainedFixes))
+      log.save(DriveLogEntry(owner, driveId, startKeys.associate { it.groupId to it.epochId }, detector.retainedFixes))
     } else {
       log.clear()
     }
@@ -131,12 +140,14 @@ class DriveRecorder(
 
   private fun finish(owner: String, drive: DetectedDrive): DriveRecord? {
     val keys = startKeys
+    val finishedId = driveId ?: newDriveId()
     startKeys = emptyList()
+    driveId = null
     val speeding = runCatching { findSpeeding(drive.fixes) }.getOrElse { SpeedingResult(checked = false, events = emptyList()) }
     val found = events.find(drive.fixes)
     val built =
       DriveRecord(
-        driveId = newDriveId(),
+        driveId = finishedId,
         start = drive.start,
         end = drive.end,
         distanceMeters = drive.distanceMeters,

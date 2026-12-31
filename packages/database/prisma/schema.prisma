@@ -41,6 +41,7 @@ model User {
   receivedGroupMemberInvites GroupMemberInvite[] @relation("GroupMemberInviteRecipient")
   trackingStreams            TrackingStream[]
   driveCopies                DriveCopy[]
+  deletedDrives              DeletedDrive[]
   crashAlerts                CrashAlert[]
   flightAlerts               FlightAlert[]
   groupEventsActed           GroupEvent[] @relation("GroupEventActor")
@@ -676,6 +677,16 @@ model DriveCopy {
   @@index([senderUserId, driveId])
   @@index([senderDeviceId])
   @@index([epochId])
+}
+
+model DeletedDrive {
+  userId      String
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  driveId     String
+  deletedHour Int
+
+  @@id([userId, driveId])
+  @@index([deletedHour])
 }
 
 model CrashAlert {

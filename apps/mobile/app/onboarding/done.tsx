@@ -17,6 +17,7 @@ import { useDriveDetection } from "../../lib/driveDetection.ts";
 import { useNotificationSettings } from "../../lib/notifications.ts";
 import { finishOnboarding, readCurrentOnboarding } from "../../lib/onboarding.ts";
 import { hasPendingInvite } from "../../lib/pendingJoinCode.ts";
+import { isSharingPausedHere } from "../../lib/sharingPausedHere.ts";
 import { thisDeviceNoun } from "../../lib/thisDeviceNoun.ts";
 import { whoCanSeeYou } from "../../lib/whoCanSeeYou.ts";
 import { useLocationPermissions } from "../../providers/LocationPermissionProvider.tsx";
@@ -34,6 +35,11 @@ const OnboardingDoneScreen = () => {
   const { data: session } = authClient.useSession();
   const userId = session?.user.id ?? "";
   const groups = useQuery(trpc.groupMembership.list.queryOptions());
+  const sharing = useQuery(trpc.account.locationSharing.queryOptions());
+  const locationOffWhilePaused =
+    permissionState?.locationServicesOn === false &&
+    isSharingPausedHere(userId, sharing.data?.paused);
+  const needsLocation = permissionState?.shouldShowAccountWarning && !locationOffWhilePaused;
   const [progress] = useState(readCurrentOnboarding);
   const hasInvite = hasPendingInvite(userId);
 
@@ -63,17 +69,19 @@ const OnboardingDoneScreen = () => {
           },
     permissionState === null
       ? { label: "Location", tone: "off", value: "Checking…" }
-      : permissionState.isReadyForSharing
-        ? { label: "Location", tone: "on", value: "Always, precise" }
-        : {
-            label: "Location",
-            tone: "missing",
-            value: "Fix",
-            action: {
-              onPress: () => void openLocationPermissionSettings(),
-              accessibilityLabel: "Fix location access",
+      : locationOffWhilePaused
+        ? { label: "Location", tone: "off", value: "Off" }
+        : !needsLocation
+          ? { label: "Location", tone: "on", value: "Always, precise" }
+          : {
+              label: "Location",
+              tone: "missing",
+              value: "Fix",
+              action: {
+                onPress: () => void openLocationPermissionSettings(),
+                accessibilityLabel: "Fix location access",
+              },
             },
-          },
     ...(Platform.OS === "android"
       ? [
           {
@@ -145,7 +153,7 @@ const OnboardingDoneScreen = () => {
       }
       title="You’re ready"
       description={
-        permissionState?.isReadyForSharing === false
+        needsLocation
           ? `This ${noun} won’t share until location is on. Fix it below.`
           : `This ${noun} is set up. Here’s where things stand.`
       }
@@ -163,7 +171,7 @@ const OnboardingDoneScreen = () => {
             {whoCanSeeYou({
               groups: groups.data,
               hasPendingInvite: hasInvite,
-              locationReady: permissionState.isReadyForSharing,
+              locationReady: !needsLocation,
               noun,
               userId,
             })}

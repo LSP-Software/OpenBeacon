@@ -23,6 +23,7 @@ class SecureDriveLog(
       val epochs = header.getJSONObject("startEpochs")
       DriveLogEntry(
         owner = header.getString("owner"),
+        driveId = if (header.isNull("driveId")) null else header.getString("driveId"),
         startEpochs = epochs.keys().asSequence().associateWith { epochs.getString(it) },
         fixes = lines.drop(1).flatMap { line -> line.getJSONArray("fixes").let { array -> (0 until array.length()).map { fix(array.getJSONArray(it)) } } },
       ).also { saved = it }
@@ -40,6 +41,7 @@ class SecureDriveLog(
       previous != null &&
         file.exists() &&
         previous.owner == entry.owner &&
+        previous.driveId == entry.driveId &&
         previous.startEpochs == entry.startEpochs &&
         entry.fixes.size >= previous.fixes.size &&
         entry.fixes.subList(0, previous.fixes.size) == previous.fixes
@@ -47,7 +49,7 @@ class SecureDriveLog(
       val added = entry.fixes.drop(previous!!.fixes.size)
       if (added.isNotEmpty()) file.appendText(line(added) + "\n")
     } else {
-      val header = JSONObject().put("owner", entry.owner).put("startEpochs", JSONObject(entry.startEpochs))
+      val header = JSONObject().put("owner", entry.owner).put("driveId", entry.driveId).put("startEpochs", JSONObject(entry.startEpochs))
       val temporary = File(file.parentFile, "$FILE_NAME.tmp")
       temporary.writeText(sealer.seal(header.toString()) + "\n" + (if (entry.fixes.isEmpty()) "" else line(entry.fixes) + "\n"))
       check(temporary.renameTo(file))

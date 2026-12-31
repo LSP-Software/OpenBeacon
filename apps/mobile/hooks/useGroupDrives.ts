@@ -50,6 +50,7 @@ export const useGroupDrives = (groupId: string, windowStart: Date | null) => {
         fromHour: Math.floor(windowStart.getTime() / HOUR_MS),
         groupId,
         now: Date.now(),
+        signal,
       });
       return { drives, thisDeviceId: device.deviceId };
     },

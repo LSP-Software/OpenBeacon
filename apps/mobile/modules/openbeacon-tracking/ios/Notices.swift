@@ -5,6 +5,7 @@ enum NoticeSlot: String {
   case compatibility
   case sharingChanged
   case locationPermission
+  case locationServices
   case signedOut
 }
 
@@ -14,6 +15,7 @@ enum Notice: String {
   case selfHostedServerTooOld
   case outOfSync
   case locationPermission
+  case locationServices
   case deviceRemoved
   case signedOut
   case sharingResumed
@@ -23,6 +25,7 @@ enum Notice: String {
     switch self {
     case .appTooOld, .serverTooOld, .selfHostedServerTooOld, .outOfSync: return .compatibility
     case .locationPermission: return .locationPermission
+    case .locationServices: return .locationServices
     case .deviceRemoved, .signedOut: return .signedOut
     case .sharingResumed, .sharingChanged: return .sharingChanged
     }
@@ -33,6 +36,7 @@ enum Notice: String {
     case .appTooOld: return "Update OpenBeacon"
     case .serverTooOld, .selfHostedServerTooOld, .outOfSync: return "Location sharing paused"
     case .locationPermission: return "Location sharing stopped"
+    case .locationServices: return "Location Services is switched off"
     case .deviceRemoved, .signedOut: return "Signed out of OpenBeacon"
     case .sharingResumed: return "Location sharing turned back on"
     case .sharingChanged: return "Location sharing changed"
@@ -45,7 +49,8 @@ enum Notice: String {
     case .serverTooOld: return "We're updating OpenBeacon's servers. Sharing will start again shortly."
     case .selfHostedServerTooOld: return "Your server needs updating before this phone can share its location again."
     case .outOfSync: return "The app and your server don't match. Open the app for details."
-    case .locationPermission: return "OpenBeacon can no longer use your location all the time. Tap to turn it back on."
+    case .locationPermission: return "OpenBeacon needs your precise location all the time to share it. Tap to turn it back on."
+    case .locationServices: return "Your groups can't see where you are until you turn it back on. In Settings, go to Privacy & Security, then Location Services."
     case .deviceRemoved: return "This phone was removed from your account and has stopped sharing your location."
     case .signedOut: return "This phone has stopped sharing your location. Sign in again to keep sharing."
     case .sharingResumed: return "You turned sharing on from another device. Tap to start sharing from this phone."
@@ -54,7 +59,7 @@ enum Notice: String {
   }
 
   var link: String? {
-    self == .locationPermission ? "openbeacon:///account/overview" : nil
+    self == .locationPermission || self == .locationServices ? "openbeacon:///account/overview" : nil
   }
 }
 
@@ -87,7 +92,8 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
   static let shared = Notices()
 
   private static let center = UNUserNotificationCenter.current()
-  private static let alertedKey = "openbeacon_notices.locationPermission"
+  private static let shownOnce: Set<NoticeSlot> = [.locationPermission, .locationServices]
+  private static let quietSeconds: TimeInterval = 3_600
 
   static func authorizationStatus() -> UNAuthorizationStatus {
     let semaphore = DispatchSemaphore(value: 0)
@@ -120,14 +126,26 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
   static func show(_ notice: Notice) -> Bool {
     if !areEnabled() { return false }
     let defaults = UserDefaults.standard
-    if notice == .locationPermission && defaults.bool(forKey: alertedKey) { return true }
+    let slot = notice.slot
+    let showOnce = shownOnce.contains(slot)
+    if showOnce && defaults.bool(forKey: alertedKey(slot)) { return true }
+    let now = Date().timeIntervalSince1970
+    let sinceAlert = now - defaults.double(forKey: alertedAtKey(slot))
+    let quiet = slot == .locationServices && sinceAlert >= 0 && sinceAlert < quietSeconds
     let content = UNMutableNotificationContent()
     content.title = notice.title
     content.body = notice.body
-    content.sound = .default
+    if quiet {
+      if #available(iOS 15.0, *) { content.interruptionLevel = .passive }
+    } else {
+      content.sound = .default
+    }
     if let link = notice.link { content.userInfo = ["link": link] }
-    center.add(UNNotificationRequest(identifier: identifier(notice.slot), content: content, trigger: nil))
-    if notice == .locationPermission { defaults.set(true, forKey: alertedKey) }
+    center.add(UNNotificationRequest(identifier: identifier(slot), content: content, trigger: nil))
+    if showOnce {
+      defaults.set(true, forKey: alertedKey(slot))
+      if !quiet { defaults.set(now, forKey: alertedAtKey(slot)) }
+    }
     return true
   }
 
@@ -159,7 +177,15 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
 
   static func dismiss(_ slot: NoticeSlot) {
     center.removeDeliveredNotifications(withIdentifiers: [identifier(slot)])
-    if slot == .locationPermission { UserDefaults.standard.removeObject(forKey: alertedKey) }
+    if shownOnce.contains(slot) { UserDefaults.standard.removeObject(forKey: alertedKey(slot)) }
+  }
+
+  private static func alertedKey(_ slot: NoticeSlot) -> String {
+    "openbeacon_notices.\(slot.rawValue)"
+  }
+
+  private static func alertedAtKey(_ slot: NoticeSlot) -> String {
+    "\(alertedKey(slot)).alertedAt"
   }
 
   private static func identifier(_ slot: NoticeSlot) -> String {

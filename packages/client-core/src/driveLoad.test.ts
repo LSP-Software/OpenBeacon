@@ -295,6 +295,30 @@ describe("refreshing a Group's Drives", () => {
     ]);
   });
 
+  test("a load replaced part-way never brings a deleted Drive back", async () => {
+    const cache = createDriveCache();
+    const deleted = record("8".repeat(32), startHour - 30);
+    const hosted = hostedDrives([listed(deleted)]);
+    const replaced = new AbortController();
+    const slow = refreshGroupDrives({
+      cache,
+      epochKeyFor: async (epochId) => {
+        hosted.set([]);
+        cache.expire(groupId);
+        replaced.abort();
+        await refresh(cache, hosted, now);
+        return epochKeyFor(epochId);
+      },
+      fetchDrives: hosted.fetchDrives,
+      fromHour: windowFromHour,
+      groupId,
+      now,
+      signal: replaced.signal,
+    });
+    await expect(slow).rejects.toThrow();
+    expect(await refresh(cache, hosted, now + 60_000)).toEqual([]);
+  });
+
   test("changes to older Drives show at the next full refresh, 15 minutes later", async () => {
     const cache = createDriveCache();
     const deleted = record("5".repeat(32), startHour - 30);

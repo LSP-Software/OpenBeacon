@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -22,6 +23,7 @@ enum class NoticeSlot(
   SHARING_CHANGED("sharingChanged", 7262),
   LOCATION_PERMISSION("locationPermission", 7263),
   SIGNED_OUT("signedOut", 7264),
+  LOCATION_SERVICES("locationServices", 7265),
   ;
 
   companion object {
@@ -50,6 +52,20 @@ enum class Notice(
     NoticeSlot.LOCATION_PERMISSION,
     R.string.openbeacon_notice_location_permission_title,
     R.string.openbeacon_notice_location_permission_body,
+    "openbeacon:///account/overview",
+  ),
+  LOCATION_SERVICES(
+    "locationServices",
+    NoticeSlot.LOCATION_SERVICES,
+    R.string.openbeacon_notice_location_services_title,
+    R.string.openbeacon_notice_location_services_body,
+    "openbeacon:///account/overview",
+  ),
+  LOCATION_SERVICES_CRASH_ALERTS(
+    "locationServicesCrashAlerts",
+    NoticeSlot.LOCATION_SERVICES,
+    R.string.openbeacon_notice_location_services_title,
+    R.string.openbeacon_notice_location_services_crash_alerts_body,
     "openbeacon:///account/overview",
   ),
   DEVICE_REMOVED("deviceRemoved", NoticeSlot.SIGNED_OUT, R.string.openbeacon_notice_signed_out_title, R.string.openbeacon_notice_device_removed_body),
@@ -124,6 +140,8 @@ enum class EventChannel(
 object Notices {
   private const val CHANNEL_ID = "openbeacon_sharing_alerts"
   private const val SUMMARY_TAG = "openbeacon_summary"
+  private const val QUIET_MILLIS = 3_600_000L
+  private val shownOnce = setOf(NoticeSlot.LOCATION_PERMISSION, NoticeSlot.LOCATION_SERVICES)
 
   fun removeOldChannels(context: Context) {
     NotificationManagerCompat.from(context).deleteNotificationChannel("openbeacon_app_compatibility")
@@ -155,11 +173,19 @@ object Notices {
   ): Boolean {
     if (!areEnabled(context)) return false
     val alerted = context.getSharedPreferences("openbeacon_notices", Context.MODE_PRIVATE)
-    if (notice == Notice.LOCATION_PERMISSION && alerted.getBoolean(notice.kind, false)) return true
+    val showOnce = notice.slot in shownOnce
+    val shownBefore = showOnce && alerted.getBoolean(notice.slot.key, false)
+    val now = System.currentTimeMillis()
+    val alertedAtKey = "${notice.slot.key}.alertedAt"
+    val quiet = shownBefore || notice.slot == NoticeSlot.LOCATION_SERVICES && now - alerted.getLong(alertedAtKey, 0L) in 0 until QUIET_MILLIS
     val manager = NotificationManagerCompat.from(context)
-    createSharingChannel(context)
     val id = notice.slot.id
     val body = context.getString(notice.body)
+    if (shownBefore) {
+      val showing = manager.activeNotifications.firstOrNull { it.id == id } ?: return true
+      if (showing.notification.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString() == body) return true
+    }
+    createSharingChannel(context)
     val intent =
       notice.link?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)).setPackage(context.packageName) }
         ?: context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -174,11 +200,31 @@ object Notices {
         .setColor(ContextCompat.getColor(context, R.color.openbeacon_notification_color))
         .setCategory(NotificationCompat.CATEGORY_STATUS)
         .setOnlyAlertOnce(true)
+        .setSilent(quiet)
         .setAutoCancel(true)
         .setContentIntent(intent?.let { PendingIntent.getActivity(context, id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) })
-        .build(),
+        .apply {
+          if (notice.slot == NoticeSlot.LOCATION_SERVICES) {
+            addAction(
+              0,
+              context.getString(R.string.openbeacon_notice_location_services_turn_on),
+              PendingIntent.getActivity(
+                context,
+                id,
+                Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+              ),
+            )
+          }
+        }.build(),
     )
-    if (notice == Notice.LOCATION_PERMISSION) alerted.edit().putBoolean(notice.kind, true).apply()
+    if (showOnce) {
+      alerted
+        .edit()
+        .putBoolean(notice.slot.key, true)
+        .apply { if (!quiet) putLong(alertedAtKey, now) }
+        .apply()
+    }
     return true
   }
 
@@ -285,8 +331,8 @@ object Notices {
     slot: NoticeSlot,
   ) {
     NotificationManagerCompat.from(context).cancel(slot.id)
-    if (slot == NoticeSlot.LOCATION_PERMISSION) {
-      context.getSharedPreferences("openbeacon_notices", Context.MODE_PRIVATE).edit().remove(Notice.LOCATION_PERMISSION.kind).apply()
+    if (slot in shownOnce) {
+      context.getSharedPreferences("openbeacon_notices", Context.MODE_PRIVATE).edit().remove(slot.key).apply()
     }
   }
 }

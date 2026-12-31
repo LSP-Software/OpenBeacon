@@ -22,6 +22,7 @@ const signOutOfThisPhone = mock(
 
 mock.module("../components/AnnouncementBanner.tsx", () => ({ AnnouncementBanner: () => null }));
 mock.module("../components/LocationSharingCard.tsx", () => ({ LocationSharingCard: () => null }));
+mock.module("../components/LocationWarningCard.tsx", () => ({ LocationWarningCard: () => null }));
 
 const View = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 const query = { data: undefined, isError: false };
@@ -168,10 +169,6 @@ mock.module("../lib/auth-client.ts", () => ({
 }));
 mock.module("../lib/deviceKeys.ts", () => ({ getStoredDeviceId: () => "device-1" }));
 mock.module("../lib/historyLossRisk.ts", () => ({ historyLossRisk: () => "none" }));
-mock.module("../lib/locationPermissions.ts", () => ({
-  getLocationPermissionWarningDescription: () => "",
-  getLocationPermissionWarningTitle: () => "",
-}));
 mock.module("../lib/notifications.ts", () => ({
   useNotificationSettings: () => ({
     enabled: notificationSettings.enabled,

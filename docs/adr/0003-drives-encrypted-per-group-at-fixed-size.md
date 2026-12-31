@@ -25,6 +25,7 @@ A Drive is uploaded as one copy per Group it is shared with. Each copy is encryp
 ## Consequences
 
 - The server sees that a Drive exists, in which Group, from which device, its start hour, when it arrived (shortly after the Drive ended, with the next point batch), when it was replaced (which suggests a Passenger drive) and when it was deleted. It never sees distances, speeds, positions or events. The privacy draft must say this when Drives ship.
+- Copies are per Group, so one can arrive after its Drive was deleted. The server remembers a deleted Drive's ID and the hour it was deleted, with the account, for about 14 days and discards such a copy. After that the copy is too old to be stored anyway.
 - Epoch cleanup must also keep an Epoch while a stored Drive uses it. A Drive whose start Epoch is already deleted isn't uploaded to that Group.
 - The record's layout is a versioned encrypted format. Changing it later needs an API compatibility level raise.
 - Undoing a Passenger drive needs the full record, which only the recording device keeps. Other devices of the account can mark a Drive but not undo the mark.

@@ -23,6 +23,7 @@ let hasSharingKeys: boolean | null | undefined = true;
 let compatibilityProblem: "appTooOld" | "serverTooOld" | "outOfSync" | null = null;
 let permissionState: {
   isReadyForSharing: boolean;
+  locationServicesOn: boolean;
   shouldShowAccountWarning: boolean;
   missing: ("foreground" | "precise" | "background")[];
 } | null = null;
@@ -50,6 +51,7 @@ const pendingPause = (
 const Host = ({ children, ...props }: { children?: React.ReactNode; [key: string]: unknown }) =>
   React.createElement("host", props, children);
 mock.module("react-native", () => ({
+  Linking: {},
   Platform: { OS: "ios" },
   View: Host,
   ScrollView: Host,
@@ -61,6 +63,7 @@ mock.module("expo-location", () => ({
   enableNetworkProviderAsync: async () => undefined,
   getBackgroundPermissionsAsync: async () => ({}),
   getForegroundPermissionsAsync: async () => ({}),
+  hasServicesEnabledAsync: async () => true,
   requestBackgroundPermissionsAsync: async () => ({}),
   requestForegroundPermissionsAsync: async () => ({}),
 }));
@@ -408,6 +411,7 @@ test("the pause sheet can't be used while the app is locked or away", async () =
 test("doesn't claim this phone is sharing while a location permission it needs is off", async () => {
   permissionState = {
     isReadyForSharing: false,
+    locationServicesOn: true,
     shouldShowAccountWarning: true,
     missing: ["background"],
   };
@@ -419,6 +423,7 @@ test("doesn't claim this phone is sharing while a location permission it needs i
 test("another device's card isn't affected by this phone's permissions", async () => {
   permissionState = {
     isReadyForSharing: false,
+    locationServicesOn: true,
     shouldShowAccountWarning: true,
     missing: ["precise"],
   };
@@ -483,6 +488,7 @@ test("a paused or permission-blocked phone shows that reason instead of the key 
   sharingData.device = preference();
   permissionState = {
     isReadyForSharing: false,
+    locationServicesOn: true,
     shouldShowAccountWarning: true,
     missing: ["precise"],
   };

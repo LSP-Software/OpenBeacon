@@ -3,9 +3,12 @@ import {
   enableNetworkProviderAsync,
   getBackgroundPermissionsAsync,
   getForegroundPermissionsAsync,
+  hasServicesEnabledAsync,
   requestBackgroundPermissionsAsync,
   requestForegroundPermissionsAsync,
 } from "expo-location";
+import { tryCatch } from "@openbeacon/shared";
+import { Linking, Platform } from "react-native";
 import { withOwnScreen } from "./ownScreen.ts";
 
 type LocationPermissionStatus = "granted" | "denied" | "undetermined";
@@ -29,6 +32,7 @@ export type LocationPermissionState = {
   foregroundStatus: LocationPermissionStatus;
   backgroundStatus: LocationPermissionStatus;
   preciseEnabled: boolean;
+  locationServicesOn: boolean;
   canRequestBackgroundInApp: boolean;
   isReadyForSharing: boolean;
   shouldShowAccountWarning: boolean;
@@ -79,13 +83,14 @@ const getCanRequestBackgroundInApp = ({
   return foregroundPermission.ios?.scope !== "whenInUse";
 };
 
-const normalizeLocationPermissionState = ({
+const normalizeLocationPermissionState = async ({
   foregroundPermission,
   backgroundPermission,
 }: {
   foregroundPermission: LocationPermissionResponse;
   backgroundPermission: LocationPermissionResponse;
-}): LocationPermissionState => {
+}): Promise<LocationPermissionState> => {
+  const locationServicesOn = (await tryCatch(hasServicesEnabledAsync())).data ?? true;
   const missing: LocationPermissionRequirement[] =
     foregroundPermission.status !== "granted"
       ? ["foreground"]
@@ -98,19 +103,21 @@ const normalizeLocationPermissionState = ({
     foregroundStatus: foregroundPermission.status,
     backgroundStatus: backgroundPermission.status,
     preciseEnabled: getPreciseEnabled(foregroundPermission),
+    locationServicesOn,
     canRequestBackgroundInApp: getCanRequestBackgroundInApp({
       foregroundPermission,
       backgroundPermission,
     }),
     isReadyForSharing: missing.length === 0,
-    shouldShowAccountWarning: missing.length > 0,
+    shouldShowAccountWarning: !locationServicesOn || missing.length > 0,
     missing,
   };
 };
 
 export const getLocationPermissionWarningTitle = (
-  state: Pick<LocationPermissionState, "missing">,
+  state: Pick<LocationPermissionState, "locationServicesOn" | "missing">,
 ): string => {
+  if (!state.locationServicesOn) return "Location is switched off";
   if (state.missing.length === 0) {
     return "";
   }
@@ -143,8 +150,12 @@ export const getLocationPermissionWarningTitle = (
 };
 
 export const getLocationPermissionWarningDescription = (
-  state: Pick<LocationPermissionState, "missing">,
+  state: Pick<LocationPermissionState, "locationServicesOn" | "missing">,
+  { crashAlertsOn }: { crashAlertsOn: boolean },
 ): string => {
+  if (!state.locationServicesOn) {
+    return `Your groups can’t see where you are until you turn it back on${crashAlertsOn ? ", and Crash alerts may not work" : ""}.`;
+  }
   if (state.missing.length === 0) return "";
   if (state.missing.length === 1 && state.missing[0] === "precise") {
     return "OpenBeacon doesn’t share your location at all while precise location is off. Turn it on to start sharing.";
@@ -206,4 +217,12 @@ export const requestBackgroundLocationPermissions = async (): Promise<LocationPe
 export const openLocationSettings = async (): Promise<void> => {
   const linking = await import("expo-linking");
   await linking.openSettings();
+};
+
+export const openLocationServicesSettings = async () => {
+  if (Platform.OS === "android") {
+    const opened = await tryCatch(Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS"));
+    if (!opened.error) return;
+  }
+  await openLocationSettings();
 };

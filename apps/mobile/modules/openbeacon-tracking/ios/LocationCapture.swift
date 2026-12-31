@@ -13,6 +13,7 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
   private let pathMonitor = NWPathMonitor()
 
   private var capturing = false
+  private var waitingForLocationServices = false
   private var backgroundSession: AnyObject?
   private var sharingCheckTimer: Timer?
   private var staleFixTimer: Timer?
@@ -51,6 +52,10 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
     shared.manager.authorizationStatus
   }
 
+  static func hasPreciseAccuracy() -> Bool {
+    shared.manager.accuracyAuthorization == .fullAccuracy
+  }
+
   func start(intervalMs: Int64?, generation: Int64?, resumingSharing: Bool = false) {
     let allowed: Bool = TrackingRuntime.locked {
       if let generation {
@@ -87,7 +92,9 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
       currentIntervalMs = max(intervalMs ?? policyIntervalMs, Self.minIntervalMs)
     }
     TrackingRuntime.cancelParkedCheck()
+    waitingForLocationServices = false
     Notices.dismiss(.locationPermission)
+    Notices.dismiss(.locationServices)
     Notices.dismiss(.sharingChanged)
     updateSharing()
   }
@@ -187,7 +194,11 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
   }
 
   private func stopAfterFailedStart() {
-    if TrackingRuntime.hasLostLocationPermission() { _ = Notices.show(.locationPermission) }
+    TrackingRuntime.showLostLocationNotice()
+  }
+
+  func waitForLocationServices() {
+    waitingForLocationServices = true
   }
 
   private func beginBackgroundSession() {
@@ -216,6 +227,14 @@ final class LocationCapture: NSObject, CLLocationManagerDelegate {
   }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    if waitingForLocationServices, !TrackingRuntime.locked({ TrackingRuntime.isCaptureRunning }) {
+      if TrackingRuntime.shouldRestoreCapture() {
+        start(intervalMs: nil, generation: nil)
+      } else {
+        TrackingRuntime.showLostLocationNotice()
+      }
+      return
+    }
     guard TrackingRuntime.locked({ TrackingRuntime.isCaptureRunning }), !TrackingRuntime.hasLocationPermission() else { return }
     TrackingRuntime.commands.stop()
     stop()

@@ -4,7 +4,7 @@ import {
   historyFirstHourSql,
 } from "@openbeacon/api/historyShare.ts";
 import { deleteCrashAlertsOutsideShare } from "@openbeacon/api/crashAlerts.ts";
-import { deleteExpiredDriveCopies } from "@openbeacon/api/drives.ts";
+import { deleteExpiredDeletedDrives, deleteExpiredDriveCopies } from "@openbeacon/api/drives.ts";
 import { deleteExpiredFlightAlerts } from "@openbeacon/api/flightAlerts.ts";
 import { deleteTrackingPointsInBatches } from "@openbeacon/api/trackingCleanup.ts";
 import { Prisma, readDatabaseTime } from "@openbeacon/database";
@@ -58,6 +58,7 @@ export const createLocationHistoryCleanup =
               })
             : 0;
         await deleteExpiredDriveCopies({ db: services.db, nowHour });
+        await deleteExpiredDeletedDrives({ db: services.db, nowHour });
         await deleteCrashAlertsOutsideShare({ db: services.db, now });
         await deleteExpiredFlightAlerts({ db: services.db, now });
         await services.db.$executeRaw`

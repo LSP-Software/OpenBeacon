@@ -27,13 +27,25 @@ let settingsCalls = 0;
 let refreshResult: import("../lib/locationPermissions.ts").LocationPermissionState;
 let foregroundRequestResult: import("../lib/locationPermissions.ts").LocationPermissionState;
 let backgroundRequestResult: import("../lib/locationPermissions.ts").LocationPermissionState;
+let servicesSettingsCalls = 0;
+const dismissed: string[] = [];
+const platform: { OS: "ios" | "android" } = { OS: "ios" };
+let focusListener: (() => void) | null = null;
 let appStateListener: ((nextAppState: string) => void) | null = null;
 
-mock.module("react-native", () =>
-  createReactNativeTestModule({
+mock.module("react-native", () => ({
+  ...createReactNativeTestModule({
     appState: {
       currentState: "active",
-      addEventListener: (_event: string, listener: (nextAppState: string) => void) => {
+      addEventListener: (event: string, listener: (nextAppState: string) => void) => {
+        if (event === "focus") {
+          focusListener = () => listener("active");
+          return {
+            remove: () => {
+              focusListener = null;
+            },
+          };
+        }
         appStateListener = listener;
 
         return {
@@ -45,9 +57,9 @@ mock.module("react-native", () =>
         };
       },
     },
-    platformOS: "ios",
   }),
-);
+  Platform: platform,
+}));
 
 mock.module("../components/ui/Button.tsx", () => ({
   Button: ({ children, onPress }: { children: React.ReactNode; onPress?: () => void }) =>
@@ -96,6 +108,9 @@ mock.module("../lib/locationPermissions.ts", () => ({
     refreshCalls += 1;
     return refreshResult;
   },
+  openLocationServicesSettings: async () => {
+    servicesSettingsCalls += 1;
+  },
   openLocationSettings: async () => {
     settingsCalls += 1;
   },
@@ -110,7 +125,9 @@ mock.module("../lib/locationPermissions.ts", () => ({
 }));
 
 mock.module("../lib/notifications.ts", () => ({
-  dismissNotice: async () => {},
+  dismissNotice: async (slot: string) => {
+    dismissed.push(slot);
+  },
 }));
 
 const {
@@ -125,19 +142,22 @@ const createPermissionState = ({
   preciseEnabled = true,
   canRequestBackgroundInApp = true,
   missing = ["background"],
+  locationServicesOn = true,
 }: {
   foregroundStatus?: "granted" | "denied" | "undetermined";
   backgroundStatus?: "granted" | "denied" | "undetermined";
   preciseEnabled?: boolean;
   canRequestBackgroundInApp?: boolean;
+  locationServicesOn?: boolean;
   missing?: import("../lib/locationPermissions.ts").LocationPermissionRequirement[];
 }): import("../lib/locationPermissions.ts").LocationPermissionState => ({
   foregroundStatus,
   backgroundStatus,
   preciseEnabled,
+  locationServicesOn,
   canRequestBackgroundInApp,
   isReadyForSharing: missing.length === 0,
-  shouldShowAccountWarning: missing.length > 0,
+  shouldShowAccountWarning: !locationServicesOn || missing.length > 0,
   missing,
 });
 
@@ -205,6 +225,9 @@ describe("LocationPermissionProvider", () => {
     foregroundRequestCalls = 0;
     backgroundRequestCalls = 0;
     settingsCalls = 0;
+    servicesSettingsCalls = 0;
+    dismissed.length = 0;
+    platform.OS = "ios";
     refreshResult = createPermissionState({});
     foregroundRequestResult = createPermissionState({});
     backgroundRequestResult = createPermissionState({
@@ -362,6 +385,54 @@ describe("LocationPermissionProvider", () => {
     expect(settingsCalls).toBe(1);
     expect(backgroundRequestCalls).toBe(0);
     expect(foregroundRequestCalls).toBe(0);
+  });
+
+  const granted = {
+    backgroundStatus: "granted",
+    canRequestBackgroundInApp: false,
+    missing: [],
+  } as const;
+
+  test("the button opens Android's location settings straight away when location is switched off", async () => {
+    platform.OS = "android";
+    refreshResult = createPermissionState({ ...granted, missing: [], locationServicesOn: false });
+    const root = await renderProvider(<AccountWarning />);
+    await flushEffects();
+    await act(async () => pressButton(root, 0));
+    expect(servicesSettingsCalls).toBe(1);
+    expect(getButtons(root)).toHaveLength(1);
+  });
+
+  test("the button says where Location Services is on iOS, which can't be opened directly", async () => {
+    refreshResult = createPermissionState({
+      foregroundStatus: "undetermined",
+      missing: ["foreground"],
+      locationServicesOn: false,
+    });
+    const root = await renderProvider(<AccountWarning />);
+    await flushEffects();
+    await act(async () => pressButton(root, 0));
+    expect(getRenderedOutput(root)).toContain("Privacy & Security, then Location Services");
+    await act(async () => {
+      pressButton(root, 2);
+      await Promise.resolve();
+    });
+    expect(servicesSettingsCalls).toBe(1);
+    expect(foregroundRequestCalls).toBe(0);
+  });
+
+  test("notices location coming back from Android's quick settings and clears its notice", async () => {
+    platform.OS = "android";
+    refreshResult = createPermissionState({ ...granted, missing: [], locationServicesOn: false });
+    await renderProvider();
+    await flushEffects();
+    expect(dismissed).not.toContain("locationServices");
+
+    refreshResult = createPermissionState({ ...granted, missing: [] });
+    focusListener?.();
+    await flushEffects();
+    expect(refreshCalls).toBe(2);
+    expect(dismissed).toContain("locationServices");
   });
 
   test("Not now closes the dialog without asking", async () => {

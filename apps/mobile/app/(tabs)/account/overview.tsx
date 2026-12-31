@@ -22,7 +22,6 @@ import {
   LogOutIcon,
   MailIcon,
   MapIcon,
-  MapPinIcon,
   PencilIcon,
   ScanFaceIcon,
   SmartphoneIcon,
@@ -38,6 +37,7 @@ import { AnnouncementBanner } from "../../../components/AnnouncementBanner.tsx";
 import { SettingsContainer } from "../../../components/containers/settingsContainer.tsx";
 import { TabHeader, tabScreenEdges } from "../../../components/headers/TabHeader.tsx";
 import { LocationSharingCard } from "../../../components/LocationSharingCard.tsx";
+import { LocationWarningCard } from "../../../components/LocationWarningCard.tsx";
 import { ProfileImage } from "../../../components/image/ProfileImage.tsx";
 import { PromptCard } from "../../../components/PromptCard.tsx";
 import { Button } from "../../../components/ui/Button.tsx";
@@ -69,17 +69,12 @@ import { historyShareLabel } from "@openbeacon/client-core/historyShare.ts";
 import { removePhoneRecoveryPrompt } from "../../../lib/keyRemovalWarnings.ts";
 import { useDriveDetection } from "../../../lib/driveDetection.ts";
 import { useLowPowerMode } from "../../../lib/lowPowerMode.ts";
-import {
-  getLocationPermissionWarningDescription,
-  getLocationPermissionWarningTitle,
-} from "../../../lib/locationPermissions.ts";
 import { useNotificationSettings } from "../../../lib/notifications.ts";
 import { dismissRestoreCard, isRestoreCardDismissed } from "../../../lib/restoreReminders.ts";
 import { storage } from "../../../lib/storage.ts";
 import { useMMKVString } from "react-native-mmkv";
 import { thisDeviceNoun } from "../../../lib/thisDeviceNoun.ts";
 import { appVersion } from "../../../lib/versions.ts";
-import { useLocationPermissions } from "../../../providers/LocationPermissionProvider.tsx";
 import { useTheme } from "../../../providers/ThemeProvider.tsx";
 import { userMessage } from "../../../lib/userMessage.ts";
 
@@ -96,7 +91,6 @@ const AccountScreen = () => {
   });
   const isFocused = useIsFocused();
   const devices = useQuery({ ...trpc.account.listDevices.queryOptions(), subscribed: isFocused });
-  const { openLocationPermissionSettings, permissionState } = useLocationPermissions();
   const notifications = useNotificationSettings();
   const appLock = useAppLock();
   const lowPowerMode = useLowPowerMode();
@@ -382,18 +376,7 @@ const AccountScreen = () => {
             value={lowPowerMode ? "On" : "Off"}
           />
         </LocationSharingCard>
-        {permissionState?.shouldShowAccountWarning && (
-          <PromptCard
-            icon={MapPinIcon}
-            tone="warning"
-            title={getLocationPermissionWarningTitle(permissionState)}
-            description={getLocationPermissionWarningDescription(permissionState)}
-          >
-            <Button size="sm" onPress={openLocationPermissionSettings}>
-              <Text>Grant permissions</Text>
-            </Button>
-          </PromptCard>
-        )}
+        <LocationWarningCard />
 
         {notifications.enabled === false && (
           <PromptCard

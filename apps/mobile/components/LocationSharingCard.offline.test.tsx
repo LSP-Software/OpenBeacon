@@ -35,6 +35,7 @@ const sharingState = () => ({
 const Host = ({ children, ...props }: { children?: React.ReactNode; [key: string]: unknown }) =>
   React.createElement("host", props, children);
 mock.module("react-native", () => ({
+  Linking: {},
   Platform: { OS: "android" },
   View: Host,
   ScrollView: Host,
@@ -45,6 +46,7 @@ mock.module("expo-location", () => ({
   enableNetworkProviderAsync: async () => undefined,
   getBackgroundPermissionsAsync: async () => ({}),
   getForegroundPermissionsAsync: async () => ({}),
+  hasServicesEnabledAsync: async () => true,
   requestBackgroundPermissionsAsync: async () => ({}),
   requestForegroundPermissionsAsync: async () => ({}),
 }));
