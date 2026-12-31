@@ -13,7 +13,7 @@ await Bun.write(
 case "$*" in
   *validateEnv*) echo validated ;;
   *"migrate deploy"*) echo migrating; sleep 0.5; echo migrated ;;
-  *index.ts*) echo serving; trap 'echo drained; exit 0' TERM; while :; do sleep 0.05; done ;;
+  *index.ts*) trap 'echo drained; exit 0' TERM; echo serving; while :; do sleep 0.05; done ;;
 esac
 `,
 );
