@@ -72,6 +72,7 @@ export const crashAlertsRouter = {
       readGroupCrashAlerts({
         db: ctx.db,
         groupId: input.groupId,
+        joinedEpochNumber: ctx.groupMember.joinedEpochNumber,
         memberSince: ctx.groupMember.createdAt,
       }),
     ),

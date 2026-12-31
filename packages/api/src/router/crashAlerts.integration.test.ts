@@ -584,6 +584,37 @@ describe.skipIf(process.env["OPENBEACON_INTEGRATION"] !== "1")(
       await expect(listed(devices.outsiderPhone)).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 
+    test("a member who joined after an alert's Epoch isn't handed it or woken for it", async () => {
+      await prisma.groupMember.create({
+        data: {
+          groupId: familyId,
+          userId: outsiderId,
+          role: "MEMBER",
+          joinedEpochNumber: 2,
+          createdAt: new Date(Date.now() - 3_600_000),
+        },
+      });
+      try {
+        const unreadable = crashMessage();
+        await send([copy(unreadable, { epoch: 1 })]);
+        await runTimers();
+        expect(woken).toEqual([`${devices.viewerPhone.id}:sync`]);
+        expect(await listed(devices.outsiderPhone)).toEqual([]);
+        expect(await caughtUp(devices.outsiderPhone)).toEqual([]);
+        expect(await listed()).toEqual([unreadable.messageId]);
+        expect(await caughtUp()).toEqual([unreadable.messageId]);
+
+        const readable = crashMessage();
+        await send([copy(readable)]);
+        await runTimers();
+        expect(woken).toContain(`${devices.outsiderPhone.id}:sync`);
+        expect(await listed(devices.outsiderPhone)).toEqual([readable.messageId]);
+        expect(await caughtUp(devices.outsiderPhone)).toEqual([readable.messageId]);
+      } finally {
+        await prisma.groupMember.deleteMany({ where: { groupId: familyId, userId: outsiderId } });
+      }
+    });
+
     test("the catch-up pages through more than 100 alerts without losing any", async () => {
       const start = Date.now() - 10 * 60_000;
       const messageIds = Array.from({ length: 105 }, () => randomId());
