@@ -147,4 +147,20 @@ class DriveDetectorTest {
     assertEquals(listOf(3_610_000L), afterChange.map { it.start.timeMillis })
     assertFalse(detector.recording)
   }
+
+  @Test
+  fun aParkedDriveStopsFastFixesOnTimeAfterTheClockIsSetBackAFewMinutes() {
+    val detector = DriveDetector()
+    var longitude = 0.0
+    val fix = { second: Long, speed: Double ->
+      longitude += speed * 10 / 111_320.0
+      detector.onFix(DriveFix(second * 1_000, 0.0, longitude, speed, 5.0, false)).finished
+    }
+
+    for (second in 7_200L..7_800L step 10) fix(second, 15.0)
+    val finished = (7_260L..7_560L step 10).mapNotNull { fix(it, 0.0) }
+
+    assertEquals(listOf(7_200_000L), finished.map { it.start.timeMillis })
+    assertFalse(detector.wantsFastFixes)
+  }
 }

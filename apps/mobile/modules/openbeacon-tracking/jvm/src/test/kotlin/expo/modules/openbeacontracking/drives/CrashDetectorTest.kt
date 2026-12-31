@@ -99,4 +99,17 @@ class CrashDetectorTest {
 
     assertEquals(listOf(3_610_500L), (3_611L..3_640L).mapNotNull { fix(it, 0.0) }.map { it.timeMillis })
   }
+
+  @Test
+  fun aCrashAMinuteAfterTheClockIsSetBackAFewMinutesIsStillSuspected() {
+    val detector = CrashDetector()
+    val fix = { second: Long, speed: Double ->
+      detector.onFix(DriveFix(second * 1_000, 51.5, -0.1, speed, 5.0, false), inDrive = true)
+    }
+    for (second in 7_200L..7_300L) fix(second, 20.0)
+    for (second in 7_001L..7_060L) fix(second, 20.0)
+    detector.onMotion(7_060_500, 6 * 9.80665)
+
+    assertEquals(listOf(7_060_500L), (7_061L..7_090L).mapNotNull { fix(it, 0.0) }.map { it.timeMillis })
+  }
 }

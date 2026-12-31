@@ -188,7 +188,7 @@ class PlaceDwellDetectorTest {
   fun outOfOrderFixesAreIgnored() {
     val detector = PlaceDwellDetector()
     detector.fix(1_000.0, 300)
-    assertTrue(detector.fix(0.0, 100).isEmpty())
+    assertTrue(detector.fix(0.0, 297).isEmpty())
     assertTrue(detector.fix(0.0, 330).isEmpty())
     assertEquals(1, detector.fix(0.0, 450).size)
   }
@@ -205,5 +205,13 @@ class PlaceDwellDetectorTest {
     detector.fix(1_000.0, 7_200)
     assertTrue(detector.fix(0.0, 3_600).isEmpty())
     assertEquals(listOf(PlaceCrossing(home, arrived = true, occurredAt = 3_600_000)), detector.fix(0.0, 3_720))
+  }
+
+  @Test
+  fun anArrivalAfterTheClockIsSetBackAFewMinutesIsNotDelayed() {
+    val detector = PlaceDwellDetector()
+    detector.fix(1_000.0, 7_200)
+    assertTrue(detector.fix(0.0, 6_900).isEmpty())
+    assertEquals(listOf(PlaceCrossing(home, arrived = true, occurredAt = 6_900_000)), detector.fix(0.0, 7_020))
   }
 }

@@ -249,7 +249,7 @@ class DriveDetector {
     const val MAX_ACCURACY_METERS = 20.0
     const val MAX_ROUGH_ACCURACY_METERS = 100.0
     const val BACK_DATE_LIMIT_MILLIS = 600_000L
-    const val CLOCK_SET_BACK_MILLIS = 600_000L
+    const val CLOCK_SET_BACK_MILLIS = 5_000L
     private const val MAX_DERIVED_SPEED_GAP_SECONDS = 60.0
     private const val EARTH_RADIUS_METERS = 6_371_008.8
   }
