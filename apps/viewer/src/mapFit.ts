@@ -1,3 +1,17 @@
+import { shortestLongitudeBounds } from "@openbeacon/client-core/longitudeBounds.ts";
+
+export const boundsAround = (
+  positions: readonly { latitude: number; longitude: number }[],
+): [west: number, south: number, east: number, north: number] | null => {
+  if (positions.length === 0) return null;
+  const { east, west } = shortestLongitudeBounds(positions.map(({ longitude }) => longitude));
+  const latitudes = positions.map(({ latitude }) => latitude);
+  return [west, Math.min(...latitudes), east < west ? east + 360 : east, Math.max(...latitudes)];
+};
+
+export const longitudeNearest = (longitude: number, centre: number) =>
+  longitude + 360 * Math.round((centre - longitude) / 360);
+
 export const fitPadding = ({
   bottomInset,
   height,

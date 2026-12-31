@@ -1,5 +1,6 @@
 import type { CameraRef } from "@maplibre/maplibre-react-native";
 import type { LiveMapMarker } from "@openbeacon/client-core/buildLiveMapMarkers.ts";
+import { shortestLongitudeBounds } from "@openbeacon/client-core/longitudeBounds.ts";
 
 const ANIMATION_DURATION_MS = 600;
 const MIN_FIT_SPAN_DEGREES = 0.02;
@@ -128,31 +129,6 @@ export const isWithinMapFitBounds = ({
   const longitudeMargin = span * marginFraction;
   const eastOfWest = (((normalizeLongitude(point.longitude) - west) % 360) + 360) % 360;
   return eastOfWest <= span + longitudeMargin || eastOfWest >= 360 - longitudeMargin;
-};
-
-const shortestLongitudeBounds = (longitudes: readonly number[]) => {
-  const sorted = [...new Set(longitudes)].sort((left, right) => left - right);
-  const [first = 0] = sorted;
-  const last = sorted.at(-1) ?? first;
-
-  let largestGap = Number.NEGATIVE_INFINITY;
-  let bounds = { east: first, west: first };
-  let previous = first;
-
-  for (const longitude of sorted) {
-    const gap = longitude - previous;
-    if (gap > largestGap) {
-      largestGap = gap;
-      bounds = { east: previous, west: longitude };
-    }
-    previous = longitude;
-  }
-
-  if (first + 360 - last > largestGap) {
-    return { east: last, west: first };
-  }
-
-  return bounds;
 };
 
 const longitudeSpan = (west: number, east: number) =>
