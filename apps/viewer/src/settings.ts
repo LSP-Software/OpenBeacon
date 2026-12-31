@@ -66,6 +66,10 @@ export const keepSettingsInMemory = (memory: boolean) => {
   publish(null);
 };
 
+addEventListener("storage", (event) => {
+  if (!inMemory && "key" in event && event.key === STORAGE_KEY) publish(null);
+});
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);

@@ -18,6 +18,7 @@ data class FlightState(
   val airborneRun: Int = 0,
   val lastAirborneMillis: Long? = null,
   val departure: FlightPosition? = null,
+  val identity: FlightPosition? = departure,
   val landedMillis: Long? = null,
   val slowFixes: Int = 0,
   val walkingSince: Long? = null,
@@ -29,6 +30,7 @@ data class FlightEvent(
   val type: FlightEventType,
   val departure: FlightPosition,
   val at: FlightPosition,
+  val identity: FlightPosition = departure,
 )
 
 data class FlightStep(
@@ -91,15 +93,15 @@ class FlightDetector(
       return FlightStep(true, FlightEvent(FlightEventType.LANDED, last, position))
     }
     if (!wasFlying) {
-      val departure = state.departure
+      val landedEvent = if (unlanded) landedAt(position) else null
       state = FlightState(last = position, ground = ground, airborneRun = airborneRun)
-      return FlightStep(false, departure?.takeIf { unlanded }?.let { FlightEvent(FlightEventType.LANDED, it, position) })
+      return FlightStep(false, landedEvent)
     }
     val walking = speed != null && speed >= MOVING_SPEED && speed <= WALKING_SPEED
     val walkingSince = if (walking) state.walkingSince ?: fix.timeMillis else null
     val slowFixes = if (speed != null && speed < LANDED_SPEED) state.slowFixes + 1 else 0
     val landing = state.landedMillis == null && slowFixes >= CONFIRM_LANDING_FIXES
-    val landedEvent = state.departure?.takeIf { landing }?.let { FlightEvent(FlightEventType.LANDED, it, position) }
+    val landedEvent = if (landing) landedAt(position) else null
     if (walkingSince != null && fix.timeMillis - walkingSince >= WALK_AWAY_MILLIS) {
       state = FlightState(last = position, ground = position)
       return FlightStep(false, landedEvent)
@@ -115,6 +117,9 @@ class FlightDetector(
       )
     return FlightStep(true, landedEvent)
   }
+
+  private fun landedAt(position: FlightPosition) =
+    state.departure?.let { FlightEvent(FlightEventType.LANDED, it, position, state.identity ?: it) }
 
   private fun FlightState.movedBack(millis: Long): FlightState {
     val move = { position: FlightPosition -> position.copy(timeMillis = position.timeMillis - millis) }

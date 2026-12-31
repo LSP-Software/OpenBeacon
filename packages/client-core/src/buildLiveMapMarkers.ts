@@ -116,10 +116,7 @@ export const labelDeviceIcons = ({
       : marker;
   });
 
-export const initialsFromName = (name: string) => {
-  const initials = name.charAt(0) + name.charAt(1);
-  return initials || "??";
-};
+export const initialsFromName = (name: string) => [...name].slice(0, 2).join("") || "??";
 
 const otherSharedGroupNames = ({
   groups,

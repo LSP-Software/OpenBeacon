@@ -43,6 +43,7 @@ import expo.modules.openbeacontracking.crash.CrashCountdownReceiver
 import expo.modules.openbeacontracking.crash.CrashSensor
 import expo.modules.openbeacontracking.drives.DriveFix
 import expo.modules.openbeacontracking.drives.DriveSensors
+import expo.modules.openbeacontracking.drives.NewestFixes
 import expo.modules.openbeacontracking.queue.CiphertextQueueRow
 import java.util.Calendar
 import java.util.Date
@@ -73,6 +74,7 @@ class TrackingCaptureService : Service() {
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
   @Volatile
   private var minimumFixElapsedRealtimeNanos = 0L
+  private val newestFixes = NewestFixes()
   private val sharingHandler = Handler(Looper.getMainLooper())
   private val resumeSharing = Runnable { updateSharing() }
   private val resumeSharingIntent by lazy {
@@ -635,9 +637,8 @@ class TrackingCaptureService : Service() {
     val batterySaver = CaptureSamplingPolicy.isBatterySaver(BatteryReader.read(this))
     val nowMillis = System.currentTimeMillis()
     val nowElapsedNanos = SystemClock.elapsedRealtimeNanos()
-    return locations
-      .filter { it.elapsedRealtimeNanos > minimumFixElapsedRealtimeNanos }
-      .sortedBy { it.elapsedRealtimeNanos }
+    return newestFixes
+      .after(locations.filter { it.elapsedRealtimeNanos > minimumFixElapsedRealtimeNanos }) { it.elapsedRealtimeNanos }
       .map { location ->
         DriveFix(
           timeMillis = nowMillis - (nowElapsedNanos - location.elapsedRealtimeNanos) / 1_000_000L,

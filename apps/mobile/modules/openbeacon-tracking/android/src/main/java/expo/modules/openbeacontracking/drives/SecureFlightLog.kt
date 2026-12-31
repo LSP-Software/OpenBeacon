@@ -17,12 +17,14 @@ class SecureFlightLog(
     if (!file.exists()) return null
     return try {
       val json = JSONObject(sealer.open(file.readText().trim()))
+      val departure = position(json.optJSONObject("departure"))
       FlightState(
         last = position(json.optJSONObject("last")),
         ground = position(json.optJSONObject("ground")),
         airborneRun = json.getInt("airborneRun"),
         lastAirborneMillis = if (json.isNull("lastAirborne")) null else json.getLong("lastAirborne"),
-        departure = position(json.optJSONObject("departure")),
+        departure = departure,
+        identity = position(json.optJSONObject("identity")) ?: departure,
         landedMillis = if (!json.has("landedAt") || json.isNull("landedAt")) null else json.getLong("landedAt"),
         slowFixes = json.optInt("slowFixes"),
         walkingSince = if (json.isNull("walkingSince")) null else json.getLong("walkingSince"),
@@ -43,6 +45,7 @@ class SecureFlightLog(
         .put("airborneRun", state.airborneRun)
         .put("lastAirborne", state.lastAirborneMillis ?: JSONObject.NULL)
         .put("departure", positionJson(state.departure))
+        .put("identity", positionJson(state.identity))
         .put("landedAt", state.landedMillis ?: JSONObject.NULL)
         .put("slowFixes", state.slowFixes)
         .put("walkingSince", state.walkingSince ?: JSONObject.NULL)

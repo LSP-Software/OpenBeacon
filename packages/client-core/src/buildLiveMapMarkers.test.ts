@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildLiveMapMarkers, labelDeviceIcons } from "./buildLiveMapMarkers.ts";
+import { buildLiveMapMarkers, initialsFromName, labelDeviceIcons } from "./buildLiveMapMarkers.ts";
 import type { LiveMapPosition } from "./mapTrackingTypes.ts";
 
 const position = (
@@ -340,4 +340,13 @@ test.each([
     selfDeviceId: "other-phone",
   });
   expect(markers[0]?.initials).toBe(initials);
+});
+
+describe("initialsFromName", () => {
+  test("never cuts an emoji in half", () => {
+    expect(initialsFromName("Sam")).toBe("Sa");
+    expect(initialsFromName("J🚀")).toBe("J🚀");
+    expect(initialsFromName("🇬🇧 Sam")).toBe("🇬🇧");
+    expect(initialsFromName("")).toBe("??");
+  });
 });

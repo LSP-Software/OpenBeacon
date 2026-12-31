@@ -43,6 +43,7 @@ export const useDayClock = (now: number) => {
         backToNow();
         return;
       }
+      setDayStart(day.start);
       setTime(Math.min(Math.max(value, day.start), isToday ? current : day.end));
     },
     [backToNow, day, isToday],
@@ -68,10 +69,10 @@ export const useDayClock = (now: number) => {
         backToNow();
         return;
       }
-      setDayStart(value >= todayStart ? null : localDayOf(value).start);
+      setDayStart(localDayOf(value).start);
       setTime(value);
     },
-    [backToNow, todayStart],
+    [backToNow],
   );
 
   const timeRef = useRef<number | "start" | null>(time);
@@ -110,6 +111,7 @@ export const useDayClock = (now: number) => {
     live,
     place,
     play: (start: number) => {
+      setDayStart(day.start);
       setTime(start);
       setPlaying(true);
     },

@@ -29,7 +29,7 @@ let dayQueries: {
   queryFn: (context: { queryKey: unknown[]; signal: AbortSignal }) => Promise<unknown>;
   queryKey: unknown[];
   refetchInterval: (query: { state: { data: unknown; status: string } }) => number | false;
-  staleTime: number;
+  staleTime: (query: { state: { data: unknown } }) => number;
 }[] = [];
 let queryClient = new QueryClient();
 let rangeRequests: { cursor?: { capturedHour: number }; fromHour: number; toHour: number }[] = [];
@@ -125,7 +125,7 @@ const daysFor = (
   windowStart: new Date(day.start - 14 * 24 * HOUR),
 });
 
-const loadedFor = (userIds: string[], hours = [8, 9, 10]) => ({
+const loadedFor = (userIds: string[], hours = [8, 9, 10], loadedAt = day.end) => ({
   devices: userIds.map((userId) => ({
     deviceId: `${userId}-phone`,
     points: hours.map((hour) => ({
@@ -141,8 +141,9 @@ const loadedFor = (userIds: string[], hours = [8, 9, 10]) => ({
     undecryptable: 0,
     userId,
   })),
+  held: { fetchedHour: Math.floor(loadedAt / HOUR) },
   joinStart: null,
-  loadedAt: day.end,
+  loadedAt,
 });
 
 const rowsFor = ({
@@ -157,7 +158,6 @@ const rowsFor = ({
   useDayRows({
     day,
     groups,
-    isToday: true,
     pausedDeviceIds: new Set(),
     places,
     reload,
@@ -281,21 +281,54 @@ describe("day board rows", () => {
   test("stop reloading today once loaded while nothing shows the rows", () => {
     historyDays.set("family", daysFor([{ points: 3, userId: "bob" }]));
     const groups = [{ id: "family", members: [{ userId: "bob" }] }];
+    const today = loadedFor(["bob"], [8, 9, 10], day.start + 10.5 * HOUR);
 
     rowsFor({ groups, reload: false });
     const [quiet] = dayQueries;
-    expect(quiet?.refetchInterval({ state: { data: loadedFor(["bob"]), status: "success" } })).toBe(
-      false,
-    );
+    expect(quiet?.refetchInterval({ state: { data: today, status: "success" } })).toBe(false);
     expect(quiet?.enabled({ state: { data: undefined } })).toBe(true);
-    expect(quiet?.enabled({ state: { data: loadedFor(["bob"]) } })).toBe(false);
+    expect(quiet?.enabled({ state: { data: today } })).toBe(false);
 
     rowsFor({ groups, reload: true });
     const [shown] = dayQueries;
-    expect(shown?.refetchInterval({ state: { data: loadedFor(["bob"]), status: "success" } })).toBe(
-      60_000,
-    );
-    expect(shown?.enabled({ state: { data: loadedFor(["bob"]) } })).toBe(true);
+    expect(shown?.refetchInterval({ state: { data: today, status: "success" } })).toBe(60_000);
+    expect(shown?.enabled({ state: { data: today } })).toBe(true);
+  });
+
+  test("keep loading a day until phones have had time to upload its end, then leave it alone", () => {
+    historyDays.set("family", daysFor([{ points: 3, userId: "bob" }]));
+    rowsFor({ groups: [{ id: "family", members: [{ userId: "bob" }] }] });
+    const [query] = dayQueries;
+    const loadedAt = (minutesAfterMidnight: number) => ({
+      state: {
+        data: loadedFor(["bob"], [8], day.end + minutesAfterMidnight * 60_000),
+        status: "success",
+      },
+    });
+
+    for (const minutes of [-1, 0, 1, 14]) {
+      expect(query?.staleTime(loadedAt(minutes))).toBe(60_000);
+      expect(query?.refetchInterval(loadedAt(minutes))).toBe(60_000);
+    }
+    expect(query?.staleTime(loadedAt(15))).toBe(Infinity);
+    expect(query?.refetchInterval(loadedAt(15))).toBe(false);
+  });
+
+  test("keep loading a finished day until a late upload has been filled in", () => {
+    historyDays.set("family", daysFor([{ points: 3, userId: "bob" }]));
+    rowsFor({ groups: [{ id: "family", members: [{ userId: "bob" }] }] });
+    const [query] = dayQueries;
+    const loadedFrom = (fetchedHour: number) => ({
+      state: {
+        data: { ...loadedFor(["bob"], [8], day.end + 15 * 60_000), held: { fetchedHour } },
+        status: "success",
+      },
+    });
+
+    expect(query?.staleTime(loadedFrom(dayHour + 9))).toBe(60_000);
+    expect(query?.refetchInterval(loadedFrom(dayHour + 9))).toBe(60_000);
+    expect(query?.staleTime(loadedFrom(dayHour + 23))).toBe(Infinity);
+    expect(query?.refetchInterval(loadedFrom(dayHour + 23))).toBe(false);
   });
 
   test("reload today from the last loaded hour, keeping the day already loaded", async () => {
@@ -333,7 +366,7 @@ describe("day board rows", () => {
     };
     rowsFor({ groups, reload: false });
     const folded = counted(dayQueries[0]);
-    queryClient.setQueryData(folded.queryKey, loadedFor(["bob"]), {
+    queryClient.setQueryData(folded.queryKey, loadedFor(["bob"], [8], Date.now() - 5 * 60_000), {
       updatedAt: Date.now() - 5 * 60_000,
     });
 

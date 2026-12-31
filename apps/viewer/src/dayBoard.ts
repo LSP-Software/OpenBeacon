@@ -9,7 +9,7 @@ import {
   buildTimelineDayPicker,
   timelineWindowStart,
 } from "@openbeacon/client-core/timelineDays.ts";
-import { refreshTimelineDay } from "@openbeacon/client-core/timelineLoad.ts";
+import { refreshTimelineDay, timelineRepairWaiting } from "@openbeacon/client-core/timelineLoad.ts";
 import type { TimelineDay, TimelineSegment } from "@openbeacon/client-core/timelineTypes.ts";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -19,6 +19,7 @@ import { type DayEntry, dayEntries } from "./timelineDay.ts";
 import { useViewer } from "./viewer.tsx";
 
 const ROWS_RELOAD_MS = 60_000;
+const LATE_UPLOADS_MS = 15 * 60_000;
 
 const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number; isError: boolean }[]) =>
   results.map((result) => ({
@@ -27,6 +28,12 @@ const withUpdatedAt = <Data>(results: { data: Data; dataUpdatedAt: number; isErr
     isError: result.isError,
     updatedAt: result.dataUpdatedAt,
   }));
+
+type LoadedDay = Awaited<ReturnType<typeof refreshTimelineDay>> & { loadedAt: number };
+type DayQuery = { state: { data: LoadedDay | undefined; status: string } };
+
+const mayStillChange = (day: TimelineDay, { held, loadedAt }: LoadedDay) =>
+  loadedAt < day.end + LATE_UPLOADS_MS || timelineRepairWaiting({ day, held, loadedAt });
 
 export type DayRow = {
   blocks: BoardBlock[];
@@ -40,14 +47,12 @@ export type DayRow = {
 export const useDayRows = ({
   day,
   groups,
-  isToday,
   pausedDeviceIds,
   places,
   reload,
 }: {
   day: TimelineDay;
   groups: readonly { id: string; members: readonly { userId: string }[] }[];
-  isToday: boolean;
   pausedDeviceIds: ReadonlySet<string>;
   places: ReadonlyMap<string, readonly GroupPlace[] | undefined>;
   reload: boolean;
@@ -72,16 +77,15 @@ export const useDayRows = ({
         enabled: (query: { state: { data: unknown } }) =>
           days !== undefined && userIds.length > 0 && (reload || query.state.data === undefined),
         queryKey: ["viewerDay", group.id, day.key, userIds, shares],
-        refetchInterval: (query: { state: { data: unknown; status: string } }) =>
-          (isToday && reload) || (query.state.status === "error" && query.state.data === undefined)
+        refetchInterval: ({ state }: DayQuery) =>
+          (state.data ? reload && mayStillChange(day, state.data) : state.status === "error")
             ? ROWS_RELOAD_MS
             : false,
-        staleTime: isToday ? ROWS_RELOAD_MS : Infinity,
+        staleTime: ({ state }: DayQuery) =>
+          state.data && !mayStillChange(day, state.data) ? Infinity : ROWS_RELOAD_MS,
         queryFn: async ({ queryKey, signal }: { queryKey: unknown[]; signal: AbortSignal }) => {
           const { device, getHistoryKey } = keyMaterial(keys);
-          const previous = queryClient.getQueryData<
-            Awaited<ReturnType<typeof refreshTimelineDay>> & { loadedAt: number }
-          >(queryKey);
+          const previous = queryClient.getQueryData<LoadedDay>(queryKey);
           const counts =
             daysState?.data &&
             !daysState.isError &&

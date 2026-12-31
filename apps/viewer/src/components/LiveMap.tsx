@@ -15,18 +15,13 @@ import {
 import { formatDistance, liveSpeedLabel, movingSpeedLabel } from "@openbeacon/client-core/units.ts";
 import { describeBattery } from "@openbeacon/client-core/battery.ts";
 import { Link, useLocation } from "@tanstack/react-router";
-import {
-  LngLatBounds,
-  Map as MapLibreMap,
-  setWorkerUrl,
-  type StyleSpecification,
-} from "maplibre-gl";
+import { Map as MapLibreMap, setWorkerUrl, type StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DayRow, DayRows } from "../dayBoard.ts";
 import { useEscape } from "../escape.ts";
 import type { MapData } from "../mapData.ts";
-import { fitPadding } from "../mapFit.ts";
+import { boundsAround, fitPadding, longitudeNearest } from "../mapFit.ts";
 import { registerPmtilesProtocol, useSignedPmtilesKey } from "../mapSource.ts";
 import { pinGlide, placePinLabels, pinStatus } from "../pinLabels.ts";
 import { resolveUnits, updateSettings, useSettings } from "../settings.ts";
@@ -142,12 +137,8 @@ export const fitPins = ({
   map: MapLibreMap;
   pins: readonly { latitude: number; longitude: number }[];
 }) => {
-  const [first, ...rest] = pins;
-  if (!first) return;
-  const bounds = rest.reduce(
-    (current, pin) => current.extend([pin.longitude, pin.latitude]),
-    new LngLatBounds([first.longitude, first.latitude], [first.longitude, first.latitude]),
-  );
+  const bounds = boundsAround(pins);
+  if (!bounds) return;
   const container = map.getContainer();
   map.fitBounds(bounds, {
     animate,
@@ -307,6 +298,9 @@ const PinLayer = ({
   const units = resolveUnits(settings);
   const container = map.getContainer();
   const viewport = { height: container.clientHeight, width: container.clientWidth };
+  const centre = map.getCenter().lng;
+  const project = ({ latitude, longitude }: { latitude: number; longitude: number }) =>
+    map.project([longitudeNearest(longitude, centre), latitude]);
   useEscape(selectedUserId !== null, () => onSelect(null));
 
   const shown: ShownPin[] = past
@@ -327,7 +321,7 @@ const PinLayer = ({
             initialsName: person.memberName,
             key: person.userId,
             name: person.name,
-            point: map.project([at.position.longitude, at.position.latitude]),
+            point: project(at.position),
             ringColors: person.ringColors,
             status: {
               long: speed ? `${at.status}, ${speed}` : at.status,
@@ -349,7 +343,7 @@ const PinLayer = ({
           key: pin.deviceId,
           live: pin,
           name: displayName(pin),
-          point: map.project([at.longitude, at.latitude]),
+          point: project(at),
           ringColors: pin.ringColors ?? [pin.ringColor],
           status: pinStatus({
             battery: pin.battery,
@@ -442,7 +436,7 @@ const PinLayer = ({
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       {data.placePins.map((place) => {
-        const point = map.project([place.longitude, place.latitude]);
+        const point = project(place);
         return (
           <span
             key={`${place.groupId}:${place.id}`}
@@ -457,7 +451,7 @@ const PinLayer = ({
       {selectedRow?.stops.map((stop) => {
         const place = placeName(stop.placeId);
         if (!place) return null;
-        const point = map.project([stop.position.longitude, stop.position.latitude]);
+        const point = project(stop.position);
         return (
           <span
             key={`stop:${stop.start}`}
@@ -471,7 +465,7 @@ const PinLayer = ({
       {past
         ? null
         : crashSpots.map((crash) => {
-            const point = map.project([crash.crash.longitude, crash.crash.latitude]);
+            const point = project(crash.crash);
             const pin = data.pins.find((item) => item.userId === crash.userId);
             const besidePin = pin !== undefined && metersBetween(crash.crash, pin) < 50;
             const name =

@@ -51,6 +51,31 @@ describe("timelineRoute", () => {
     expect(gap?.to).toBeCloseTo(5 / 6, 3);
   });
 
+  test("keeps a line that crosses the date line in one piece, there and back", () => {
+    const flight = (
+      start: number,
+      from: TimelinePosition,
+      to: TimelinePosition,
+    ): TimelineSegment => ({ kind: "flight", start, end: start + 1, from, to });
+    const route = timelineRoute([
+      moving(0, at(-37, 174), at(-37, 175)),
+      flight(1, at(-37, 175), at(-10, -175)),
+      flight(2, at(-10, -175), at(21, -158)),
+      moving(3, at(21, -158), at(21, -157)),
+      flight(4, at(21, -157), at(-37, 175)),
+      moving(5, at(-37, 175), at(-37, 174)),
+    ]);
+    expect(route.flights.map((line) => line.map(([longitude]) => longitude))).toEqual([
+      [175, 185, 202],
+      [-157, -185],
+    ]);
+    expect(route.runs.map((line) => line.map(([longitude]) => longitude))).toEqual([
+      [174, 175],
+      [-158, -157],
+      [175, 174],
+    ]);
+  });
+
   test("draws a pause only when its ends are apart", () => {
     const route = timelineRoute([
       { kind: "pause", start: 0, end: 1, from: at(0), to: at(0.0001) },
@@ -159,6 +184,21 @@ describe("timelineArrows", () => {
     const westbound = backAndForth.filter(([arm, tip]) => (tip?.[0] ?? 0) < (arm?.[0] ?? 0));
     expect(eastbound).toHaveLength(once);
     expect(westbound.length).toBeGreaterThan(0);
+  });
+
+  test("marks a line over the date line on whichever side the map shows", () => {
+    const overDateLine: Coordinate[] = [
+      [179, 0],
+      [180, 0],
+      [181, 0],
+    ];
+    const longitudesIn = (west: number, east: number) =>
+      arrows([overDateLine], 8, [west, -1, east, 1])
+        .map(([, tip]) => tip?.[0] ?? 0)
+        .filter((longitude) => longitude >= west && longitude <= east);
+    expect(longitudesIn(179, 180).length).toBeGreaterThan(0);
+    expect(longitudesIn(-180, -179).length).toBeGreaterThan(0);
+    expect(longitudesIn(-181, -179)).toHaveLength(longitudesIn(179, 181).length);
   });
 
   const degreesPerPixel = 360 / (512 * 2 ** 8);

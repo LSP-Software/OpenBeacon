@@ -32,4 +32,15 @@ describe("settings", () => {
 
     expect(stored()).toMatchObject({ hiddenGroups: [], speed: "kmh", theme: "system" });
   });
+
+  test("a change made in another tab is kept when this tab changes something else", () => {
+    updateSettings({ hiddenGroups: [] });
+    const otherTab = { ...stored(), dismissedCrashAlerts: ["crash-1"], hiddenGroups: ["group-1"] };
+    values.set("openbeacon.viewer.settings", JSON.stringify(otherTab));
+    dispatchEvent(Object.assign(new Event("storage"), { key: "openbeacon.viewer.settings" }));
+
+    updateSettings({ theme: "dark" });
+
+    expect(stored()).toEqual({ ...otherTab, theme: "dark" });
+  });
 });

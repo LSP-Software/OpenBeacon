@@ -39,6 +39,16 @@ class OfflineTrackingQueueTest {
   }
 
   @Test
+  fun readsTheClockForInterruptedUploadsOnceItHoldsTheDatabase() {
+    val readInTransaction = mutableListOf<Boolean>()
+    val clocked = RoomCiphertextQueue(database, clock = { System.currentTimeMillis().also { readInTransaction += database.inTransaction() } })
+
+    clocked.listByStatus(CiphertextQueueRow.STATUS_PENDING, 10, "server-a/user-a")
+
+    assertEquals(listOf(true), readInTransaction)
+  }
+
+  @Test
   fun keepsEachAccountsPointsSeparate() {
     assertEquals(
       3,

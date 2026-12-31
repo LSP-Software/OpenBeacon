@@ -2,7 +2,7 @@ import { type CrashIncident, crashFocusSpot } from "@openbeacon/client-core/cras
 import { type MapPlace, zoomToFitPlace } from "@openbeacon/client-core/places.ts";
 import { timelinePlayStart } from "@openbeacon/client-core/timeline.ts";
 import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import { LngLatBounds, type Map as MapLibreMap } from "maplibre-gl";
+import type { Map as MapLibreMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { crashPopups, dismissCrash, useCrashes } from "../crashAlerts.ts";
 import { type DayRow, useDayRows } from "../dayBoard.ts";
@@ -11,7 +11,7 @@ import { useEscape } from "../escape.ts";
 import { FrameContext, placeKey } from "../frame.tsx";
 import { useMapData } from "../mapData.ts";
 import { updateSettings, useSettings } from "../settings.ts";
-import { fitPadding } from "../mapFit.ts";
+import { boundsAlong, fitPadding } from "../mapFit.ts";
 import { usePausedDeviceIds } from "../pausedDevices.ts";
 import { firstLocatedStart, peopleAt, personAt } from "../timelineDay.ts";
 import { useViewer } from "../viewer.tsx";
@@ -58,7 +58,6 @@ export const AppFrame = () => {
   const board = useDayRows({
     day: clock.day,
     groups: data.shownGroups,
-    isToday: clock.isToday,
     pausedDeviceIds,
     places: placesByGroupId,
     reload: !(folded && clock.live),
@@ -121,12 +120,8 @@ export const AppFrame = () => {
           ? []
           : [segment.from, segment.to],
     );
-    const [first, ...rest] = coordinates;
-    if (!map || !first) return;
-    const bounds = rest.reduce(
-      (current, item) => current.extend([item.longitude, item.latitude]),
-      new LngLatBounds([first.longitude, first.latitude], [first.longitude, first.latitude]),
-    );
+    const bounds = boundsAlong(coordinates);
+    if (!map || !bounds) return;
     const container = map.getContainer();
     map.fitBounds(bounds, {
       maxZoom: 16,

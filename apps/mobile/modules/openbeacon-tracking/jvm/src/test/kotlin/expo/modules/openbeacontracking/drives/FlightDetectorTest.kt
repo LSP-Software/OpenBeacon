@@ -130,6 +130,8 @@ class FlightDetectorTest {
     assertEquals(listOf(FlightEventType.TAKEOFF, FlightEventType.LANDED), events.map { it.type })
     assertEquals(442 * 60_000L, events.last().at.timeMillis)
     assertEquals(422 * 60_000L - 1_000L, events.last().departure.timeMillis)
+    assertEquals(events.first().departure, events.first().identity)
+    assertEquals(events.first().identity, events.last().identity)
     assertFalse(detector.isFlying(453 * 60_000L))
   }
 

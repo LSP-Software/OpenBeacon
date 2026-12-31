@@ -2,10 +2,13 @@ import { metersBetween } from "./places.ts";
 import { SAME_STOP_METERS } from "./timeline.ts";
 import type { Coordinate, TimelineSegment } from "./timelineTypes.ts";
 
-const coordinateOf = (position: { latitude: number; longitude: number }): Coordinate => [
-  position.longitude,
-  position.latitude,
-];
+const coordinateOf = (
+  position: { latitude: number; longitude: number },
+  previous?: Coordinate,
+): Coordinate => {
+  const turns = previous ? Math.round((previous[0] - position.longitude) / 360) : 0;
+  return [position.longitude + turns * 360, position.latitude];
+};
 
 const projected = ([longitude, latitude]: Coordinate) => {
   const sin = Math.sin((latitude * Math.PI) / 180);
@@ -35,19 +38,20 @@ export const timelineRoute = (segments: readonly TimelineSegment[]) => {
     if (segment.kind === "flight") {
       closeRun();
       if (flight.length === 0) flight.push(coordinateOf(segment.from));
-      flight.push(coordinateOf(segment.to));
+      flight.push(coordinateOf(segment.to, flight.at(-1)));
       continue;
     }
     closeFlight();
     if (segment.kind === "moving") {
       if (run.length === 0) run.push(coordinateOf(segment.from));
-      run.push(coordinateOf(segment.to));
+      run.push(coordinateOf(segment.to, run.at(-1)));
       continue;
     }
     if (segment.kind === "stay") continue;
     closeRun();
     if (segment.kind === "pause" && metersBetween(segment.from, segment.to) > SAME_STOP_METERS) {
-      pauses.push([coordinateOf(segment.from), coordinateOf(segment.to)]);
+      const from = coordinateOf(segment.from);
+      pauses.push([from, coordinateOf(segment.to, from)]);
     }
   }
   closeRun();
@@ -245,7 +249,10 @@ export const timelineArrows = ({
     });
 
   for (const run of runs) {
-    const points = run.map(toPixel);
+    const longitudes = run.map(([longitude]) => longitude);
+    const middle = (Math.min(...longitudes) + Math.max(...longitudes)) / 2;
+    const turns = Math.round(((west + east) / 2 - middle) / 360);
+    const points = run.map(([longitude, latitude]) => toPixel([longitude + turns * 360, latitude]));
     const legs = points.slice(1).map((to, index) => {
       const from = points[index] ?? to;
       return { from, to, length: Math.hypot(to.x - from.x, to.y - from.y) };

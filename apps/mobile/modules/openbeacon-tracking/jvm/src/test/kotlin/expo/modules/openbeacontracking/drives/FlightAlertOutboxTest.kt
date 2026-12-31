@@ -45,6 +45,15 @@ class FlightAlertOutboxTest {
   }
 
   @Test
+  fun aLandingAfterTheClockWasSetBackSharesItsTakeoffsFlightId() {
+    val outbox = FlightAlertOutbox(InMemoryFlightAlertStore())
+    outbox.queue(takeoff, keys, "phone", CaptureHistoryShare())
+    val takeoffFlightId = outbox.waiting(1_300_000L).first().flightId
+    outbox.queue(landed.copy(departure = departure.copy(timeMillis = 400_000L), identity = departure), keys, "phone", CaptureHistoryShare())
+    assertEquals(setOf(FlightAlertType.LANDED to takeoffFlightId), outbox.waiting(5_000_000L).map { it.type to it.flightId }.toSet())
+  }
+
+  @Test
   fun aGroupOnlyLearnsWhereTheFlightLeftFromInsideItsHistoryWindow() {
     val outbox = FlightAlertOutbox(InMemoryFlightAlertStore())
     val at = FlightPosition(1_795_980_000_000L, 55.95, -3.37)
