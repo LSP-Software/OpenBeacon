@@ -743,7 +743,7 @@ const placeUploadFields = (
           ({ clientId, direction, occurredAt, placeId, senderDeviceId }) => ({
             clientId,
             direction,
-            occurredAt: toServerClock(occurredAt),
+            occurredAt: toServerClock(Math.min(occurredAt, Date.now())),
             placeId,
             senderDeviceId,
           }),

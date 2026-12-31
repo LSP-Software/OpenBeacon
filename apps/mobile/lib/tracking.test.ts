@@ -1214,6 +1214,13 @@ describe("tracking service", () => {
       ).toEqual([new Date(1_200_000)]);
     });
 
+    test("an arrival noted while the clock was fast is sent as now, not in the future", async () => {
+      queuedTransitions = [{ ...transition(t1), occurredAt: Date.now() + 3_600_000 }];
+      await flushPendingTrackingPoints();
+      const [sent] = uploadCalls.flatMap((call) => call.placeTransitions ?? []);
+      expect(sent?.occurredAt?.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
     test("transitions ride with their group's points and the cursor goes on one upload", async () => {
       storedPlaceCursor = "2026-11-15T09:00:00.000Z|";
       pendingCiphertexts = [
